@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 560" fill="none">
+  <defs>
+    <pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".9" fill="#d4bdff" opacity=".25"/>
+    </pattern>
+    <radialGradient id="fade">
+      <stop offset="0" stop-color="white" stop-opacity=".35"/>
+      <stop offset="1" stop-color="white"/>
+    </radialGradient>
+    <mask id="edge">
+      <rect width="560" height="560" fill="url(#fade)"/>
+    </mask>
+  </defs>
+  <rect width="560" height="560" fill="url(#dots)" opacity=".47"/>
+  <g stroke="#8b71c7" opacity=".34" mask="url(#edge)">
+    <circle cx="280" cy="267" r="206" stroke-dasharray="1 7"/>
+    <circle cx="280" cy="267" r="185"/>
+    <circle cx="280" cy="267" r="166" stroke-dasharray="5 6"/>
+    <path d="M280 14v61m0 386v85M14 267h70m392 0h70M90 76l49 49m282 282 49 49m0-380-49 49M139 407l-49 49"/>
+    <path d="m17 120 24-24 24 24-24 24Zm478 0 24-24 24 24-24 24ZM17 414l24-24 24 24-24 24Zm478 0 24-24 24 24-24 24Z"/>
+    <path d="M41 111v18m-9-9h18m469-9v18m-9-9h18M41 405v18m-9-9h18m469-9v18m-9-9h18"/>
+    <path d="M-15 333c95 21 135 130 219 239m-219-222c87 18 127 121 197 222M-15 367c84 17 111 110 174 205M-15 384c74 15 98 101 149 188M575 333c-95 21-135 130-219 239m219-222c-87 18-127 121-197 222m197-205c-84 17-111 110-174 205m174-188c-74 15-98 101-149 188"/>
+  </g>
+</svg>
