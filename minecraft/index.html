@@ -302,6 +302,24 @@
 
     /* Turn raw API/controller errors ("HTTPConnectionPool… No route to host")
        into a clear, intentional message; the raw text goes in "details". */
+    async function waitForMinecraftStop(statusUrl, headers, progress) {
+      if (!/^\/api\/minecraft\/(?:servers\/me\/)?stop\/[0-9a-f]{32}$/.test(statusUrl)) {
+        throw new Error("The server did not return a valid stop status.");
+      }
+      for (var deadline = Date.now() + 9 * 60 * 1000; Date.now() < deadline;) {
+        await new Promise(function (resolve) { setTimeout(resolve, 2000); });
+        var response = await fetch(statusUrl, { credentials: "include", cache: "no-store", headers: headers });
+        var data = await response.json().catch(function () { return {}; });
+        if (!response.ok || !data.job) throw new Error(data.error || "The stop status is unavailable.");
+        var job = data.job;
+        if (job.state === "completed" && job.save_verified && job.exited) return "World saved and stopped.";
+        if (job.state === "already_stopped" && job.exited) return "World was already stopped.";
+        if (job.state === "failed") throw new Error(job.error || "The world stop could not be verified.");
+        progress(job.state === "stopping" ? "Save verified. Stopping the world…" : "Saving the world…");
+      }
+      throw new Error("The stop is still unconfirmed. Check the world status before starting it again.");
+    }
+
     function describeError(raw, status) {
       var s = String(raw || "");
       if (status === 401 || /authentication required|sign in/i.test(s)) {
@@ -574,10 +592,28 @@
         panel.classList.add("ready");
       }
 
+      let consoleAccess;
+      async function showConsoleLink() {
+        if (document.getElementById("mcOwnerConsole")) return;
+        if (!consoleAccess) {
+          consoleAccess = fetch("/api/minecraft/console", {cache: "no-store"})
+            .then(r => r.ok).catch(() => false);
+        }
+        if (await consoleAccess && !document.getElementById("mcOwnerConsole")) {
+          const link = document.createElement("a");
+          link.id = "mcOwnerConsole";
+          link.href = "/minecraft/console/";
+          link.className = "btn btn-ghost btn-lg";
+          link.textContent = "Server console";
+          document.querySelector(".mc-hero-actions").append(link);
+        }
+      }
+
       async function fetchStatus() {
         try {
           const r = await fetch("/api/minecraft/control-status", { credentials: "same-origin" });
           state = await r.json();
+          if (state.authenticated) void showConsoleLink();
         } catch (_) {
           state = { authenticated: false, authorized: false };
         }
@@ -594,13 +630,16 @@
           const data = await r.json().catch(() => ({}));
           if (!r.ok) {
             lastResult = describeError(data.error || ("HTTP " + r.status), r.status);
+          } else if (r.status === 202) {
+            const message = await waitForMinecraftStop(data.status_url || "", {}, text => setBusy(feedback, text));
+            lastResult = { type: "ok", tone: "ok", icon: "ok", title: message };
           } else {
             lastResult = { type: "ok", tone: "ok", icon: "ok",
               title: data.running ? "Server is running." : "Server stopped.",
               body: data.running ? "Give it a minute to finish loading, then connect to mc.cartofia.com." : "It will stay asleep until someone wakes it." };
           }
-        } catch (_) {
-          lastResult = describeError("Request failed — the site API didn't answer.", 0);
+        } catch (error) {
+          lastResult = describeError(error.message || "The site API didn't answer.", 0);
         }
         showResult(feedback, lastResult);
         setTimeout(function () {
@@ -739,7 +778,8 @@
         lastEl.textContent     = relative(s.last_active_at);
         startBtn.disabled      = s.running === true;
         stopBtn.disabled       = s.running !== true;
-        delBtn.disabled        = false;
+        delBtn.disabled        = !data.can_delete;
+        delBtn.title = data.can_delete ? "" : "World deletion is paused for maintenance";
         if (lastError) {
           setFeedbackCallout(feedback, lastError);
         } else if (s.running !== true && s.running !== false && !feedback.textContent) {
@@ -759,8 +799,19 @@
             headers: (token() ? { "Authorization": "Bearer " + token() } : {})
           });
           var data = await r.json().catch(function () { return {}; });
+          if (method === "DELETE" && r.status === 409 && data.pending === true) {
+            lastError = { tone: "warn", icon: "warn", title: "Your world is still saving",
+              body: "Refresh this page, then retry Delete once the world shows Offline." };
+            setFeedbackCallout(feedback, lastError);
+            await fetchState();
+            return;
+          }
           if (!r.ok) { var err = new Error(data.error || ("HTTP " + r.status)); err.status = r.status; throw err; }
-          setFeedback("Done.", "ok");
+          var message = r.status === 202
+            ? await waitForMinecraftStop(data.status_url || "", token() ? { "Authorization": "Bearer " + token() } : {},
+              function (text) { setFeedback(text, "is-busy"); })
+            : "Done.";
+          setFeedback(message, "ok");
           await fetchState();
         } catch (e) {
           lastError = describeError(e.message, e.status);
