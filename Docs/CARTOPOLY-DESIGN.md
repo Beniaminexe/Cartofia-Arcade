@@ -144,6 +144,7 @@ One agent owns each step's files, as in the game redesigns.
 - **The first player rotates clockwise every round** (1 Dec 2026). Without it, the first player won 32.6% of 4-player games and the fourth 17.6%; with it, every seat wins about 25%.
 - **The Sorting Levy rises every round after round 30** (1 Dec 2026), so last-player-standing games always end. One simulated game was still going after 10,000 rounds without it.
 - **Party uses Market events until Characters ship** (1 Dec 2026).
+- **Board themes** (1 Dec 2026): all five palettes ship (Baseline, Harvest Field, Midnight Teal, Chip Shop Neon, Daylight), chosen by each player and purely cosmetic. Seasonal themes (Christmas, Easter, Halloween) switch on automatically in their date window unless the player picked a theme. Decorations go around Tofi, never on him; seasonal Tofi variants need real artwork.
 - **Phones** (1 Dec 2026): a landscape layout with the board at full height and the panels beside it; a dismissable "plays best in landscape" tip when held upright; upright tiles show icon, group colour and price, with the name in the tap card.
 
 Economy numbers were tuned by simulation on 1 Dec 2026: see `cartopoly/SIM-REPORT.md` in cartofia-api (branch `feature/cartopoly`).
