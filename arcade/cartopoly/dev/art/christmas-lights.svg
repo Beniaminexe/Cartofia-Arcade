@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="glint">
+      <stop stop-color="#fff" stop-opacity=".95"/>
+      <stop offset=".38" stop-color="#fff3ba" stop-opacity=".68"/>
+      <stop offset="1" stop-color="#ffdf93" stop-opacity="0"/>
+    </radialGradient>
+    <!-- These highlights align with a subset of the fixed bulbs in christmas-garland.svg. -->
+    <circle id="bulb" r="3.4" cy=".65" fill="url(#glint)"/>
+    <g id="side">
+      <use href="#bulb" x="56" y="7.5"/>
+      <use href="#bulb" x="152" y="8.7"/>
+      <use href="#bulb" x="216" y="8.7"/>
+      <use href="#bulb" x="376" y="7.5"/>
+      <use href="#bulb" x="472" y="8.7"/>
+    </g>
+  </defs>
+  <use href="#side" transform="translate(512) rotate(90)"/>
+  <use href="#side" transform="translate(512 512) rotate(180)"/>
+  <use href="#side" transform="translate(0 512) rotate(-90)"/>
+</svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 20" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="drift" x2="0" y2="1">
+      <stop stop-color="#fffef8"/>
+      <stop offset=".56" stop-color="#f4fdff"/>
+      <stop offset="1" stop-color="#9bc4d4"/>
+    </linearGradient>
+  </defs>
+  <path d="M0 15Q2 8 10 8c6 0 9-7 19-7 8 0 9 3 16 4s10-2 16-1c8 1 9 4 17 6 6 1 10 3 10 5-6 2-11-1-16 0-8 2-10 5-17 4-5 0-7-4-15-3-10 1-14 5-23 3-6-1-12-4-17-4Z" fill="url(#drift)"/>
+  <path d="M11 12q7-2 10-5t10-3m22 5q8-3 13 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+</svg>

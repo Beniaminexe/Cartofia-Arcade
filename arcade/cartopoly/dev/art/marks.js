@@ -47,6 +47,8 @@ const marks = {
   auction: '<path class="tint" d="m13 5 9 9-5 5-9-9z"/><path d="m13 5 9 9-5 5-9-9zm-4 3-3 3m14 4 3 3m-7-3L5 26m10 1h12"/>',
   festival: '<path class="tint" d="M5 22c8 0 16-6 22-13l-2 12-8-3-2 8-7-5z"/><path d="M4 21c7 1 16-5 24-13m-1 2-2 11-8-3-2 8-7-5m4-16 1 3 3 1-3 1-1 3-1-3-3-1 3-1zm10-3v4m-2-2h4"/>',
   trophy: '<path class="tint" d="M9 5h14v7a7 7 0 0 1-14 0z"/><path d="M9 5h14v7a7 7 0 0 1-14 0zm0 3H4v3a5 5 0 0 0 5 5m14-8h5v3a5 5 0 0 1-5 5m-7 3v7m-6 1h12"/>',
+  chat: '<path d="M7 6h18a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3H14l-7 4v-4a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3Z"/><path d="M10 12h12M10 17h8"/>',
+  smile: '<circle cx="16" cy="16" r="11"/><path d="M11 18c2.8 4 7.2 4 10 0M12 12h.1M20 12h.1"/>',
   close: '<path d="m8 8 16 16M24 8 8 24"/>'
 };
 

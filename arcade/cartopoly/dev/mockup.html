@@ -8,11 +8,17 @@
   <link rel="icon" href="../../../assets/icons/icon-192.png">
   <link rel="stylesheet" href="../../../assets/site.css">
   <link rel="stylesheet" href="mockup.css">
+  <link rel="stylesheet" href="theme-decorations.css">
+  <link rel="stylesheet" href="social.css">
+  <script src="themes.js" defer></script>
+  <script src="theme-dates.js" defer></script>
+  <script src="theme-picker.js" defer></script>
   <script src="art/marks.js" defer></script>
   <script src="board-data.js" defer></script>
+  <script src="social.js" defer></script>
   <script src="mockup.js" defer></script>
 </head>
-<body class="cartopoly">
+<body class="cartopoly" data-palette="midnight-teal">
   <header class="site-bar" id="site-bar">
     <div class="site-inner">
       <div class="site-brand"><span class="brand-chip" id="brand-mark" aria-hidden="true"></span>Cartofia</div>
@@ -29,6 +35,10 @@
       </div>
       <div class="match-meta" id="match-meta"></div>
     </header>
+    <div class="rotation-tip" id="rotation-tip" hidden>
+      <p>Cartopoly plays best in landscape. Rotate your phone.</p>
+      <button type="button" class="close-button" id="dismiss-rotation-tip" aria-label="Dismiss rotation tip"></button>
+    </div>
     <div id="scene"></div>
   </main>
 
@@ -38,10 +48,40 @@
   </div>
   <p class="sr-only" id="announcement" role="status"></p>
 
-  <nav class="preview-dock" aria-label="Mockup states">
+  <template id="social-chat-template">
+    <dialog class="social-chat panel" id="table-chat" aria-labelledby="chat-title">
+      <header class="social-chat-head">
+        <div><h2 id="chat-title">Table chat</h2><p>Players and game updates</p></div>
+        <button type="button" class="close-button" data-social="close-chat" aria-label="Close chat" autofocus></button>
+      </header>
+      <div class="social-chat-log" role="log" aria-label="Table messages" tabindex="0">
+        <ul class="social-chat-list"></ul>
+      </div>
+      <form class="social-chat-form">
+        <div class="social-chat-compose">
+          <input name="message" type="text" maxlength="200" autocomplete="off" placeholder="Message the table…" aria-label="Message the table" aria-describedby="chat-limit">
+          <button class="button primary" type="submit">Send</button>
+        </div>
+        <div class="social-chat-meta"><span class="social-chat-status" role="status"></span><span id="chat-limit">0 / 200</span></div>
+      </form>
+    </dialog>
+  </template>
+  <section class="social-popover panel" id="social-popover" role="dialog" aria-labelledby="social-popover-title" hidden></section>
+  <div class="social-effects" aria-hidden="true"></div>
+  <p class="social-notice" role="status"></p>
+
+  <nav class="preview-dock" aria-label="Mockup previews">
     <div class="preview-inner">
       <span class="dock-label">Preview states</span>
       <div class="preview-buttons" id="preview-buttons"></div>
+      <label class="preview-picker">
+        Preview
+        <select id="preview-state"></select>
+      </label>
+      <label class="palette-picker">
+        Board theme
+        <select id="board-palette"></select>
+      </label>
     </div>
   </nav>
 </body>

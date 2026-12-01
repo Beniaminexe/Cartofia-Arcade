@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="velvet" x2="0" y2="1">
+      <stop stop-color="#e55357"/>
+      <stop offset=".45" stop-color="#b52f42"/>
+      <stop offset="1" stop-color="#72172d"/>
+    </linearGradient>
+    <linearGradient id="snow" x2="0" y2="1">
+      <stop stop-color="#fffdf4"/>
+      <stop offset=".55" stop-color="#f2fcff"/>
+      <stop offset="1" stop-color="#a8d3df"/>
+    </linearGradient>
+    <radialGradient id="red" cx=".32" cy=".25" r=".78">
+      <stop stop-color="#ffac9f"/>
+      <stop offset=".45" stop-color="#e95153"/>
+      <stop offset="1" stop-color="#9c243a"/>
+    </radialGradient>
+    <radialGradient id="gold" cx=".32" cy=".25" r=".78">
+      <stop stop-color="#fff5bf"/>
+      <stop offset=".5" stop-color="#f6c769"/>
+      <stop offset="1" stop-color="#b97536"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#fff3bc" stop-opacity=".85"/>
+      <stop offset=".4" stop-color="#ffc76e" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#ffc76e" stop-opacity="0"/>
+    </radialGradient>
+    <g id="sprig" fill="none" stroke-linecap="round">
+      <path d="M1 8Q14 2 30 8M7 6 3 2m9 4L8 1m10 5-3-5m9 6-1-5M8 6l-5 5m10-5-5 7m10-7-4 8m10-7-3 6m8-5 4 4" stroke="#204f39" stroke-width="2.8"/>
+      <path d="m5 7-3-2m7 1L5 2m8 4L9 3m9 3-4-3m9 4-4-4m8 5-2-4M10 7l-5 3m10-4-5 5m10-4-5 5m10-4-5 4m8-3 4 1" stroke="#43815a" stroke-width="1.65"/>
+      <path d="m9 5-2-2m8 2-2-2m9 3-2-2m-5 4-3 3m10-3-3 2m8-1-3 2" stroke="#80ad78" stroke-width=".8"/>
+    </g>
+    <g id="bulb">
+      <circle r="3.5" fill="url(#glow)"/>
+      <path d="M-1.2-1h2.4v1h-2.4z" fill="#7d5630"/>
+      <ellipse cy=".8" rx="1.25" ry="1.55" fill="#ffdb8b"/>
+      <circle r=".75" cy=".65" fill="#fff3c5"/>
+    </g>
+    <g id="garland">
+      <use href="#sprig"/>
+      <use href="#sprig" transform="translate(65 1) scale(-1 1)"/>
+      <path d="M0 7Q16 13 32 8T64 7" fill="none" stroke="#bc9257" stroke-width=".7"/>
+      <path d="M12 8v1.5m34-2.5v2" stroke="#edc376" stroke-width="1.2"/>
+      <circle cx="12" cy="11.4" r="2.9" fill="url(#red)" stroke="#7e2436" stroke-width=".55"/>
+      <circle cx="46" cy="11" r="2.75" fill="url(#gold)" stroke="#945a33" stroke-width=".55"/>
+      <use href="#bulb" x="24" y="8.7"/>
+      <use href="#bulb" x="56" y="7.5"/>
+    </g>
+    <g id="side">
+      <use href="#garland"/>
+      <use href="#garland" x="64"/>
+      <use href="#garland" x="128"/>
+      <use href="#garland" x="192"/>
+      <use href="#garland" x="256"/>
+      <use href="#garland" x="320"/>
+      <use href="#garland" x="384"/>
+      <use href="#garland" x="448"/>
+    </g>
+  </defs>
+  <rect x="2" y="2" width="508" height="508" rx="13" fill="none" stroke="#7b523b" stroke-width="2"/>
+  <rect x="6" y="6" width="500" height="500" rx="10" fill="none" stroke="#4a1c27" stroke-width="6"/>
+  <rect x="14" y="14" width="484" height="484" rx="6" fill="none" stroke="#d8a965" stroke-opacity=".48"/>
+  <path d="M17 506H495" stroke="url(#velvet)" stroke-width="9" stroke-linecap="round"/>
+  <use href="#side"/>
+  <use href="#side" transform="translate(512) rotate(90)"/>
+  <use href="#side" transform="translate(512 512) rotate(180)"/>
+  <use href="#side" transform="translate(0 512) rotate(-90)"/>
+
+  <!-- Overlapping banks give the top row a single uneven snow cap. -->
+  <path fill="url(#snow)" d="M11 7Q15 2 25 3T44 2Q53 0 69 2T101 3Q117-1 134 2T171 3Q190 0 207 2T237 2Q258-1 274 2T309 3Q323 0 342 2T375 2Q390 0 407 3T442 3Q456 0 475 2T501 5Q507 8 501 9Q496 10 486 8T467 9Q461 12 450 10T431 7Q418 7 409 10T393 10Q381 7 367 8T344 11Q335 12 325 9T305 8Q293 10 283 9T264 7Q254 8 245 11T229 10Q217 7 202 8T179 11Q167 12 158 9T141 8Q133 10 122 9T104 7Q92 7 83 10T66 10Q55 7 43 8T24 11Q13 12 11 7Z"/>
+  <path d="M23 6Q34 4 45 5m74 0q9-2 19 0m45 1q14-2 24-1m50 0q10-2 18 0m60 0q11-2 21 0m43 1q7-1 16 0m56-1q12-2 23 0" fill="none" stroke="#fff" stroke-width="1.35" stroke-linecap="round"/>
+
+  <!-- The bow is tied to the front of the frame. -->
+  <g transform="translate(256 502)" stroke-linejoin="round">
+    <path d="M-5 0Q-16-1-27 7l8-1 2 3Q-9 8-2 3M5 0Q16-1 27 7l-8-1-2 3Q9 8 2 3" fill="#ab2b40" stroke="#ffd18b" stroke-width=".7"/>
+    <path d="M0 0C-7-6-21-10-25-6c-3 4 2 10 9 10C-10 4-4 2 0 1c4 1 10 3 16 3 7 0 12-6 9-10C21-10 7-6 0 0Z" fill="url(#velvet)" stroke="#f5c074" stroke-width="1"/>
+    <path d="M-3 0q-9-4-15-3m21 3q9-4 15-3" fill="none" stroke="#72182d" stroke-width="1.3" stroke-linecap="round"/>
+    <rect x="-4" y="-3.5" width="8" height="7" rx="2.1" fill="url(#velvet)" stroke="#ffd18b" stroke-width="1"/>
+  </g>
+</svg>

@@ -2,12 +2,13 @@ const tofi = '../../../assets/icons/icon-512.png';
 const previews = [
   ['board', 'Board'], ['property', 'Property'], ['mortgage', 'Mortgage'], ['trade', 'Trade'],
   ['auction', 'Auction'], ['market', 'Market'], ['luck', 'Spud Luck'], ['pick', 'Tofi’s Pick'],
-  ['lobby', 'Lobby'], ['results', 'Results']
+  ['lobby', 'Lobby'], ['results', 'Results'], ...cartopolySocial.previews
 ];
 const byId = (id) => document.getElementById(id);
 const scene = byId('scene');
 const overlay = byId('overlay');
 const sheet = byId('sheet');
+const previewPicker = byId('preview-state');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const number = (value) => value.toLocaleString('en-GB');
 const gold = (value) => number(value) + ' G';
@@ -17,7 +18,7 @@ const actionButton = (action, label, style = 'secondary', art = '') =>
   `<button type="button" class="button ${style}" data-action="${action}">${art ? mark(art) : ''}${label}</button>`;
 const badge = (copy, style = '') => `<span class="tag ${style}">${copy}</span>`;
 const readout = (label, value) => `<div class="readout"><span>${label}</span><strong>${value}</strong></div>`;
-const token = (player) => `<span class="token" style="--player:${player.color}" title="${player.piece}" aria-hidden="true">${mark(player.token)}</span>`;
+const token = (player, seat) => `<span class="token"${seat === undefined ? '' : ` data-social-piece="${seat}"`} style="--player:${player.color}" title="${player.piece}" aria-hidden="true">${mark(player.token)}</span>`;
 const area = (space) => districts[space.group] || spaceKinds[space.kind];
 const lot = (space) => `<span class="lot-icon" style="--area:${area(space).color}">${mark(space.art)}</span>`;
 const visitors = (index) => players.filter((player) => player.space === index);
@@ -39,6 +40,8 @@ let bidder = 'Rösti';
 let lastBid = 200;
 let lastBidder = 'Gnocchi';
 let auctionPassed = false;
+let auctionWinner;
+let auctionTimer;
 let dice = [3, 4];
 let rollIndex = 0;
 let rolling = false;
@@ -57,13 +60,14 @@ function boardCoordinates(index) {
 function square(space, index) {
   const [row, column] = boardCoordinates(index);
   const group = area(space);
+  const colourKey = space.art === 'thrown' ? 'thrown' : space.group || space.kind;
   const people = visitors(index);
   const playerNames = people.map(({ name }) => name).join(', ');
   const owner = players[space.owner];
   const corner = index % 8 === 0;
   const building = space.tower ? 'Spud Tower' : space.sprouts ? space.sprouts + ' Sprouts' : '';
   const description = [
-    space.name, space.mortgaged ? 'mortgaged' : building, playerNames && 'On this space: ' + playerNames
+    space.name, space.group && group.name, space.mortgaged ? 'mortgaged' : building, playerNames && 'On this space: ' + playerNames
   ].filter(Boolean).join('. ').replaceAll('"', '&quot;');
   const footer = space.mortgaged ? `<span class="square-lock">${mark('lock')}<span>Loan</span></span>`
     : space.tower ? `<span class="buildings tower">${mark('tower')}</span>`
@@ -72,12 +76,14 @@ function square(space, index) {
     : index === 0 ? '<span class="square-price">+180</span>' : '';
   const label = (space.label || space.name).replaceAll('|', '<br>');
   return `<button class="square ${corner ? 'corner' : ''} ${space.mortgaged ? 'mortgaged' : ''} ${space.group ? 'district' : ''}"
-    type="button" style="--row:${row};--column:${column};--area:${group.color}" data-space="${index}" aria-label="${description}" aria-haspopup="dialog">
+    type="button" style="--row:${row};--column:${column};--area:var(--tile-${colourKey}, ${group.color})" data-space="${index}"
+    ${space.group ? `data-district="${space.group}"` : ''} aria-label="${description}" aria-haspopup="dialog">
       <span class="square-visual">${mark(space.art, 'square-art')}
-        ${people.length ? `<span class="token-stack">${people.map(token).join('')}</span>` : ''}
+        ${people.length ? `<span class="token-stack">${people.map((player) => token(player, players.indexOf(player))).join('')}</span>` : ''}
       </span>
       <span class="square-name">${label}</span>
       <span class="square-footer">${footer}${owner ? `<i style="--owner:${owner.color}" title="Owned by ${owner.name}"></i>` : ''}</span>
+      ${space.price ? `<span class="portrait-only portrait-price">${number(space.price)}</span>` : ''}
     </button>`;
 }
 
@@ -96,7 +102,8 @@ function bank() {
       </button>
     </div>
     <div class="district-key" aria-label="Property districts">
-      ${Object.values(districts).map((district) => `<span style="--area:${district.color}"><i></i>${district.name}</span>`).join('')}
+      ${Object.entries(districts).map(([key, district]) =>
+        `<span data-district="${key}" style="--area:var(--tile-${key}, ${district.color})"><i aria-hidden="true"></i>${district.name}</span>`).join('')}
     </div>
   </div>`;
 }
@@ -132,13 +139,20 @@ function turnPanel() {
 }
 
 function playerPanel() {
-  const rows = players.map((player, index) => `<li class="player ${index === 0 ? 'is-active' : ''}" style="--player:${player.color}">
-    ${token(player)}<span class="player-name">${player.name}<small>${player.seat}</small></span>
+  const rows = players.map((player, index) => `<li class="player ${index === 0 ? 'is-active' : ''}" data-social-player="${index}" style="--player:${player.color}">
+    ${index === 0 ? token(player) : `<button type="button" class="social-avatar" data-social-target="${index}" aria-label="Throw at ${player.name}" aria-haspopup="dialog" aria-controls="social-popover" aria-expanded="false">${token(player)}</button>`}
+    <span class="player-name">${player.name}<small>${player.seat}</small></span>
     <span class="amount cash"><span class="amount-label">Cash</span>${number(player.cash)}</span>
     <span class="amount worth"><span class="amount-label">Net worth</span>${number(player.worth)}</span>
   </li>`).join('');
   return `<section class="panel players" aria-labelledby="players-title">
-    <div class="players-head"><h2 id="players-title">Players <span>6</span></h2><span>Cash</span><span>Net worth</span></div>
+    <div class="players-head"><h2 id="players-title">Players <span>${players.length}</span></h2>
+      <div class="social-tools">
+        <button type="button" class="social-tool" data-social="emotes" aria-haspopup="dialog" aria-controls="social-popover" aria-expanded="false">${mark('smile')} Emotes</button>
+        <button type="button" class="social-tool" data-social="chat" aria-controls="table-chat" aria-expanded="false">${mark('chat')} Chat <span class="social-unread" hidden></span></button>
+      </div>
+      <span>Cash</span><span>Net worth</span>
+    </div>
     <ul class="players-list">${rows}</ul>
   </section>`;
 }
@@ -156,6 +170,7 @@ function renderBoard() {
     </section>
     ${eventBanner()}${turnPanel()}${playerPanel()}
   </div>`;
+  cartopolySocial.mount(scene.firstElementChild);
   updateClock();
 }
 
@@ -195,7 +210,10 @@ function propertySheet() {
     : `<p class="space-note">${space.note}</p>`;
   const related = space.price && !owner ? actionButton('lot-auction', 'Preview auction', 'primary', 'auction')
     : ['luck', 'pick'].includes(space.kind) ? stateButton(space.kind, 'Reveal card', 'primary') : '';
-  return sheetHead(space.kind === 'transport' ? space.label : space.name, group.name, lot(space), group.color) +
+  const title = space.kind === 'transport'
+    ? `<span class="wide-space-name">${space.label}</span><span class="portrait-only">${space.name}</span>`
+    : space.name;
+  return sheetHead(title, group.name, lot(space), group.color) +
     `<div class="sheet-body">${details}${visitLine}</div>` +
     sheetFoot(actionButton('close', 'Back to board'), related);
 }
@@ -230,15 +248,32 @@ function auctionSheet() {
   const space = spaces[auctionSpace];
   const group = area(space);
   const topBidder = players.find((player) => player.name === bidder);
+  const timing = auctionWinner ? readout('Auction', 'Closed')
+    : auctionPassed || bidder === 'Stefan' ? readout('Auction', 'Closing…') : readout('Bid closes in', '0:12');
   return sheetHead(space.name, 'Property auction', lot(space), group.color) +
     `<div class="sheet-body">
-      <div class="readouts auction-values">${readout('Current bid', gold(bid))}${readout('Bid closes in', '0:12')}</div>
+      <div class="readouts auction-values">${readout(auctionWinner ? 'Winning bid' : 'Current bid', gold(bid))}${timing}</div>
       <div class="sheet-owner"><span>Highest bidder</span><strong>${token(topBidder)}${bidder}</strong></div>
       <div class="bid-ladder"><span>Previous bid</span><strong>${gold(lastBid)} · ${lastBidder}</strong></div>
-      <p class="detail-note" role="status">${mark('auction')} ${auctionPassed ? 'You passed. The other bidders can continue.' : bidder === 'Stefan' ? 'You have the highest bid.' : 'The next bid is ' + gold(bid + 10) + '.'}</p>
+      <p class="detail-note" role="status">${mark('auction')} ${auctionWinner ? auctionWinner + ' won ' + space.name + '.' : auctionPassed ? 'You passed. The other bidders can continue.' : bidder === 'Stefan' ? 'You have the highest bid.' : 'The next bid is ' + gold(bid + 10) + '.'}</p>
     </div>` + sheetFoot(
-      actionButton(auctionPassed ? 'close' : 'pass', auctionPassed ? 'Back to board' : 'Pass'),
-      auctionPassed || bidder === 'Stefan' ? '' : actionButton('bid', 'Bid ' + gold(bid + 10), 'primary', 'auction'));
+      actionButton(auctionPassed || auctionWinner ? 'close' : 'pass', auctionPassed || auctionWinner ? 'Back to board' : 'Pass'),
+      auctionPassed || auctionWinner || bidder === 'Stefan' ? '' : actionButton('bid', 'Bid ' + gold(bid + 10), 'primary', 'auction'));
+}
+
+function demoAuctionResult() {
+  clearTimeout(auctionTimer);
+  const space = spaces[auctionSpace];
+  const winner = bidder;
+  const amount = gold(bid);
+  const note = sheet.querySelector('.detail-note');
+  auctionTimer = setTimeout(() => {
+    cartopolySocial.receiveLine({ kind: 'auction', text: `${winner} won ${space.name} for ${amount}.` });
+    if (view !== 'auction' || !note.isConnected) return;
+    auctionWinner = winner;
+    sheet.innerHTML = auctionSheet();
+    sheet.querySelector('.sheet-foot [data-action="close"]').focus({ preventScroll: true });
+  }, 1800);
 }
 
 function marketSheet() {
@@ -384,9 +419,10 @@ function renderRoute() {
   const [requestedView, tile] = location.hash.slice(1).split('/');
   const next = previews.some(([key]) => key === requestedView) ? requestedView : 'board';
   const nextScene = ['lobby', 'results'].includes(next) ? next : 'board';
-  const open = nextScene !== next;
+  const open = nextScene !== next && !cartopolySocial.isPreview(next);
   const wasOpen = !overlay.hidden;
   const sameScene = sceneName === nextScene;
+  cartopolySocial.leavePreview(view, nextScene, open);
   view = next;
   document.body.dataset.scene = nextScene;
   if (!sameScene) {
@@ -404,12 +440,17 @@ function renderRoute() {
   for (const button of byId('preview-buttons').children) {
     button.setAttribute('aria-pressed', button.dataset.view === next);
   }
+  previewPicker.value = next;
   overlay.hidden = !open;
   byId('main').inert = open;
   byId('site-bar').inert = open;
   if (!open) {
     byId('table-board')?.querySelector('.selected')?.classList.remove('selected');
-    if (wasOpen && sameScene) (lastFocus?.isConnected ? lastFocus : byId('preview-buttons').firstElementChild).focus();
+    if (wasOpen && sameScene) {
+      const boardPreview = previewPicker.offsetWidth ? previewPicker : byId('preview-buttons').firstElementChild;
+      (lastFocus?.getClientRects().length ? lastFocus : boardPreview).focus({ preventScroll: true });
+    }
+    if (cartopolySocial.isPreview(next)) cartopolySocial.showPreview(next);
     lastFocus = null;
     return;
   }
@@ -428,6 +469,7 @@ function renderRoute() {
     lastBid = bid - 10;
     lastBidder = 'Gnocchi';
     auctionPassed = false;
+    auctionWinner = undefined;
     sheet.innerHTML = auctionSheet();
   } else if (next === 'trade') {
     sheet.innerHTML = tradeSheet();
@@ -465,6 +507,41 @@ function updateLobby(event) {
 byId('brand-mark').innerHTML = mark('grid');
 byId('preview-buttons').innerHTML = previews.map(([key, label]) =>
   `<button type="button" data-view="${key}" aria-pressed="false">${label}</button>`).join('');
+previewPicker.innerHTML = previews.map(([key, label]) => `<option value="${key}">${label}</option>`).join('');
+previewPicker.addEventListener('change', () => {
+  if (overlay.hidden) lastFocus = previewPicker;
+  navigate(previewPicker.value);
+});
+
+const rotationTip = byId('rotation-tip');
+const dismissRotationTip = byId('dismiss-rotation-tip');
+const rotationTipKey = 'cartopoly-rotation-tip';
+const phonePortrait = matchMedia('(orientation: portrait) and (max-width: 680px)');
+let rotationTipDismissed = false;
+
+function showRotationTip() {
+  if (!phonePortrait.matches || rotationTipDismissed) return;
+  try {
+    if (localStorage.getItem(rotationTipKey) === 'dismissed') return;
+    localStorage.setItem(rotationTipKey, 'available');
+    rotationTip.hidden = false;
+  } catch {
+    rotationTip.hidden = true;
+  }
+}
+
+dismissRotationTip.innerHTML = mark('close');
+dismissRotationTip.addEventListener('click', () => {
+  rotationTipDismissed = true;
+  rotationTip.hidden = true;
+  try {
+    localStorage.setItem(rotationTipKey, 'dismissed');
+  } catch {
+    // The tip is already dismissed for this page.
+  }
+});
+phonePortrait.addEventListener('change', showRotationTip);
+showRotationTip();
 
 window.addEventListener('hashchange', renderRoute);
 window.addEventListener('keydown', (event) => {
@@ -504,6 +581,7 @@ document.addEventListener('click', (event) => {
     }
     sheet.innerHTML = auctionSheet();
     sheet.querySelector(auctionPassed ? '.sheet-foot [data-action="close"]' : '[data-action="pass"]').focus({ preventScroll: true });
+    demoAuctionResult();
   }
 });
 sheet.addEventListener('submit', (event) => {
@@ -518,6 +596,7 @@ sheet.addEventListener('submit', (event) => {
     return;
   }
   byId('trade-note').textContent = 'Offer sent to Rösti in this preview.';
+  cartopolySocial.demoTrade(form);
   for (const field of form.elements) {
     if (field.dataset.action !== 'close') field.disabled = true;
   }

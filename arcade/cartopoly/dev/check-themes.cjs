@@ -1,0 +1,496 @@
+// Run with Node.js and an installed Chrome, Edge, or Chromium. CHROMIUM_PATH overrides discovery.
+// Set CHROMIUM_NO_SANDBOX=1 if running inside a sandbox that prevents Chromium's own sandbox from starting.
+// Pass --social-only to exercise the social previews without rewriting the existing theme screenshots.
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
+const { join, resolve } = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
+const { pathToFileURL } = require('node:url');
+const { themes, defaultThemeId } = require('./themes.js');
+const { easterSunday, seasonIncludes } = require('./theme-dates.js');
+
+const boardViews = ['board', 'trade', 'property', 'results'];
+const socialOnly = process.argv.includes('--social-only');
+const sizes = [[1280, 800], [390, 844], [844, 390]];
+const out = join(__dirname, 'shots', 'themes');
+const socialOut = join(__dirname, 'shots', 'social');
+const aa = 4.5;
+const previewYear = 2026;
+const tileLabels = '.square-name, .square-price, .square-lock > span, .portrait-price';
+const browser = process.env.CHROMIUM_PATH || [
+  ...[process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean)
+    .flatMap((dir) => [join(dir, 'Google', 'Chrome', 'Application', 'chrome.exe'), join(dir, 'Microsoft', 'Edge', 'Application', 'msedge.exe')]),
+  '/usr/bin/chromium', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+].find(existsSync);
+
+function connect(profile) {
+  const extraFlags = process.env.CHROMIUM_NO_SANDBOX === '1' ? ['--no-sandbox'] : [];
+  const child = spawn(browser, ['--headless', '--disable-gpu', '--disable-background-networking',
+    '--disable-component-update', '--disable-sync', '--no-first-run', '--no-default-browser-check',
+    '--host-resolver-rules=MAP * ~NOTFOUND', '--remote-debugging-pipe', `--user-data-dir=${profile}`, ...extraFlags, 'about:blank'],
+  { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+  const pending = new Map();
+  let id = 0;
+  let buffer = '';
+  let diagnostic = '';
+  let failure;
+  child.stderr.on('data', (chunk) => { diagnostic = (diagnostic + chunk).slice(-4000); });
+  const closed = new Promise((done) => child.once('close', done));
+  const fail = (error) => {
+    failure = error;
+    for (const { reject } of pending.values()) reject(error);
+    pending.clear();
+  };
+  child.on('error', fail);
+  child.stdio[3].on('error', fail);
+  child.once('exit', (code) => fail(new Error(`Chromium exited (${code}). ${diagnostic}`)));
+  child.stdio[4].setEncoding('utf8').on('data', (chunk) => {
+    buffer += chunk;
+    let end;
+    while ((end = buffer.indexOf('\0')) !== -1) {
+      const message = JSON.parse(buffer.slice(0, end));
+      buffer = buffer.slice(end + 1);
+      const request = pending.get(message.id);
+      if (!request) continue;
+      pending.delete(message.id);
+      if (message.error) request.reject(new Error(message.error.message));
+      else request.resolve(message.result);
+    }
+  });
+  async function send(method, params = {}, sessionId) {
+    if (failure) throw failure;
+    const requestId = ++id;
+    const promise = new Promise((resolve, reject) => pending.set(requestId, { resolve, reject }));
+    const timeout = setTimeout(() => pending.get(requestId)?.reject(new Error(`Chromium timed out at ${method}`)), 20_000);
+    child.stdio[3].write(JSON.stringify({ id: requestId, method, params, sessionId }) + '\0');
+    try { return await promise; }
+    finally { clearTimeout(timeout); pending.delete(requestId); }
+  }
+  async function close() {
+    const timeout = setTimeout(() => child.kill(), 3000);
+    await send('Browser.close').catch(() => {});
+    await closed;
+    clearTimeout(timeout);
+  }
+  return { send, close };
+}
+
+async function openTab(send, browserContextId) {
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
+  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+  const call = (method, params) => send(method, params, sessionId);
+  const evaluate = async (expression) => {
+    const { result, exceptionDetails } = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (exceptionDetails) throw new Error(result.description || exceptionDetails.text);
+    return result.value;
+  };
+  await call('Network.enable');
+  await call('Network.setBlockedURLs', { urls: ['http://*', 'https://*'] });
+  await call('Page.enable');
+
+  async function waitFor(expression) {
+    for (let i = 0; i < 100; i++) {
+      if (await evaluate(expression)) return;
+      await delay(30);
+    }
+    throw new Error(`Mockup did not become ready: ${expression}`);
+  }
+  async function load(date, view = 'board', run) {
+    const url = pathToFileURL(join(__dirname, 'mockup.html'));
+    url.searchParams.set('date', date);
+    if (run) url.searchParams.set('check', run);
+    url.hash = view;
+    const result = await call('Page.navigate', { url: url.href });
+    if (result.errorText) throw new Error(result.errorText);
+    await waitFor(`location.href === ${JSON.stringify(url.href)} && document.readyState === 'complete' &&
+      document.getElementById('preview-state')?.value === ${JSON.stringify(view)}`);
+    await evaluate(`document.fonts.ready.then(() => true)`);
+  }
+  const screenshot = async () => (await call('Page.captureScreenshot', { format: 'png' })).data;
+  return { call, evaluate, load, screenshot, waitFor };
+}
+
+function pickerSnapshot() {
+  const picker = document.getElementById('board-palette');
+  return {
+    active: document.body.dataset.palette,
+    selected: picker.value,
+    available: Array.from(picker.options).slice(1).map(({ value }) => value),
+  };
+}
+
+function chooseTheme(id) {
+  const picker = document.getElementById('board-palette');
+  picker.value = id;
+  picker.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+function recordTileLabels(highlightGroup, selector) {
+  const labels = [];
+  const tiles = [...document.querySelectorAll('.board .square')];
+  for (const tile of tiles) {
+    const selected = Number(tile.dataset.space) % 4 === highlightGroup;
+    tile.classList.toggle('selected', selected);
+    if (highlightGroup !== null && !selected) continue;
+    for (const label of tile.querySelectorAll(selector)) {
+      if (!label.getClientRects().length) continue;
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const lines = [...range.getClientRects()].filter(({ width, height }) => width && height)
+        .map(({ left, right, top, bottom }) => ({ left, right, top, bottom }));
+      labels.push({ tile: tile.dataset.space, text: label.innerText.trim(), color: getComputedStyle(label).color, lines });
+    }
+  }
+  return labels;
+}
+
+async function measureTileLabels(labels, foregroundPng, backgroundPng) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  async function readPixels(png) {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    ctx.drawImage(image, 0, 0);
+    return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  }
+  const [painted, pixels] = [await readPixels(foregroundPng), await readPixels(backgroundPng)];
+  const linear = Array.from({ length: 256 }, (_, value) => {
+    const sRGB = value / 255;
+    return sRGB <= 0.04045 ? sRGB / 12.92 : ((sRGB + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = (r, g, b) => 0.2126 * linear[r] + 0.7152 * linear[g] + 0.0722 * linear[b];
+  return labels.map(({ text, tile, color, lines }) => {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    const foreground = luminance(r, g, b);
+    let ratio = Infinity;
+    let point;
+    for (const { left, right, top, bottom } of lines) {
+      // The image difference identifies ink pixels. Use the specified text color
+      // for WCAG contrast, independent of glyph antialiasing.
+      for (let y = Math.max(0, Math.ceil(top)); y < Math.min(bottom, canvas.height); y++) {
+        for (let x = Math.max(0, Math.ceil(left)); x < Math.min(right, canvas.width); x++) {
+          const i = (y * canvas.width + x) * 4;
+          if (Math.max(Math.abs(pixels[i] - painted[i]), Math.abs(pixels[i + 1] - painted[i + 1]),
+            Math.abs(pixels[i + 2] - painted[i + 2])) < 3) continue;
+          const behind = luminance(pixels[i], pixels[i + 1], pixels[i + 2]);
+          const contrast = (Math.max(foreground, behind) + 0.05) / (Math.min(foreground, behind) + 0.05);
+          if (contrast < ratio) {
+            ratio = contrast;
+            point = [x, y];
+          }
+        }
+      }
+    }
+    if (!Number.isFinite(ratio)) throw new Error(`No visible pixels measured for tile ${tile}: ${text}`);
+    return { text, tile, ratio, point };
+  });
+}
+
+async function inspectSelection(tab) {
+  await tab.load(`${previewYear}-07-01`);
+  assert.equal((await tab.evaluate(`(${pickerSnapshot})()`)).active, defaultThemeId);
+  await tab.evaluate(`(${chooseTheme})('daylight')`);
+  await tab.load(`${previewYear}-12-25`);
+  const explicit = await tab.evaluate(`(${pickerSnapshot})()`);
+  assert.equal(explicit.active, 'daylight');
+  assert.equal(explicit.selected, 'daylight');
+  await tab.evaluate(`(${chooseTheme})('christmas')`);
+  await tab.load(`${previewYear}-07-01`);
+  const offSeason = await tab.evaluate(`(${pickerSnapshot})()`);
+  assert.equal(offSeason.active, defaultThemeId);
+  assert.ok(!offSeason.available.includes('christmas'));
+  await tab.load(`${previewYear}-12-25`);
+  assert.equal((await tab.evaluate(`(${pickerSnapshot})()`)).selected, 'christmas');
+  await tab.evaluate(`(${chooseTheme})('')`);
+  assert.equal((await tab.evaluate(`(${pickerSnapshot})()`)).active, 'christmas');
+
+  const { identifier } = await tab.call('Page.addScriptToEvaluateOnNewDocument', {
+    source: `Object.defineProperty(window, 'localStorage', { get() { throw new Error('Blocked storage'); } });`,
+  });
+  await tab.load(`${previewYear}-12-24`);
+  assert.equal((await tab.evaluate(`(${pickerSnapshot})()`)).active, defaultThemeId);
+  await tab.evaluate(`(${chooseTheme})('daylight')`);
+  assert.equal((await tab.evaluate(`(${pickerSnapshot})()`)).active, defaultThemeId);
+  await tab.call('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+}
+
+function inspectSocial(view) {
+  const chat = document.querySelector('#table-chat');
+  const popup = document.querySelector('#social-popover');
+  const badge = document.querySelector('.social-unread');
+  const players = document.querySelector('.players').getBoundingClientRect();
+  const rect = (element) => {
+    if (!element) return null;
+    const { left, top, right, bottom, width } = element.getBoundingClientRect();
+    return { left, top, width, visible: width > 0 && left >= -1 && top >= -1 && right <= innerWidth + 1 && bottom <= innerHeight + 1 };
+  };
+  const selectors = {
+    chat: '#table-chat', 'chat-slow': '#table-chat', 'chat-unread': '.social-unread',
+    emotes: '#social-popover', 'emote-pop': '.social-reaction', 'emote-slow': '.social-notice',
+    'throw-menu': '#social-popover', 'throw-slow': '#social-popover',
+    'throw-flight': '.social-projectile', 'throw-impact': '.social-impact',
+  };
+  function contrast(selector, surface) {
+    const target = document.querySelector(selector);
+    const parent = target?.closest(surface);
+    if (!parent) return 0;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const pixel = canvas.getContext('2d', { colorSpace: 'srgb' });
+    const luminance = (color) => {
+      pixel.fillStyle = color;
+      pixel.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...pixel.getImageData(0, 0, 1, 1).data].slice(0, 3).map((value) => {
+        const component = value / 255;
+        return component <= .04045 ? component / 12.92 : ((component + .055) / 1.055) ** 2.4;
+      });
+      return .2126 * r + .7152 * g + .0722 * b;
+    };
+    const a = luminance(getComputedStyle(target).color);
+    const b = luminance(getComputedStyle(parent).backgroundColor);
+    return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+  }
+  return {
+    visible: [...document.querySelectorAll(selectors[view])].map((node) => rect(node).visible),
+    chat: rect(chat), playerRight: players.right, modal: chat.matches(':modal'), unread: !badge.hidden,
+    events: [...new Set([...chat.querySelectorAll('[data-event]')].map((line) => line.dataset.event))].sort(),
+    counter: chat.querySelector('#chat-limit').textContent,
+    slow: [...document.querySelectorAll('.social-chat-status, .social-cooldown, .social-notice')]
+      .some((node) => rect(node).visible && node.textContent.includes('Slow down')),
+    choices: popup.querySelectorAll('.social-choice').length,
+    disabled: popup.querySelectorAll('.social-choice:disabled').length,
+    particles: document.querySelectorAll('.social-particle').length,
+    contrasts: view === 'chat' ? [contrast('.social-line-name', '.social-chat'),
+      contrast('[data-event] .social-line-name', '[data-event]'), contrast('[data-event] .social-line-text', '[data-event]'),
+      contrast('#chat-limit', '.social-chat')] : [],
+  };
+}
+
+function checkSocial(view, width, height, state) {
+  assert.deepEqual(state.visible, view === 'emote-pop' ? [true, true] : [true], `${view} visible at ${width}×${height}`);
+  if (view === 'chat' || view === 'chat-slow') {
+    assert.equal(state.unread, false);
+    assert.equal(state.modal, width < 1080);
+    assert.deepEqual(state.events, ['accepted', 'auction', 'bankruptcy', 'declined', 'offer']);
+    if (width >= 1080) assert.ok(state.chat.left > state.playerRight);
+    else if (height > width) assert.deepEqual([state.chat.left, state.chat.top, state.chat.width], [0, 0, width]);
+    else assert.ok(state.chat.left > 0 && state.chat.width < width);
+    assert.equal(state.counter, view === 'chat' ? '0 / 200' : '39 / 200');
+  }
+  if (view === 'chat-unread') assert.ok(state.unread);
+  if (view.endsWith('-slow')) assert.ok(state.slow, `${view} shows cooldown feedback`);
+  if (view === 'emotes') assert.equal(state.choices, 8);
+  if (view === 'throw-menu') assert.equal(state.choices, 6);
+  if (view === 'throw-slow') assert.equal(state.disabled, 6);
+  if (view === 'throw-impact') assert.ok(state.particles > 0);
+  for (const contrast of state.contrasts) assert.ok(contrast >= aa, `Social text contrast ${contrast.toFixed(2)}:1`);
+}
+
+async function checkSocialInteractions(tab, date) {
+  await tab.load(date);
+  const chat = `document.querySelector('#table-chat')`;
+  const click = (selector) => tab.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+
+  await click('[data-social="chat"]');
+  assert.equal(await tab.evaluate(`${chat}.open`), true);
+  assert.equal(await tab.evaluate(`document.querySelector('.social-unread').hidden`), true);
+  const testMessage = '<img src=x onerror=alert(1)> Harvest';
+  const sendMessage = (message) => tab.evaluate(`(() => {
+    const input = ${chat}.querySelector('input');
+    input.value = ${JSON.stringify(message)};
+    input.dispatchEvent(new Event('input'));
+    input.form.requestSubmit();
+  })()`);
+  await sendMessage(testMessage);
+  assert.equal(await tab.evaluate(`${chat}.querySelector('.social-line:last-child .social-line-text').textContent`), testMessage);
+  assert.equal(await tab.evaluate(`${chat}.querySelectorAll('.social-line img').length`), 0);
+  await sendMessage('Second message');
+  assert.match(await tab.evaluate(`${chat}.querySelector('.social-chat-status').textContent`), /Slow down/);
+  assert.equal(await tab.evaluate(`${chat}.querySelector('input').value`), 'Second message');
+  assert.equal(await tab.evaluate(`${chat}.querySelector('input').maxLength`), 200);
+  await click('[data-social="close-chat"]');
+  await tab.waitFor(`document.querySelector('.social-unread').textContent === '1'`);
+  await click('[data-social="chat"]');
+  assert.equal(await tab.evaluate(`document.querySelector('.social-unread').hidden`), true);
+  await tab.evaluate(`{
+    const now = performance.now.bind(performance);
+    performance.now = () => now() + 2000;
+  }`);
+  await sendMessage('z'.repeat(204));
+  assert.equal(await tab.evaluate(`${chat}.querySelector('.social-line:last-child .social-line-text').textContent.length`), 200);
+  await tab.evaluate(`for (let n = 0; n < 32; n++) cartopolySocial.receiveLine({ seat: 1, text: 'Test line ' + n });`);
+  assert.equal(await tab.evaluate(`${chat}.querySelectorAll('.social-line').length`), 30);
+  await click('[data-social="close-chat"]');
+
+  await click('[data-social="emotes"]');
+  await click('[aria-label="Celebrate"]');
+  assert.equal(await tab.evaluate(`document.querySelectorAll('.is-reacting[data-social-player="0"], .is-reacting[data-social-piece="0"]').length`), 2);
+  await click('[data-social="emotes"]');
+  await click('[aria-label="Laugh"]');
+  assert.match(await tab.evaluate(`document.querySelector('.social-notice').textContent`), /2 s/);
+
+  await click('[data-social-target="1"]');
+  await click('[data-item="tomato"]');
+  assert.equal(await tab.evaluate(`document.querySelector('.social-projectile').getAnimations().length`), 1);
+  await tab.waitFor(`document.querySelector('.social-impact[data-item="tomato"]')`);
+  await click('[data-social-target="2"]');
+  assert.equal(await tab.evaluate(`document.querySelectorAll('.social-choice:disabled').length`), 6);
+  await tab.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  assert.equal(await tab.evaluate(`document.querySelector('#social-popover').hidden`), true);
+
+  await tab.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await tab.load(date, 'board', 'reduced-motion');
+  await click('[data-social-target="1"]');
+  await click('[data-item="confetti"]');
+  assert.deepEqual(await tab.evaluate(`(() => {
+    const impact = document.querySelector('.social-impact');
+    return [Boolean(document.querySelector('.social-projectile, .social-particle')),
+      impact.dataset.item, impact.getAnimations()[0].effect.getKeyframes().every((frame) => !frame.transform)];
+  })()`), [false, 'confetti', true]);
+  await tab.call('Emulation.setEmulatedMedia', { features: [] });
+
+  await tab.load(date, 'trade', 'transactions');
+  await click('#trade-form [type="submit"]');
+  await tab.waitFor(`document.querySelector('#trade-note').textContent.includes('accepted')`);
+  await tab.evaluate(`void (location.hash = 'board')`);
+  await tab.waitFor(`document.querySelector('#preview-state').value === 'board'`);
+  await tab.evaluate(`void (location.hash = 'trade')`);
+  await tab.waitFor(`document.querySelector('#preview-state').value === 'trade'`);
+  await click('#trade-form [type="submit"]');
+  await tab.waitFor(`document.querySelector('#trade-note').textContent.includes('declined')`);
+  await tab.evaluate(`void (location.hash = 'auction')`);
+  await tab.waitFor(`document.querySelector('#preview-state').value === 'auction'`);
+  await click('[data-action="bid"]');
+  await tab.waitFor(`document.querySelector('.detail-note').textContent.includes('Stefan won')`);
+  assert.deepEqual(await tab.evaluate(`[...${chat}.querySelectorAll('[data-event]')].slice(-5).map((line) => line.dataset.event)`),
+    ['offer', 'accepted', 'offer', 'declined', 'auction']);
+}
+
+async function run() {
+  if (!browser) throw new Error('Set CHROMIUM_PATH to an installed Chrome, Edge, or Chromium executable.');
+  if (!socialOnly) mkdirSync(out, { recursive: true });
+  mkdirSync(socialOut, { recursive: true });
+  const profilePrefix = join(realpathSync(__dirname), '.theme-check-');
+  const profile = mkdtempSync(profilePrefix);
+  const { send, close } = connect(profile);
+  let shots = 0;
+  let labelChecks = 0;
+  let socialChecks = 0;
+  let minimum = Infinity;
+  const failures = [];
+  try {
+    const { browserContextId } = await send('Target.createBrowserContext');
+    const tab = await openTab(send, browserContextId);
+    await inspectSelection(tab);
+    const socialViews = await tab.evaluate(`cartopolySocial.previews.map(([view]) => view)`);
+    const views = socialOnly ? socialViews : [...boardViews, ...socialViews];
+    await send('Target.disposeBrowserContext', { browserContextId });
+
+    for (const theme of themes) {
+      const { browserContextId } = await send('Target.createBrowserContext');
+      const tab = await openTab(send, browserContextId);
+      const { season } = theme;
+      let themeMinimum = Infinity;
+      const date = season?.anchor === 'easter' ? easterSunday(previewYear)
+        : `${previewYear}-${season?.start ?? '07-01'}`;
+      for (const [width, height] of sizes) {
+        await tab.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        await tab.load(date);
+        if (!season) await tab.evaluate(`(${chooseTheme})(${JSON.stringify(theme.id)})`);
+        const state = await tab.evaluate(`(${pickerSnapshot})()`);
+        assert.equal(state.active, theme.id);
+        assert.deepEqual(state.available, themes.filter((entry) => !entry.season || seasonIncludes(entry.season, date))
+          .map(({ id }) => id));
+        assert.equal(await tab.evaluate(`document.querySelectorAll('.board .square').length`), 32);
+        assert.ok(await tab.evaluate(`document.querySelector('.bank-medallion img').naturalWidth > 0`));
+
+        if (theme.id === 'christmas') {
+          const snow = `getComputedStyle(document.querySelector('.bank'), '::before')`;
+          assert.equal(await tab.evaluate(`${snow}.animationName`), 'holiday-snowfall');
+          await tab.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+          assert.equal(await tab.evaluate(`${snow}.display`), 'none');
+          await tab.call('Emulation.setEmulatedMedia', { features: [] });
+        }
+
+        await tab.evaluate(`(() => {
+          if (document.getElementById('screenshot-styles')) return;
+          const style = document.createElement('style');
+          style.id = 'screenshot-styles';
+          style.textContent = '.sheet, .social-chat { animation: none; } .square { transition: none; } .bank::before { animation-play-state: paused; }';
+          document.head.append(style);
+        })()`);
+        for (const view of views) {
+          await tab.evaluate(`void (location.hash = '${view}')`);
+          await tab.waitFor(`document.getElementById('preview-state').value === '${view}'`);
+          if (socialViews.includes(view)) {
+            const social = await tab.evaluate(`(${inspectSocial})(${JSON.stringify(view)})`);
+            checkSocial(view, width, height, social);
+            socialChecks++;
+            if (theme.id === defaultThemeId || theme.id === 'christmas') {
+              const name = theme.id === defaultThemeId ? view : `christmas-${view}`;
+              writeFileSync(join(socialOut, `${name}-${width}x${height}.png`), await tab.screenshot(), 'base64');
+              shots++;
+            }
+            continue;
+          }
+          const image = await tab.screenshot();
+          writeFileSync(join(out, `${theme.id}-${view}-${width}x${height}.png`), image, 'base64');
+          shots++;
+          if (view !== 'board') continue;
+
+          // A modal obscures or dims the inactive board. Audit the board while playing,
+          // including the highlight shared by hovered tiles and the property preview.
+          // Highlight nonadjacent tiles in each pass so their shadows cannot combine.
+          for (const group of [null, 0, 1, 2, 3]) {
+            const labels = await tab.evaluate(`(${recordTileLabels})(${group}, ${JSON.stringify(tileLabels)})`);
+            assert.ok(labels.length > 0);
+            const foreground = group === null ? image : await tab.screenshot();
+            await tab.evaluate(`(() => {
+              const style = document.createElement('style');
+              style.id = 'contrast-audit';
+              style.textContent = '.square :is(${tileLabels}) { visibility: hidden !important; }';
+              document.head.append(style);
+            })()`);
+            const background = await tab.screenshot();
+            const measurements = await tab.evaluate(`(${measureTileLabels})(${JSON.stringify(labels)}, '${foreground}', '${background}')`);
+            await tab.evaluate(`document.getElementById('contrast-audit').remove()`);
+            labelChecks += measurements.length;
+            for (const { ratio, text, tile, point } of measurements) {
+              themeMinimum = Math.min(themeMinimum, ratio);
+              if (ratio < aa) failures.push(`${theme.name} ${width}x${height} ${group === null ? 'normal' : 'highlighted'} ` +
+                `tile ${tile} "${text.replace(/\s+/g, ' ')}": ${ratio.toFixed(2)}:1 at (${point.join(', ')})`);
+            }
+          }
+          await tab.evaluate(`document.querySelectorAll('.square.selected').forEach((tile) => tile.classList.remove('selected'))`);
+        }
+      }
+      if (theme.id === defaultThemeId) {
+        await tab.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+        await checkSocialInteractions(tab, date);
+        console.log('Social interactions passed at 390×844.');
+      }
+      await send('Target.disposeBrowserContext', { browserContextId });
+      minimum = Math.min(minimum, themeMinimum);
+      const contrast = socialOnly ? '' : ` Minimum board contrast ${themeMinimum.toFixed(2)}:1.`;
+      console.log(`${theme.name}: ${views.length * sizes.length} states checked.${contrast}`);
+    }
+  } finally {
+    await close();
+    if (realpathSync(profile) === resolve(profile) && profile.startsWith(profilePrefix)) {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    }
+  }
+  if (failures.length) console.error(failures.join('\n'));
+  console.log(`${shots} screenshots, ${socialChecks} social states checked.`);
+  if (!socialOnly) console.log(`${labelChecks} board label checks, ${failures.length} below AA. Minimum: ${minimum.toFixed(2)}:1.`);
+  process.exitCode = failures.length ? 1 : 0;
+}
+
+run().catch((error) => { console.error(error); process.exitCode = 1; });

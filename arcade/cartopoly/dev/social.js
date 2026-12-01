@@ -1,0 +1,492 @@
+const cartopolySocial = (() => {
+  const previews = [
+    ['chat', 'Chat open'], ['chat-unread', 'Chat unread'], ['chat-slow', 'Chat slow'],
+    ['emotes', 'Emote picker'], ['emote-pop', 'Emote pop'], ['emote-slow', 'Emote slow'],
+    ['throw-menu', 'Throw menu'], ['throw-flight', 'Throw flight'], ['throw-impact', 'Throw impact'], ['throw-slow', 'Throw slow']
+  ];
+  const emotes = [
+    ['👍', 'Thumbs up'], ['😂', 'Laugh'], ['😮', 'Surprised'], ['😡', 'Angry'],
+    ['🎉', 'Celebrate'], ['😭', 'Cry'], ['🔥', 'Fire'], ['🥔', 'Potato']
+  ];
+  const throws = {
+    tomato: { label: 'Tomato', icon: '🍅', colors: ['#fb5d52', '#ff9f80', '#ffdb74'], splat: true },
+    egg: { label: 'Egg', icon: '🥚', colors: ['#ffc14f', '#ffedcb', '#fff8e7'], splat: true },
+    rose: { label: 'Rose', icon: '🌹', colors: ['#ff6482', '#ff97b7', '#f6d0ce'] },
+    potato: { label: 'Potato', icon: '🥔', colors: ['#dc9b57', '#f8ca8a', '#fff2c0'] },
+    water: { label: 'Water', icon: '💧', colors: ['#50b7ef', '#8fdfff', '#e0ffff'], splat: true },
+    confetti: { label: 'Confetti', icon: '🎉', colors: ['#ff839c', '#ffdb74', '#76e8c4', '#c5a4ff'] }
+  };
+  const events = {
+    offer: ['Trade offer', '⇄'], accepted: ['Trade accepted', '✓'], declined: ['Trade declined', '×'],
+    auction: ['Auction won', '◆'], bankruptcy: ['Bankruptcy', '!']
+  };
+  const historyLimit = 30;
+  const chatLimit = 200;
+  const intervals = { chat: 1500, emotes: 2000, throw: 3000 };
+  const nextSend = { chat: 0, emotes: 0, throw: 0 };
+  const history = [
+    { seat: 1, text: 'Anyone selling in Mash Quarter?' },
+    { kind: 'offer', text: 'Gnocchi offered Chip a trade.' },
+    { kind: 'declined', text: 'Chip declined Gnocchi’s trade.' },
+    { seat: 2, text: 'Worth a shot!' },
+    { kind: 'accepted', text: 'Rösti accepted Spud’s trade.' },
+    { kind: 'auction', text: 'Wedge won Hash Brown Pier for 290 G.' },
+    { kind: 'bankruptcy', text: 'Tater went bankrupt.' },
+    { seat: 3, text: 'That auction was close.' },
+    { seat: 0, text: 'Good luck this round!' }
+  ];
+  const chat = document.querySelector('#social-chat-template').content.firstElementChild.cloneNode(true);
+  const form = chat.querySelector('form');
+  const input = form.elements.message;
+  const limit = chat.querySelector('#chat-limit');
+  const chatStatus = chat.querySelector('.social-chat-status');
+  const chatLog = chat.querySelector('.social-chat-log');
+  const chatList = chat.querySelector('.social-chat-list');
+  const popup = document.querySelector('#social-popover');
+  const effects = document.querySelector('.social-effects');
+  const notice = document.querySelector('.social-notice');
+  const announcement = document.querySelector('#announcement');
+  const drawer = matchMedia('(max-width: 1079px)');
+  const portrait = matchMedia('(orientation: portrait) and (max-width: 680px)');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const control = (key) => document.querySelector(`[data-social="${key}"]`);
+  const playerRow = (seat) => document.querySelector(`[data-social-player="${seat}"]`);
+  const boardPiece = (seat) => document.querySelector(`[data-social-piece="${seat}"]`);
+  const avatar = (seat) => playerRow(seat)?.querySelector('.token');
+  const targetButton = (seat) => document.querySelector(`[data-social-target="${seat}"]`);
+  let unread = 3;
+  let opener;
+  let popupTimer;
+  let noticeTimer;
+  let chatStatusTimer;
+  let fixtureFeedback = false;
+  let tradeOffers = 0;
+  let replies = 0;
+
+  function element(tag, className, content) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (content !== undefined) node.textContent = content;
+    return node;
+  }
+
+  function symbol(text, className) {
+    const icon = element('span', className, text);
+    icon.setAttribute('aria-hidden', 'true');
+    return icon;
+  }
+
+  function chatLine({ seat, kind, text }) {
+    const line = element('li', 'social-line');
+    const body = element('span', 'social-line-text', text.slice(0, chatLimit));
+    if (kind) {
+      const [label, icon] = events[kind];
+      line.dataset.event = kind;
+      line.append(symbol(icon, 'social-event-icon'), element('strong', 'social-line-name', label), body);
+    } else {
+      line.style.setProperty('--speaker', players[seat].color);
+      const name = element('strong', 'social-line-name', seat === 0 ? 'You' : players[seat].name);
+      line.append(element('span', 'social-line-dot'), name, body);
+    }
+    return line;
+  }
+
+  function updateUnread() {
+    const button = control('chat');
+    if (!button) return;
+    const badge = button.querySelector('.social-unread');
+    badge.textContent = unread > 99 ? '99+' : String(unread);
+    badge.hidden = unread === 0;
+    button.setAttribute('aria-label', unread ? `Chat, ${unread} unread` : 'Chat');
+  }
+
+  function receiveLine(line) {
+    const nearBottom = chatLog.scrollHeight - chatLog.clientHeight - chatLog.scrollTop < 40;
+    history.push(line);
+    chatList.append(chatLine(line));
+    if (history.length > historyLimit) {
+      history.shift();
+      chatList.firstElementChild.remove();
+    }
+    if (nearBottom || line.seat === 0) chatLog.scrollTop = chatLog.scrollHeight;
+    if (line.seat !== 0 && (!chat.open || document.hidden)) {
+      unread += 1;
+      updateUnread();
+    }
+  }
+
+  function setChat(open, restoreFocus = false, focus = false) {
+    const button = control('chat');
+    if (!button || !chat.isConnected || chat.open === open) return;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) {
+      closePopup();
+      if (drawer.matches) chat.showModal();
+      else {
+        chat.show();
+        if (focus) input.focus({ preventScroll: true });
+      }
+      unread = 0;
+      updateUnread();
+      chatLog.scrollTop = chatLog.scrollHeight;
+    } else {
+      chat.close();
+      if (restoreFocus) button.focus({ preventScroll: true });
+    }
+  }
+
+  function updateCount() {
+    limit.textContent = `${input.value.length} / ${chatLimit}`;
+  }
+
+  function setChatStatus(message = '', duration = 0) {
+    clearTimeout(chatStatusTimer);
+    chatStatus.textContent = message;
+    if (duration) chatStatusTimer = setTimeout(() => setChatStatus(), duration);
+  }
+
+  function showNotice(message, hold = false) {
+    clearTimeout(noticeTimer);
+    notice.textContent = message;
+    if (!hold) noticeTimer = setTimeout(() => { notice.textContent = ''; }, 2000);
+  }
+
+  function allowSend(kind) {
+    const now = performance.now();
+    if (now < nextSend[kind]) return false;
+    nextSend[kind] = now + intervals[kind];
+    return true;
+  }
+
+  chat.querySelector('.close-button').append(symbol('×', 'social-close-icon'));
+  chatList.append(...history.map(chatLine));
+  input.addEventListener('input', updateCount);
+  const botReplies = [
+    { seat: 1, text: 'See you on the board!' },
+    { seat: 3, text: 'One more round?' },
+    { seat: 2, text: 'Let’s see where the dice land.' }
+  ];
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const message = input.value.replace(/\s+/g, ' ').trim().slice(0, chatLimit);
+    if (!message) return;
+    if (!allowSend('chat')) {
+      setChatStatus('Slow down · One line every 1.5 s', intervals.chat);
+      return;
+    }
+    receiveLine({ seat: 0, text: message });
+    input.value = '';
+    updateCount();
+    setChatStatus();
+    const reply = botReplies[replies++ % botReplies.length];
+    setTimeout(() => receiveLine(reply), 950);
+  });
+
+  chat.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    setChat(false, true);
+  });
+  chat.addEventListener('click', (event) => {
+    if (event.target !== chat || !drawer.matches) return;
+    const { left, right, top, bottom } = chat.getBoundingClientRect();
+    if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
+      setChat(false, true);
+    }
+  });
+  drawer.addEventListener('change', () => {
+    if (!chat.open) return;
+    setChat(false);
+    setChat(true);
+  });
+
+  function closePopup(restoreFocus = false) {
+    if (!opener) return;
+    const previous = opener;
+    opener = null;
+    popup.hidden = true;
+    clearInterval(popupTimer);
+    previous.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) previous.focus({ preventScroll: true });
+  }
+
+  function placePopup() {
+    if (!opener) return;
+    const anchor = opener.getBoundingClientRect();
+    const { width, height } = popup.getBoundingClientRect();
+    const left = Math.min(innerWidth - width - 8, Math.max(8, anchor.left + (anchor.width - width) / 2));
+    const top = anchor.top - height - 8;
+    popup.style.left = `${left}px`;
+    popup.style.top = `${top >= 8 ? top : Math.max(8, Math.min(anchor.bottom + 8, innerHeight - height - 8))}px`;
+  }
+
+  function openPopup(button, kind, seat, { focus = true, cooldownPreview = false } = {}) {
+    closePopup();
+    opener = button;
+    button.setAttribute('aria-expanded', 'true');
+    popup.dataset.kind = kind;
+    const header = element('header', 'social-popover-head');
+    const title = element('h2', '', kind === 'emotes' ? 'Send an emote' : `Throw at ${players[seat].name}`);
+    title.id = 'social-popover-title';
+    const close = element('button', 'close-button');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close picker');
+    close.append(symbol('×', 'social-close-icon'));
+    close.addEventListener('click', () => closePopup(true));
+    header.append(title, close);
+    const grid = element('div', 'social-options');
+    const options = kind === 'emotes' ? emotes : Object.entries(throws);
+    for (const [value, option] of options) {
+      const choice = element('button', 'social-choice');
+      choice.type = 'button';
+      const isEmote = kind === 'emotes';
+      const icon = element('span', 'social-emoji', isEmote ? value : option.icon);
+      icon.setAttribute('aria-hidden', 'true');
+      choice.append(icon);
+      if (isEmote) {
+        choice.setAttribute('aria-label', option);
+        choice.title = option;
+        choice.addEventListener('click', () => sendEmote(value));
+      } else {
+        choice.dataset.item = value;
+        choice.append(element('span', '', option.label));
+        choice.addEventListener('click', () => sendThrow(seat, value));
+      }
+      grid.append(choice);
+    }
+    popup.replaceChildren(header, grid);
+    popup.hidden = false;
+    if (kind === 'throw') {
+      const cooldown = element('p', 'social-cooldown');
+      cooldown.setAttribute('role', 'status');
+      popup.append(cooldown);
+      let lastSeconds;
+      const update = () => {
+        const seconds = cooldownPreview ? 3 : Math.max(0, Math.ceil((nextSend.throw - performance.now()) / 1000));
+        if (lastSeconds === seconds) return;
+        lastSeconds = seconds;
+        cooldown.textContent = seconds ? `Slow down · Next throw in ${seconds} s` : '';
+        for (const choice of grid.children) choice.disabled = seconds > 0;
+        placePopup();
+      };
+      update();
+      if (!cooldownPreview) popupTimer = setInterval(update, 200);
+    }
+    placePopup();
+    if (focus) (grid.querySelector('button:not(:disabled)') || close).focus({ preventScroll: true });
+  }
+
+  function announce(message) {
+    announcement.textContent = message;
+  }
+
+  const fade = [{ opacity: 0 }, { opacity: 1, offset: .22 }, { opacity: 1, offset: .65 }, { opacity: 0 }];
+
+  function clearReaction(anchor) {
+    anchor.querySelector('.social-reaction')?.remove();
+    anchor.classList.remove('is-reacting');
+  }
+
+  function showEmote(seat, emoji, hold = false) {
+    for (const anchor of [playerRow(seat), boardPiece(seat)]) {
+      if (!anchor) continue;
+      clearReaction(anchor);
+      anchor.classList.add('is-reacting');
+      const bubble = element('span', 'social-reaction social-emoji', emoji);
+      bubble.setAttribute('aria-hidden', 'true');
+      anchor.append(bubble);
+      if (!hold) {
+        const bounce = [
+          { opacity: 0, transform: 'translateY(5px) scale(.45)' },
+          { opacity: 1, transform: 'scale(1.13)', offset: .13 },
+          { transform: 'scale(1)', offset: .22 },
+          { opacity: 1, transform: 'translateY(-2px)', offset: .83 },
+          { opacity: 0, transform: 'translateY(-12px) scale(.9)' }
+        ];
+        bubble.animate(motion.matches ? fade : bounce, motion.matches ? 650 : 2400).finished.then(() => {
+          if (bubble.isConnected) clearReaction(anchor);
+        });
+      }
+    }
+  }
+
+  function sendEmote(emoji) {
+    closePopup(true);
+    if (!allowSend('emotes')) {
+      showNotice('Slow down · One emote every 2 s');
+      return;
+    }
+    showEmote(0, emoji);
+    announce(`You sent ${emotes.find(([glyph]) => glyph === emoji)[1]}.`);
+  }
+
+  function center(node) {
+    const { left, top, width, height } = node.getBoundingClientRect();
+    return { x: left + width / 2, y: top + height / 2 };
+  }
+
+  function effect(className, point, content) {
+    const node = element('span', `social-effect ${className}`, content);
+    node.style.left = `${point.x}px`;
+    node.style.top = `${point.y}px`;
+    effects.append(node);
+    return node;
+  }
+
+  function impact(seat, kind, hold = false) {
+    const target = avatar(seat);
+    if (!target) return;
+    const item = throws[kind];
+    const flash = effect('social-impact', center(target));
+    flash.dataset.item = kind;
+    const core = element('span', item.splat ? 'social-splat' : 'social-impact-icon social-emoji',
+      item.splat ? undefined : item.icon);
+    core.style.setProperty('--particle', item.colors[0]);
+    core.style.setProperty('--shine', item.colors[1]);
+    flash.append(core);
+    if (!motion.matches) {
+      for (let i = 0; i < 10; i += 1) {
+        const angle = (i / 10) * Math.PI * 2;
+        const radius = 24 + (i % 3) * 7;
+        const particle = element('i', 'social-particle');
+        particle.style.setProperty('--particle', item.colors[i % item.colors.length]);
+        const scatter = `translate(${Math.cos(angle) * radius}px, ${Math.sin(angle) * radius}px) rotate(${i * 39}deg)`;
+        flash.append(particle);
+        if (hold) particle.style.transform = scatter;
+        else particle.animate([{ opacity: .15, transform: 'scale(.5)' }, { opacity: 1, offset: .35 },
+          { opacity: 0, transform: scatter }], { duration: 650, easing: 'ease-out', fill: 'forwards' });
+      }
+    }
+    if (!hold) {
+      const burst = [{ opacity: 0, transform: 'scale(.35)' }, { opacity: 1, transform: 'scale(1.14)', offset: .16 },
+        { opacity: 1, transform: 'scale(1)', offset: .6 }, { opacity: 0, transform: 'scale(.95)' }];
+      flash.animate(motion.matches ? fade : burst, motion.matches ? 300 : 780).finished.then(() => flash.remove());
+    }
+  }
+
+  function fly(from, to, kind, hold = false) {
+    const start = avatar(from);
+    const end = avatar(to);
+    if (!start || !end) return;
+    if (motion.matches) {
+      impact(to, kind, hold);
+      return;
+    }
+    const a = center(start);
+    const b = center(end);
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const distance = Math.hypot(dx, dy);
+    const bow = Math.max(38, Math.min(80, distance * .3));
+    const away = a.x < innerWidth * .65 ? 1 : -1;
+    const path = Array.from({ length: 13 }, (_, index) => {
+      const t = index / 12;
+      const lift = 4 * t * (1 - t) * bow;
+      const x = dx * t + lift * .75 * away;
+      const y = dy * t - lift;
+      const spin = (kind === 'potato' ? 640 : 380) * t;
+      return { transform: `translate(${x}px, ${y}px) rotate(${spin}deg) scale(${.8 + .4 * Math.sin(Math.PI * t)})` };
+    });
+    const flying = effect('social-projectile social-emoji', a, throws[kind].icon);
+    flying.dataset.item = kind;
+    if (hold) {
+      flying.style.transform = path[6].transform;
+      return;
+    }
+    flying.animate(path, { duration: Math.min(850, 560 + distance * .5), easing: 'ease-in-out' }).finished.then(() => {
+      if (!flying.isConnected) return;
+      flying.remove();
+      impact(to, kind);
+    });
+  }
+
+  function sendThrow(seat, kind) {
+    if (!allowSend('throw')) return;
+    closePopup(true);
+    fly(0, seat, kind);
+    announce(`You threw ${throws[kind].label.toLowerCase()} at ${players[seat].name}.`);
+  }
+
+  function isPreview(view) {
+    return previews.some(([key]) => key === view);
+  }
+
+  function clearEffects() {
+    effects.replaceChildren();
+    document.querySelectorAll('.is-reacting').forEach(clearReaction);
+  }
+
+  function leavePreview(previous, nextScene, overlayOpen) {
+    closePopup();
+    clearEffects();
+    if (previous === 'emote-slow') notice.textContent = '';
+    if (isPreview(previous) || nextScene !== 'board' || overlayOpen) setChat(false);
+    if (fixtureFeedback) {
+      input.value = '';
+      updateCount();
+      setChatStatus();
+      fixtureFeedback = false;
+    }
+  }
+
+  function showPreview(view) {
+    if (view === 'chat' || view === 'chat-slow') setChat(true);
+    if (view === 'chat-unread') {
+      setChat(false);
+      unread = Math.max(3, unread);
+      updateUnread();
+    }
+    if (view === 'chat-slow') {
+      fixtureFeedback = true;
+      input.value = 'Save a spot for me at the next auction!';
+      updateCount();
+      setChatStatus('Slow down · One line every 1.5 s');
+    }
+    if (view === 'emotes') openPopup(control('emotes'), 'emotes', null, { focus: false });
+    if (view === 'emote-pop') showEmote(2, '🎉', true);
+    if (view === 'emote-slow') showNotice('Slow down · One emote every 2 s', true);
+    if (view === 'throw-menu' || view === 'throw-slow') {
+      openPopup(targetButton(1), 'throw', 1, { focus: false, cooldownPreview: view === 'throw-slow' });
+    }
+    if (view === 'throw-flight') fly(0, 3, 'tomato', true);
+    if (view === 'throw-impact') impact(1, 'tomato', true);
+  }
+
+  function demoTrade(tradeForm) {
+    receiveLine({ kind: 'offer', text: 'You offered Rösti a trade.' });
+    const accepted = tradeOffers++ % 2 === 0;
+    const text = accepted ? 'Rösti accepted your trade.' : 'Rösti declined your trade.';
+    setTimeout(() => {
+      receiveLine({ kind: accepted ? 'accepted' : 'declined', text });
+      if (tradeForm.isConnected) tradeForm.querySelector('#trade-note').textContent = text;
+    }, 1300);
+  }
+
+  function mount(game) {
+    game.append(chat);
+    updateUnread();
+  }
+
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const { social, socialTarget } = button.dataset;
+    if (social === 'chat') setChat(!chat.open, true, true);
+    if (social === 'close-chat') setChat(false, true);
+    if (social === 'emotes' || socialTarget !== undefined) {
+      if (opener === button) closePopup(true);
+      else openPopup(button, social === 'emotes' ? 'emotes' : 'throw', Number(socialTarget));
+    }
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (opener && !popup.contains(event.target) && !opener.contains(event.target)) closePopup();
+  });
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (opener) closePopup(true);
+    else if (chat.open && !drawer.matches) setChat(false, true);
+  });
+  window.addEventListener('resize', placePopup);
+  window.addEventListener('scroll', placePopup, { passive: true });
+
+  return { previews, mount, isPreview, leavePreview, showPreview, demoTrade, receiveLine };
+})();
