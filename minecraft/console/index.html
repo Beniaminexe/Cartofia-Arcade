@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Minecraft console · Cartofia</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 "DM Sans",system-ui,sans-serif;background:#100c20;color:#f6f2ff}
+*{box-sizing:border-box}body{max-width:52rem;margin:0 auto;padding:clamp(1rem,4vw,3rem)}
+a{color:#ffd66b}h1{font-size:clamp(2rem,6vw,3.4rem);letter-spacing:-.05em;margin:1.5rem 0}
+.panel{background:#211a35;border:1px solid #423851;border-radius:1rem;padding:clamp(1rem,3vw,1.6rem)}
+label{font-weight:650;display:block;margin-bottom:.4rem}select,input,button{font:inherit;border-radius:.5rem;padding:.65rem .85rem}
+select,input{color:inherit;background:#130f20;border:1px solid #83778e}button{color:#130f20;background:#ff966c;border:0;font-weight:750;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}.entry{display:flex;gap:.6rem}.entry input{flex:1;min-width:0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font: .91rem/1.6 "IBM Plex Mono",monospace;background:#120e1b;border-radius:.5rem;padding:1rem;min-height:11rem;max-height:46vh;overflow:auto}
+@media(max-width:26rem){.entry{flex-direction:column}}
+</style>
+<main>
+ <a href="/minecraft/">← Minecraft</a>
+ <h1>Server console</h1>
+ <p id="status" role="status">Checking access…</p>
+ <a id="signin" hidden href="/api/auth/start?next=%2Fminecraft%2Fconsole%2F">Sign in to Cartofia</a>
+ <form id="console" class="panel" hidden>
+  <label for="world">World</label>
+  <select id="world"><option value="main">Main</option><option value="public">Public</option></select>
+  <pre id="output" role="log" aria-label="Command history"></pre>
+  <label for="command">Minecraft command</label>
+  <div class="entry"><input id="command" placeholder="list" maxlength="1024" required autocomplete="off" spellcheck="false"><button id="run">Run</button></div>
+ </form>
+</main>
+<script src="console.js" defer></script>
+</html>
