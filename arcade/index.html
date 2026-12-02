@@ -13,7 +13,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Unbounded:wght@500;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/site.css?v=7" />
   <link rel="stylesheet" href="/assets/notifications.css?v=6">
-  <link rel="stylesheet" href="/arcade/arcade-v2.css?v=2" />
+  <link rel="stylesheet" href="/arcade/arcade-v2.css?v=3" />
 </head>
 <body class="ax">
 
@@ -53,7 +53,7 @@
       <div class="ax-hero-copy">
         <p class="ax-kicker"><span class="ax-bulbs" aria-hidden="true"><i></i><i></i><i></i></span>Cartofia Arcade</p>
         <h1 class="ax-title" id="ax-title">Insert coin.<br><span>Pick a game.</span></h1>
-        <p class="ax-lead">11 browser games, zero installs. Play solo, challenge friends online, and climb the leaderboards — on desktop or phone.</p>
+        <p class="ax-lead">12 browser games, zero installs. Play solo, challenge friends online, and climb the leaderboards — on desktop or phone.</p>
         <div class="ax-actions">
           <a class="ax-btn ax-btn-primary" href="#games">Browse games</a>
           <a class="ax-btn ax-btn-ghost" href="/arcade/ludo/">Play Ludo online</a>
@@ -87,15 +87,37 @@
           <p class="ax-eyebrow">The lineup</p>
           <h2 class="ax-h2" id="ax-games-title">All games</h2>
         </div>
-        <div class="ax-filters" role="group" aria-label="Filter games">
-          <button class="ax-filter" type="button" aria-pressed="true" data-filter="all">All <span>11</span></button>
-          <button class="ax-filter" type="button" aria-pressed="false" data-filter="single">Single player <span>7</span></button>
-          <button class="ax-filter" type="button" aria-pressed="false" data-filter="multiplayer">Multiplayer <span>4</span></button>
+        <div class="ax-games-controls">
+          <input class="input ax-search" type="search" aria-label="Search games" placeholder="Search games" aria-controls="gamesGrid" />
+          <div class="ax-filters" role="group" aria-label="Filter games">
+            <button class="ax-filter" type="button" aria-pressed="true" data-filter="all">All <span>12</span></button>
+            <button class="ax-filter" type="button" aria-pressed="false" data-filter="single">Single player <span>7</span></button>
+            <button class="ax-filter" type="button" aria-pressed="false" data-filter="multiplayer">Multiplayer <span>5</span></button>
+          </div>
         </div>
       </div>
       <p class="ax-sr" aria-live="polite" data-filter-status></p>
 
       <div class="ax-grid" id="gamesGrid">
+      <article class="ax-card" data-mode="multiplayer" data-slug="cartopoly" style="--g:#67dbca">
+        <div class="ax-cover">
+          <img src="/assets/games/cartopoly.webp" alt="" width="320" height="200" loading="lazy" decoding="async" />
+          <span class="ax-badge"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="currentColor"/><circle cx="17" cy="9" r="2.6" fill="currentColor" opacity=".7"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z" fill="currentColor"/><path d="M14.5 13.8c.8-.3 1.6-.4 2.5-.4 2.7 0 4.8 1.8 4.8 4.6h-5.5" fill="currentColor" opacity=".7"/></svg><span>Multiplayer</span></span>
+          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
+        </div>
+        <div class="ax-body">
+          <div class="ax-card-heading">
+            <h3 class="ax-name"><a class="ax-card-link" href="/arcade/cartopoly/">Cartopoly</a></h3>
+            <span class="ax-beta">New · Beta</span>
+          </div>
+          <p class="ax-desc">Property trading in Tofi's potato world. 2-6 players, bots welcome.</p>
+          <ul class="ax-tags" aria-label="Details"><li>2–6 players + bots</li><li>Touch + Mouse</li></ul>
+        </div>
+        <div class="ax-foot">
+          <div class="ax-top" data-top></div>
+          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </div>
+      </article>
       <article class="ax-card" data-mode="single" data-slug="cartofia" style="--g:#7cc8ff">
         <div class="ax-cover">
           <img src="/assets/games/cartofia.svg" alt="" width="320" height="200" loading="lazy" decoding="async" />
@@ -272,6 +294,7 @@
           <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </div>
       </article>
+      <p class="ax-empty-grid" hidden>No games match.</p>
       </div>
     </section>
 
@@ -303,6 +326,6 @@
   <script src="/assets/theme.js?v=3"></script>
   <script src="/assets/site.js?v=10"></script>
   <script src="/assets/notifications.js?v=3" defer></script>
-  <script src="/arcade/arcade-v2.js?v=1" defer></script>
+  <script src="/arcade/arcade-v2.js?v=2" defer></script>
 </body>
 </html>

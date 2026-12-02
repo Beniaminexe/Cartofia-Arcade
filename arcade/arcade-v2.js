@@ -1,8 +1,8 @@
 /* ============================================================
    Cartofia Arcade v2 — landing page behaviour
-   - filters (aria-pressed buttons)
+   - search and filters (aria-pressed buttons)
    - live "N playing" counts from /api/online/games (30 s poll)
-   - top players per card: /api/arcade/games (+ Ludo leaderboard)
+   - top players per card: /api/arcade/games (+ Ludo and Cartopoly leaderboards)
    - "Jump back in" strip for signed-in users (/api/arcade/stats/me)
    Self-contained; depends only on site.js's fetch wrapper (cookies).
    ============================================================ */
@@ -78,19 +78,31 @@
   /* ---------- filters ---------- */
   var filterBtns = Array.prototype.slice.call(document.querySelectorAll('.ax-filter'));
   var filterStatus = document.querySelector('[data-filter-status]');
+  var search = document.querySelector('.ax-search');
+  var emptyGrid = grid.querySelector('.ax-empty-grid');
+  var filterMode = 'all';
+  var searchText = cards.map(function (card) {
+    return Array.from(card.querySelectorAll('.ax-name, .ax-desc, .ax-tags li, .ax-badge'))
+      .map(function (part) { return part.textContent.trim().toLowerCase(); }).join(' ');
+  });
   function applyFilter(mode) {
+    filterMode = mode;
+    var query = search.value.trim().toLowerCase();
     var shown = 0;
-    cards.forEach(function (c) {
-      var ok = mode === 'all' || c.dataset.mode === mode;
+    cards.forEach(function (c, i) {
+      var ok = (mode === 'all' || c.dataset.mode === mode) && searchText[i].includes(query);
       c.hidden = !ok;
       if (ok) shown++;
     });
     filterBtns.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.filter === mode ? 'true' : 'false'); });
+    emptyGrid.hidden = shown !== 0;
     if (filterStatus) filterStatus.textContent = shown + (shown === 1 ? ' game' : ' games') + ' shown';
   }
   filterBtns.forEach(function (b) {
     b.addEventListener('click', function () { applyFilter(b.dataset.filter); });
   });
+  search.addEventListener('input', function () { applyFilter(filterMode); });
+  if (search.value) applyFilter(filterMode);
 
   /* ---------- live player counts ---------- */
   var totalEl = document.querySelector('[data-total-live]');
@@ -173,7 +185,7 @@
       a.setAttribute('role', 'listitem');
       stack.appendChild(a);
     });
-    var lab = el('span', 'ax-top-label', 'Leaders');
+    var lab = el('span', 'ax-top-label', opts.label || 'Leaders');
     if (opts.players_total > 0) {
       lab.appendChild(el('b', null, fmtNum(opts.players_total) + (opts.players_total === 1 ? ' player' : ' players')));
     } else {
@@ -185,6 +197,13 @@
   }
 
   var METRIC_LABEL = { best_score: 'pts', wins: 'wins', games: 'games', playtime: 's' };
+  function winsLeaders(leaderboard) {
+    if (!leaderboard || !Array.isArray(leaderboard.entries)) return [];
+    return leaderboard.entries.map(function (e) {
+      return { username: e.username, display_name: e.display_name, avatar_url: e.avatar_url, value: e.wins };
+    });
+  }
+
   function loadTopPlayers() {
     Promise.all([
       getJSON('/api/arcade/games'),
@@ -195,19 +214,12 @@
       var map = {};
       (games || []).forEach(function (g) { if (g && g.slug) map[g.slug] = g; });
 
-      var ludo = res[1] && Array.isArray(res[1].entries) ? res[1].entries : [];
-      if (ludo.length) {
-        map.ludo = {
-          slug: 'ludo',
-          metric: 'wins',
-          top: ludo.map(function (e) {
-            return { username: e.username, display_name: e.display_name, avatar_url: e.avatar_url, value: e.wins };
-          })
-        };
-      }
+      var ludo = winsLeaders(res[1]);
+      if (ludo.length) map.ludo = { metric: 'wins', top: ludo };
 
       cards.forEach(function (card) {
         var slug = card.dataset.slug;
+        if (slug === 'cartopoly') return;
         var g = map[slug] || {};
         var pm = g.primary_metric || g.metric;
         var metric = pm === 'best_score'
@@ -223,34 +235,54 @@
     });
   }
   loadTopPlayers();
+  getJSON('/api/cartopoly/leaderboard?preset=quick&sort=wins&limit=3').then(function (leaderboard) {
+    if (bySlug.cartopoly && leaderboard) {
+      renderTop(bySlug.cartopoly, winsLeaders(leaderboard), { loaded: true, label: 'Quick leaders', metric: 'wins' });
+    }
+  });
 
   /* ---------- signed-in strip / guest nudge ---------- */
   var recent = document.getElementById('recent');
   var recentList = recent && recent.querySelector('[data-recent-list]');
   var nudge = document.getElementById('nudge');
+  var cartopolyRecentKey;
+
+  function recentTime(game) {
+    return game.last_opened || game.last_played || '';
+  }
 
   function renderRecent(stats) {
     var games = (stats && Array.isArray(stats.games)) ? stats.games.slice() : [];
     games = games.filter(function (g) { return g && g.game && bySlug[g.game]; });
+    // Cartopoly's match stats do not supply a last-played time to this endpoint.
+    var opened;
+    try { if (cartopolyRecentKey) opened = localStorage.getItem(cartopolyRecentKey); } catch (_) {}
+    if (opened && isFinite(Date.parse(opened))) {
+      var index = games.findIndex(function (g) { return g.game === 'cartopoly'; });
+      if (index === -1) games.push({ game: 'cartopoly', last_opened: opened });
+      else if (Date.parse(opened) > (Date.parse(recentTime(games[index])) || 0)) {
+        games[index] = Object.assign({}, games[index], { last_opened: opened });
+      }
+    }
     if (!games.length || !recentList) return false;
-    games.sort(function (a, b) { return String(b.last_played || '').localeCompare(String(a.last_played || '')); });
+    games.sort(function (a, b) { return (Date.parse(recentTime(b)) || 0) - (Date.parse(recentTime(a)) || 0); });
     recentList.textContent = '';
     games.slice(0, 4).forEach(function (g) {
       var card = bySlug[g.game];
       var li = el('li', 'ax-recent-item');
       li.style.setProperty('--g', card.style.getPropertyValue('--g'));
       var a = el('a');
-      a.href = '/arcade/' + g.game + '/';
+      a.href = card.querySelector('.ax-card-link').getAttribute('href');
       var img = el('img');
-      img.src = '/assets/games/' + g.game + '.svg';
+      img.src = card.querySelector('.ax-cover img').getAttribute('src');
       img.alt = '';
       img.width = 72; img.height = 45;
       img.addEventListener('error', function () { img.classList.add('is-broken'); }, { once: true });
       var txt = el('span');
       txt.appendChild(el('span', 'ax-recent-name', cardName(card) || g.display_name || g.game));
       var bits = [];
-      var ago = timeAgo(g.last_played);
-      if (ago) bits.push(ago);
+      var ago = timeAgo(recentTime(g));
+      if (ago) bits.push(g.last_opened ? 'Opened ' + ago : ago);
       var n = Number(g.total_sessions) || 0;
       if (n) bits.push(n === 1 ? '1 session' : n + ' sessions');
       if (g.total_playtime_seconds) bits.push(fmtDuration(g.total_playtime_seconds));
@@ -264,6 +296,17 @@
     return true;
   }
 
+  function rememberCartopoly(event) {
+    if (event.defaultPrevented || (event.type === 'auxclick' && event.button !== 1)) return;
+    var link = event.target.closest('a[href="/arcade/cartopoly/"]');
+    if (!link) return;
+    try { localStorage.setItem(cartopolyRecentKey, new Date().toISOString()); } catch (_) {}
+  }
+
+  function loadRecent() {
+    return getJSON('/api/arcade/stats/me').then(renderRecent);
+  }
+
   getJSON('/api/auth/me').then(function (me) {
     var signedIn = !!(me && me.authenticated);
     if (!signedIn) {
@@ -273,6 +316,12 @@
       if (nudge) nudge.hidden = false;
       return;
     }
-    getJSON('/api/arcade/stats/me').then(renderRecent);
+    if (me && me.user && me.user.user_id) {
+      cartopolyRecentKey = 'cartofia.cartopoly.last-opened:' + me.user.user_id;
+      document.addEventListener('click', rememberCartopoly);
+      document.addEventListener('auxclick', rememberCartopoly);
+      window.addEventListener('pageshow', function (event) { if (event.persisted) loadRecent(); });
+    }
+    loadRecent();
   });
 })();
