@@ -1,0 +1,416 @@
+const cartopolyClient = (() => {
+  const byId = (id) => document.getElementById(id);
+  const url = window.CARTOFIA_CARTOPOLY_WS_URL
+    || `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/rooms/cartopoly`;
+  const invite = new URLSearchParams(location.search).get('room') ?? '';
+  const resumeKey = 'cartopoly-seat';
+  const roomKey = 'cartopoly-room';
+  const nameKey = 'cartopoly-guest';
+  const presets = { quick: 'Quick', classic: 'Classic', party: 'Party', custom: 'Custom' };
+  const errorCopy = {
+    bad_json: 'The server could not read that message. Try again.',
+    bad_request: 'The server could not use that request. Check the fields and try again.',
+    unknown_type: 'The server does not recognise this action. Refresh to get the latest client.',
+    too_large: 'That message is too long. Shorten it and try again.',
+    rate_limited: 'Slow down and try again in a moment.',
+    flood: 'Too many messages were sent. Reconnecting to the table.',
+    hello_required: 'The connection is still signing in. Try again after it reconnects.',
+    already_hello: 'This connection is already signed in. Reconnecting to the table.',
+    resume_failed: 'Your saved seat could not be restored. Check that you are signed in to the same account and that the match is still open.',
+    busy: 'Leave your current table before joining another one.',
+    bad_code: 'Enter a four-character room code as shown in the lobby.',
+    room_not_found: 'This room has closed or the code is incorrect.',
+    room_full: 'All seats are taken. You can try joining as a spectator.',
+    not_in_room: 'Join a room to use this control.',
+    not_in_match: 'Wait for the host to start the match.',
+    already_seated: 'This account already has a seat at the table.',
+    bad_seat: 'That seat is unavailable. Check the table and choose another seat.',
+    seat_occupied: 'That seat is taken. Free any occupied seats outside the new table size before changing it.',
+    not_host: 'Only the host can do that.',
+    cannot_start: 'Fill every seat and make sure all players are ready.',
+    bad_settings: 'These table settings could not be applied.',
+    settings_locked: 'Settings and seats are locked while the match is running.',
+    stale_action: 'The table changed before your action arrived. Review the current decision and try again.',
+    autopilot: 'A bot is playing for you. Reclaim your seat to take over.',
+    game_finished: 'The match has finished.',
+    wrong_player: 'Wait until the decision is yours.',
+    wrong_phase: 'That action is unavailable at this stage of the turn.',
+    invalid_intent: 'That action is incomplete or invalid. Check your choices.',
+    not_enough_cash: 'There is not enough cash for that action.',
+    bid_too_low: 'Enter a bid at or above the current minimum.',
+    can_pay_debt: 'You can still cover the debt by selling improvements or mortgaging titles.',
+    invalid_group: 'Choose a property district you can manage.',
+    group_not_clear: 'You must own every title in the district and clear its mortgages.',
+    building_limit: 'That district has reached its improvement limit.',
+    uneven_building: 'Improvements must stay evenly spread across the district.',
+    invalid_count: 'Enter an available whole number of improvements.',
+    invalid_property: 'That title is unavailable. Check the board and try again.',
+    not_owner: 'One of the selected titles has changed hands. Review the current owners.',
+    cannot_mortgage: 'Sell the district’s improvements before mortgaging its titles.',
+    not_mortgaged: 'That title is already clear.',
+    invalid_target: 'Choose another player still in the match.',
+    invalid_bundle: 'Enter whole gold amounts and choose the titles to exchange.',
+    duplicate_property: 'Each title can appear only once in an offer.',
+    group_has_buildings: 'Sell all improvements in the district before trading one of its titles.',
+    empty_trade_side: 'Both sides of a trade must include gold or a title.',
+    bad_target: 'Choose a different occupied seat for the throw.',
+  };
+
+  let socket;
+  let welcomed = false;
+  let awaitingReturn = false;
+  let retryTimer;
+  let retryCount = 0;
+  let returnRetries = 0;
+  let lastFrame = 0;
+  let pendingAction;
+  let identity = null;
+  let room = null;
+  let view = null;
+  let board = null;
+  let result = null;
+  let reviewingBoard = false;
+  let currentScreen;
+
+  function recall(key) {
+    try { return JSON.parse(sessionStorage.getItem(key)); }
+    catch { return null; }
+  }
+
+  function remember(key, value) {
+    try {
+      if (value == null) sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // The seat can still be recovered on a socket reconnect in this document.
+    }
+  }
+
+  let resume = recall(resumeKey);
+  let bookmark = recall(roomKey);
+  let guestName = recall(nameKey);
+
+  function alertPlayer(message = '') {
+    byId('error-message').textContent = message;
+    byId('game-error').hidden = !message;
+    cartopolySocial.serverFeedback(message);
+  }
+
+  function online() {
+    return welcomed && !awaitingReturn && socket?.readyState === WebSocket.OPEN;
+  }
+
+  function updateSocial(table = view ?? room) {
+    cartopolySocial.setLive({
+      send, seats: table?.state?.seats ?? table?.seats ?? [],
+      seat: table?.you_seat ?? null, online: online(),
+    });
+  }
+
+  function connectionStatus(message) {
+    const node = byId('connection-status');
+    node.textContent = message;
+    node.hidden = !message;
+    updateSocial();
+    cartopolyGame.setOnline?.(online());
+  }
+
+  function badge(text, tone) {
+    const node = document.createElement('span');
+    node.className = tone ? `tag ${tone}` : 'tag';
+    node.textContent = text;
+    return node;
+  }
+
+  function screen(name, title, section, tags = []) {
+    if (currentScreen !== name) {
+      cartopolySocial.dismiss();
+      document.body.dataset.scene = name;
+      currentScreen = name;
+      window.scrollTo(0, 0);
+    }
+    byId('page-title').textContent = title;
+    byId('page-section').textContent = section;
+    byId('match-meta').replaceChildren(...tags);
+    byId('return-results').hidden = !(name === 'board' && result);
+    byId('leave-match').hidden = name !== 'board' || Boolean(result);
+  }
+
+  function showHome(prefill = invite) {
+    screen('home', 'Cartopoly', 'Cartofia Arcade');
+    cartopolyRooms.home(identity, prefill);
+  }
+
+  function showMatch(events = []) {
+    if (!view || !board) return;
+    updateSocial(view);
+    if (result && !reviewingBoard) {
+      cartopolyGame.suspend();
+      const minutes = Math.floor(result.duration_seconds / 60);
+      const seconds = result.duration_seconds % 60;
+      const elapsed = minutes ? `${minutes}m ${seconds}s` : `${seconds}s`;
+      screen('results', 'Match Results',
+        result.reason === 'round_limit' ? 'Round limit reached' : 'Last player standing',
+        [badge(`${presets[view.preset]} preset`, 'violet'), badge(elapsed), badge(view.code)]);
+      cartopolyRooms.results(view, result);
+      return;
+    }
+    const round = `Round ${view.state.round}${view.settings.round_limit ? ` / ${view.settings.round_limit}` : ''}`;
+    screen('board', 'Cartopoly', 'Property trading', [badge(`${presets[view.preset]} preset`, 'violet'), badge(round), badge(view.code)]);
+    cartopolyGame.render(view, board, events);
+  }
+
+  function clearPending() {
+    clearTimeout(pendingAction?.timer);
+    pendingAction = null;
+  }
+
+  function raw(message) {
+    if (socket?.readyState !== WebSocket.OPEN) return false;
+    try {
+      socket.send(JSON.stringify(message));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function send(message) {
+    if (!online() || !raw(message)) {
+      alertPlayer('Wait for the connection to return, then try again.');
+      return false;
+    }
+    alertPlayer();
+    return true;
+  }
+
+  function action(intent) {
+    if (!view || pendingAction) return false;
+    if (!send({ type: 'action', seq: view.seq, action: intent })) return false;
+    pendingAction = { seq: view.seq, timer: setTimeout(() => {
+      clearPending();
+      if (online()) raw({ type: 'sync' });
+    }, 3500) };
+    return true;
+  }
+
+  function storeReturn(nextResume, nextBookmark) {
+    resume = nextResume;
+    bookmark = nextBookmark;
+    remember(resumeKey, resume);
+    remember(roomKey, bookmark);
+  }
+
+  function resetTable() {
+    const code = view?.code ?? room?.code;
+    storeReturn(null, null);
+    clearPending();
+    room = view = board = result = null;
+    awaitingReturn = reviewingBoard = false;
+    returnRetries = 0;
+    cartopolyGame.reset();
+    cartopolySocial.setHistory([], true);
+    connectionStatus(online() ? '' : 'Connecting…');
+    showHome(code ?? invite);
+  }
+
+  function leave() {
+    if (online() && raw({ type: 'leave' })) return;
+    const previous = socket;
+    socket = null;
+    welcomed = false;
+    clearTimeout(retryTimer);
+    previous?.close();
+    resetTable();
+    alertPlayer();
+    connect();
+  }
+
+  function showBoard() {
+    if (!result) return;
+    reviewingBoard = true;
+    showMatch();
+  }
+
+  function rejoinRoom() {
+    raw({ type: 'join_room', code: bookmark.code, spectate: bookmark.spectate });
+  }
+
+  function handleError({ code, message }) {
+    clearPending();
+    if (code === 'resume_failed') resetTable();
+    else if (awaitingReturn && bookmark && !resume) {
+      if (code === 'already_seated' && returnRetries++ < 3) {
+        const connection = socket;
+        setTimeout(() => {
+          if (socket === connection && awaitingReturn && bookmark) rejoinRoom();
+        }, 350);
+        return;
+      }
+      resetTable();
+    }
+    if (['stale_action', 'wrong_player', 'game_finished', 'autopilot'].includes(code) && online()) raw({ type: 'sync' });
+    if (['hello_required', 'already_hello'].includes(code)) socket?.close();
+    const detail = typeof message === 'string' && message !== code ? message : '';
+    alertPlayer(detail || errorCopy[code] || 'The server could not complete that action. Try again.');
+  }
+
+  function receive(message) {
+    switch (message.type) {
+      case 'welcome':
+        identity = message;
+        welcomed = true;
+        retryCount = 0;
+        connectionStatus(awaitingReturn ? 'Rejoining table…' : '');
+        if (awaitingReturn && !resume) rejoinRoom();
+        if (!awaitingReturn && !view && !room) showHome();
+        break;
+      case 'room_update': {
+        const changedTable = room?.code !== message.code;
+        const restoreHistory = changedTable || awaitingReturn;
+        room = message;
+        awaitingReturn = false;
+        returnRetries = 0;
+        storeReturn(null, { code: message.code, spectate: message.you_seat === null });
+        connectionStatus('');
+        if (restoreHistory) cartopolySocial.setHistory(message.chat_history, changedTable);
+        screen('lobby', 'Cartopoly Lobby', 'Set up your match', [badge(`Room ${message.code}`, 'violet')]);
+        cartopolyRooms.lobby(message);
+        break;
+      }
+      case 'match_start': {
+        const changedTable = (view ?? room)?.code !== message.code;
+        if (view?.match_id !== message.match_id) {
+          cartopolyGame.reset();
+          result = null;
+          reviewingBoard = false;
+        }
+        view = message;
+        board = message.board;
+        room = null;
+        awaitingReturn = false;
+        returnRetries = 0;
+        clearPending();
+        storeReturn(message.seat_token ? { match_id: message.match_id, seat_token: message.seat_token } : null,
+          { code: message.code, spectate: message.you_seat === null });
+        connectionStatus('');
+        cartopolySocial.setHistory(message.chat_history, changedTable);
+        showMatch();
+        break;
+      }
+      case 'events':
+        if (view?.match_id !== message.match_id || message.seq < view.seq) break;
+        if (pendingAction && message.seq > pendingAction.seq) clearPending();
+        view = message;
+        showMatch(message.events);
+        break;
+      case 'match_end':
+        if (view?.match_id !== message.match_id) break;
+        result = message;
+        showMatch();
+        break;
+      case 'chat':
+        if (view || room) cartopolySocial.receiveLine(message);
+        break;
+      case 'emote':
+        if (view || room) cartopolySocial.receiveEmote(message.seat, message.emote);
+        break;
+      case 'throw':
+        if (view || room) cartopolySocial.receiveThrow(message.from_seat, message.target_seat, message.item);
+        break;
+      case 'room_closed':
+        if (message.reason === 'expired' && result) {
+          storeReturn(null, null);
+          updateSocial(null);
+          break;
+        }
+        resetTable();
+        alertPlayer(({ replaced: 'You have rejoined this seat in another tab.', expired: 'This room has expired.' })[message.reason] ?? '');
+        break;
+      case 'error':
+        handleError(message);
+        break;
+    }
+  }
+
+  function retry() {
+    clearPending();
+    welcomed = false;
+    awaitingReturn = Boolean(resume || bookmark);
+    connectionStatus(awaitingReturn ? 'Connection lost. Rejoining table…' : 'Connection lost. Reconnecting…');
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(connect, Math.min(700 * 2 ** retryCount++, 10000));
+  }
+
+  function connect() {
+    if (socket && socket.readyState < WebSocket.CLOSING) return;
+    let connection;
+    try { connection = new WebSocket(url); }
+    catch { retry(); return; }
+    socket = connection;
+    welcomed = false;
+    awaitingReturn = Boolean(resume || bookmark);
+    lastFrame = Date.now();
+    connection.addEventListener('open', () => {
+      if (socket !== connection) return;
+      const hello = { type: 'hello' };
+      if (guestName) hello.name = guestName;
+      if (resume) hello.resume = resume;
+      raw(hello);
+    });
+    connection.addEventListener('message', ({ data }) => {
+      if (socket !== connection) return;
+      lastFrame = Date.now();
+      let message;
+      try { message = JSON.parse(data); } catch { return; }
+      if (message && typeof message.type === 'string') receive(message);
+    });
+    connection.addEventListener('close', () => {
+      if (socket !== connection) return;
+      socket = null;
+      retry();
+    });
+  }
+
+  function setGuestName(name) {
+    if (currentScreen !== 'home' || !identity?.guest) return;
+    guestName = name;
+    remember(nameKey, name);
+    alertPlayer();
+    const previous = socket;
+    socket = null;
+    previous?.close();
+    welcomed = false;
+    clearTimeout(retryTimer);
+    connectionStatus('Updating guest name…');
+    connect();
+  }
+
+  function init() {
+    byId('brand-mark').innerHTML = mark('grid');
+    cartopolyVisuals.setupRotationTip();
+    byId('dismiss-error').innerHTML = mark('close');
+    byId('dismiss-error').addEventListener('click', () => alertPlayer());
+    byId('return-results').addEventListener('click', () => {
+      reviewingBoard = false;
+      showMatch();
+    });
+    byId('leave-match').addEventListener('click', leave);
+    showHome();
+    connectionStatus('Connecting…');
+    connect();
+    setInterval(() => {
+      if (!socket || socket.readyState >= WebSocket.CLOSING) return;
+      if (Date.now() - lastFrame > 40000) socket.close();
+      else raw({ type: 'ping' });
+    }, 10000);
+    window.addEventListener('online', () => {
+      clearTimeout(retryTimer);
+      if (!socket || socket.readyState >= WebSocket.CLOSING) connect();
+    });
+  }
+
+  return { init, action, send, leave, setGuestName, showBoard };
+})();
+
+cartopolyClient.init();

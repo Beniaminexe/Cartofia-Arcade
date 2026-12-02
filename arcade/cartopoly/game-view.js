@@ -1,0 +1,693 @@
+const cartopolyGame = (() => {
+  const visuals = cartopolyVisuals;
+  const { actionButton, area, badge, diceMarkup, gold, lot, number, readout, sheetFoot, sheetHead, token } = visuals;
+  const scene = document.getElementById('scene');
+  const overlay = document.getElementById('overlay');
+  const sheet = document.getElementById('sheet');
+  const main = document.getElementById('main');
+  const siteBar = document.getElementById('site-bar');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const previousMarkup = new WeakMap();
+  const reasons = { rent: 'rent', tax: 'the Sorting Levy', card: 'a card', compost: 'the Compost fee' };
+  const assets = new Set(['build', 'sell', 'mortgage', 'unmortgage']);
+  const deckTitles = { luck: 'Spud Luck', pick: 'Tofi’s Pick' };
+  let online = false;
+  let board;
+  let view;
+  let state;
+  let spaces = [];
+  let players = [];
+  let game;
+  let sale;
+  let roll;
+  let cards = {};
+  let history = [];
+  let active;
+  let focusReturn;
+  let decisionKey;
+  let draft;
+  let bidEntry;
+  let squareKeys = [];
+
+  const html = (value) => String(value ?? '').replace(/[&<>"']/g, (char) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+  const names = (seat) => state?.seats[seat]?.name || 'Bank';
+  const nameSlot = (seat) => `<span data-seat-name="${seat}"></span>`;
+  const titleCase = (id) => id.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const has = (type) => view.you.legal_actions.some((action) => action.type === type);
+  const ownDecision = () => view.you_seat !== null && view.you_seat === state.decision_seat;
+  const button = (action, label, style = 'secondary', art = '', disabled = false) =>
+    actionButton(action, label, style, art).replace('<button ', `<button ${disabled ? 'disabled ' : ''}`);
+  const icon = (art) => `<span class="sheet-icon">${mark(art)}</span>`;
+
+  function paint(node, markup) {
+    if (previousMarkup.get(node) === markup) return false;
+    const focused = node.contains(document.activeElement) ? document.activeElement : null;
+    const key = (target) => [target.name, target.type, target.type === 'checkbox' ? target.value : '',
+      target.dataset.action, target.closest('[data-asset]')?.dataset.ref, target.getAttribute('aria-label')].join('|');
+    const selector = 'button, input, select, [tabindex="0"]';
+    const oldKey = focused && key(focused);
+    const scroll = node.querySelector('.sheet-body')?.scrollTop;
+    previousMarkup.set(node, markup);
+    node.innerHTML = markup;
+    if (scroll) node.querySelector('.sheet-body')?.scrollTo(0, scroll);
+    if (focused) {
+      const replacement = [...node.querySelectorAll(selector)].find((target) => !target.disabled && key(target) === oldKey);
+      (replacement || (node === sheet ? sheet : null))?.focus({ preventScroll: true });
+    }
+    return true;
+  }
+
+  function fillNames(root) {
+    for (const slot of root.querySelectorAll('[data-seat-name]')) {
+      const name = names(Number(slot.dataset.seatName));
+      if (slot.textContent !== name) slot.textContent = name;
+    }
+  }
+
+  function updateBoard() {
+    const table = game.querySelector('#table-board');
+    for (const [index, space] of spaces.entries()) {
+      const onSpace = players.filter((player) => player.space === index).map((player) => player.index);
+      const key = JSON.stringify([space.owner, space.level, space.mortgaged, onSpace]);
+      let square = table.querySelector(`[data-space="${index}"]`);
+      if (squareKeys[index] !== key) {
+        if (squareKeys[index] !== undefined) {
+          const focused = square === document.activeElement;
+          square.outerHTML = visuals.square(space, index, players, board.economy.harvest_payout);
+          square = table.querySelector(`[data-space="${index}"]`);
+          if (focused) square.focus({ preventScroll: true });
+        }
+        squareKeys[index] = key;
+        visuals.describeSquare(square, space, index, players);
+      }
+      square.classList.toggle('selected', active?.type === 'property' && active.index === index);
+    }
+  }
+
+  function seatStatus(seat, player) {
+    const parts = [];
+    if (seat.seat === view.you_seat) parts.push('You');
+    if (player.bankrupt) parts.push('Bankrupt');
+    else if (seat.kind === 'bot') parts.push('Bot');
+    else if (seat.autopilot) parts.push(seat.connected ? 'Bot takeover' : 'Away · bot takeover');
+    else if (player.compost !== null) parts.push('In Compost');
+    return parts.join(' · ');
+  }
+
+  function updatePlayers() {
+    const panel = game.querySelector('.players');
+    const list = panel.querySelector('.players-list');
+    if (!list.childElementCount) {
+      const toolbar = cartopolySocial.tools({ seated: view.you_seat !== null });
+      panel.querySelector('.players-head').innerHTML = `<h2 id="players-title">Players <span>${players.length}</span></h2>${toolbar}<span>Cash</span><span>Titles</span>`;
+      list.innerHTML = players.map((player, index) => {
+        const piece = token(player);
+        const avatar = view.you_seat !== null && view.you_seat !== index
+          ? `<button type="button" class="social-avatar" data-social-target="${index}" aria-haspopup="dialog" aria-controls="social-popover" aria-expanded="false">${piece}</button>`
+          : piece;
+        return `<li class="player" data-social-player="${index}" style="--player:${player.color}">${avatar}
+          <span class="player-name">${nameSlot(index)}<small></small></span>
+          <span class="amount cash"><span class="amount-label">Cash</span><span class="cash-value"></span></span>
+          <span class="amount worth"><span class="amount-label">Titles</span><span class="title-count"></span></span></li>`;
+      }).join('');
+    }
+    fillNames(panel);
+    for (const [index, row] of Array.from(list.children).entries()) {
+      const seat = state.seats[index];
+      const player = players[index];
+      row.classList.toggle('is-active', index === state.current_seat && state.phase !== 'finished');
+      row.dataset.autopilot = String(seat.autopilot);
+      row.dataset.connected = String(seat.connected);
+      row.dataset.bankrupt = String(player.bankrupt);
+      row.querySelector('.player-name small').textContent = seatStatus(seat, player);
+      row.querySelector('.cash-value').textContent = number(player.cash);
+      row.querySelector('.title-count').textContent = String(spaces.filter((space) => space.owner === index).length);
+      const avatar = row.querySelector('.social-avatar');
+      if (avatar) {
+        avatar.disabled = !online;
+        avatar.setAttribute('aria-label', `Throw at ${row.querySelector('[data-seat-name]').textContent}`);
+      }
+    }
+  }
+
+  function marketRate(market) {
+    return market.denominator ? `${number(market.numerator / market.denominator)}×` : 'Standard';
+  }
+
+  function updateMarket() {
+    const market = state.market;
+    const banner = game.querySelector('.event-banner');
+    banner.hidden = !market;
+    game.classList.toggle('without-market', !market);
+    if (!market) return;
+    paint(banner, `<span class="event-icon">${mark('festival')}</span>
+      <span class="event-copy"><span class="eyebrow">Round ${state.round} market event</span><strong>${html(titleCase(market.id))}</strong></span>
+      <span class="event-rate"><strong>${marketRate(market)}</strong><span>${html(market.group || (market.effect === 'harvest' ? 'Harvest payout' : 'Rates'))}</span></span>`);
+  }
+
+  function mainAction() {
+    if (state.phase === 'buy') return button('buy_sheet', 'View purchase', ownDecision() ? 'primary' : 'secondary');
+    if (state.phase === 'auction') return button('auction_sheet', 'View auction', ownDecision() ? 'primary' : 'secondary', 'auction');
+    if (state.phase === 'trade') return button('trade_sheet', 'View trade', ownDecision() ? 'primary' : 'secondary', 'trade');
+    if (has('roll')) return button('roll', state.extra_roll ? 'Bonus roll' : 'Roll dice', 'primary roll', '', !online);
+    if (has('end_turn')) return button('end_turn', 'End turn', 'primary', '', !online);
+    if (state.phase === 'debt') return button('debt_sheet', 'View debt', ownDecision() ? 'primary' : 'secondary');
+    return '';
+  }
+
+  function turnTitle() {
+    const seat = state.decision_seat;
+    if (seat === null) return 'Match complete';
+    if (seat !== view.you_seat) return names(seat);
+    return ({ auction: 'Your bid', trade: 'Your response', debt: 'Your debt' })[state.phase] || 'Your turn';
+  }
+
+  function turnNote() {
+    const seat = state.decision_seat;
+    if (!online) return 'Reconnecting…';
+    if (seat === null) return '';
+    switch (state.phase) {
+      case 'auction': return `Auction · ${spaces[state.auction.space].name}`;
+      case 'trade': return 'Trade negotiation';
+      case 'buy': return `Purchase · ${spaces[state.buy_space].name}`;
+      case 'debt': return `Owes ${gold(state.debt.amount)}`;
+      default:
+        if (players[seat].compost !== null) return 'Roll doubles to leave the Compost';
+        if (state.extra_roll && state.phase === 'roll') return 'Doubles · roll again';
+        return history[0]?.text || (state.phase === 'roll' ? 'Ready to roll' : 'Manage titles or end the turn');
+    }
+  }
+
+  function updateTurn() {
+    const chair = players[state.decision_seat];
+    const takingOver = state.phase !== 'finished' && state.seats[view.you_seat]?.autopilot;
+    const controls = [
+      has('pay_compost') ? button('pay_compost', `Pay ${gold(board.economy.compost_fee)} to leave`, 'secondary', '', !online) : '',
+      view.you.legal_actions.some((action) => assets.has(action.type)) ? button('assets', 'Manage titles', 'secondary', 'grid') : '',
+      takingOver ? button('reclaim', 'Reclaim seat', 'primary', '', !online) : '',
+      history.length ? button('history', 'Activity', 'secondary') : ''
+    ].filter(Boolean);
+    const dice = roll ? `<div class="dice" role="img" id="dice" aria-label="Dice: ${roll.dice.join(' and ')}${roll.speed === null ? '' : `; speed bonus ${roll.speed}`}">
+      ${diceMarkup(roll.dice)}${roll.speed === null ? '' : `<span class="speed-bonus">+${roll.speed}</span>`}</div>`
+      : `<div class="dice" role="img" id="dice" aria-label="No dice rolled yet">${diceMarkup([0, 0])}</div>`;
+    const turn = game.querySelector('.turn');
+    paint(turn, `<div class="turn-head">${chair ? token(chair) : ''}
+      <div><div class="eyebrow">${state.phase === 'finished' ? 'Results' : 'Now playing'}</div><h2 id="turn-title"></h2></div>
+      <div class="turn-clock"${state.deadline_ms === null ? ' hidden' : ''}>${mark('clock')}<span id="turn-time" role="timer"></span></div></div>
+      <progress class="turn-timer" id="turn-progress" max="45" value="0" aria-label="Decision time remaining"${state.deadline_ms === null ? ' hidden' : ''}></progress>
+      <div class="turn-actions">${dice}${mainAction()}${view.you.trade_targets.length ? button('trade', 'Trade', 'secondary turn-trade', 'trade', !online) : ''}</div>
+      <p class="turn-note" id="turn-note"></p>${controls.length ? `<div class="turn-extra">${controls.join('')}</div>` : ''}`);
+    turn.querySelector('#turn-title').textContent = turnTitle();
+    turn.querySelector('#turn-note').textContent = turnNote();
+  }
+
+  function updateClock() {
+    if (!game?.isConnected || !state) return;
+    const seconds = state.deadline_ms === null ? 0 : Math.max(0, Math.ceil((state.deadline_ms - Date.now()) / 1000));
+    const caption = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    const clock = game.querySelector('#turn-time');
+    if (clock.textContent !== caption) {
+      clock.textContent = caption;
+      game.querySelector('.turn-clock').classList.toggle('urgent', seconds <= 8);
+      game.querySelector('#turn-progress').value = seconds;
+    }
+    if (!overlay.hidden) for (const timer of sheet.querySelectorAll('[data-deadline] strong')) {
+      if (timer.textContent !== caption) timer.textContent = caption;
+    }
+  }
+
+  function describeEvent(event) {
+    const { type, seat, space, amount } = event;
+    const player = names(seat);
+    const tile = spaces[space]?.name;
+    switch (type) {
+      case 'rolled': return `${player} rolled ${event.total}.`;
+      case 'moved': return `${player} moved to ${spaces[event.destination].name}.`;
+      case 'compost_wait': return `${player} is still in the Compost (${event.attempts}/${board.economy.compost_attempts} attempts).`;
+      case 'compost_entered': return `${player} was sent to the Compost.`;
+      case 'compost_left': return `${player} left the Compost.`;
+      case 'harvest_collected': return `${player} collected ${gold(amount)} at Harvest.`;
+      case 'purchase_offered': return `${player} can buy ${tile} for ${gold(event.price)}.`;
+      case 'card_drawn': return `${player} drew ${deckTitles[deckKind(event.deck)]}. ${event.text}`;
+      case 'card_paid': return `${player} collected ${gold(amount)} from a card.`;
+      case 'payment': return `${player} paid ${gold(amount)} to ${event.creditor === null ? 'Tofi’s Bank' : names(event.creditor)} for ${reasons[event.reason] || 'a charge'}.`;
+      case 'debt_opened': return `${player} owes ${gold(amount)} for ${reasons[event.reason] || 'a charge'}.`;
+      case 'built': return `${player} built ${event.level === 5 ? 'a Spud Tower' : 'a Sprout'} at ${tile} for ${gold(amount)}.`;
+      case 'building_sold': return `${player} sold a building level at ${tile} for ${gold(amount)}.`;
+      case 'mortgaged': return `${player} mortgaged ${tile} for ${gold(amount)}.`;
+      case 'unmortgaged': return `${player} lifted the mortgage on ${tile} for ${gold(amount)}.`;
+      case 'purchased': return `${player} bought ${tile} for ${gold(amount)}${event.method === 'auction' ? ' at auction' : ''}.`;
+      case 'auction_opened': return `${tile} is up for auction.`;
+      case 'bid_placed': return `${player} bid ${gold(amount)} on ${tile}.`;
+      case 'bid_passed': return `${player} passed on ${tile}.`;
+      case 'auction_closed': return seat === null ? `${tile} went unsold.` : `${player} won ${tile} for ${gold(amount)}.`;
+      case 'trade_proposed': return `${names(event.proposer)} offered ${names(event.target)} a trade.`;
+      case 'trade_countered': return `${names(event.proposer)} countered ${names(event.target)}’s offer.`;
+      case 'trade_accepted': return `${names(event.target)} accepted ${names(event.proposer)}’s trade.`;
+      case 'trade_rejected': return `${names(event.target)} declined ${names(event.proposer)}’s trade.`;
+      case 'trade_expired': return `The trade between ${names(event.proposer)} and ${names(event.target)} expired.`;
+      case 'bankrupt': return `${player} went bankrupt.`;
+      case 'market_opened': return event.text;
+      case 'turn_started': return event.bonus ? `${player} earned another roll.` : '';
+      case 'game_over': return 'The match is complete.';
+      default: return '';
+    }
+  }
+
+  function deckKind(deck) {
+    return deck === 'spud_luck' ? 'luck' : 'pick';
+  }
+
+  function absorb(events) {
+    for (const event of events) {
+      if (event.type === 'rolled') roll = event;
+      if (event.type === 'card_drawn') cards[deckKind(event.deck)] = event;
+      if (event.type === 'auction_opened') sale = null;
+      if (event.type === 'bid_placed') sale = { high: event, previous: sale?.high };
+      const message = describeEvent(event);
+      if (message) history.unshift({ type: event.type, text: message });
+      if ((event.type === 'auction_closed' && event.seat !== null) || event.type === 'bankrupt') {
+        cartopolySocial.receiveLine({ seat: null, system: true, name: 'Tofi',
+          kind: event.type === 'bankrupt' ? 'bankruptcy' : 'auction', text: message });
+      }
+    }
+    history = history.slice(0, 35);
+  }
+
+  function person(owner, fallback = 'Unowned') {
+    return owner === null ? fallback : token(players[owner]) + nameSlot(owner);
+  }
+
+  function visitors(index) {
+    const present = players.filter((player) => player.space === index);
+    return `<div class="visit-line"><h3>On this space</h3>${present.length ? `<ul>${present.map((player) =>
+      `<li>${token(player)}${nameSlot(player.index)}</li>`).join('')}</ul>` : '<p>No players here</p>'}</div>`;
+  }
+
+  function nonPropertyNote(space) {
+    const economy = board.economy;
+    switch (space.rulesKind) {
+      case 'harvest': return `The standard payout for reaching or passing Harvest is ${gold(economy.harvest_payout)}.`;
+      case 'compost': return `Visiting is free. If you’re stuck, pay ${gold(economy.compost_fee)} before rolling or try to roll doubles.`;
+      case 'thrown': return 'Go straight to the Compost without collecting Harvest.';
+      case 'picnic': return 'Take a break at Tofi’s Picnic.';
+      case 'tax': return `Pay ${gold(space.amount)}. The levy rises by ${gold(space.rise_per_round)} each round after round ${space.rise_after_round}.`;
+      case 'card': return `Landing here draws a ${deckTitles[space.kind]} card.`;
+      default: return '';
+    }
+  }
+
+  function renderProperty(index) {
+    const space = spaces[index];
+    const district = area(space);
+    const actions = view.you.legal_actions.filter((action) => assets.has(action.type) &&
+      (action.space !== undefined ? action.space === index : action.group === space.rulesGroup));
+    const improvement = space.tower ? `${mark('tower')} Spud Tower` : space.sprouts ?
+      `${mark('sprout').repeat(space.sprouts)} ${space.sprouts} ${space.sprouts === 1 ? 'Sprout' : 'Sprouts'}` : 'Unbuilt';
+    const rentLabel = space.rulesKind === 'utility' ? 'Base dice multiplier' : space.level ? 'Listed rent at this level' : 'Base rent';
+    const rent = space.rulesKind === 'utility' ? `${space.rents[0]}×` : space.rents ? gold(space.rents[space.level || 0]) : '';
+    const mortgage = space.mortgaged ? `<p class="detail-note warn">${mark('lock')}<span><strong>Mortgaged</strong> · Rent is paused. Lift for ${gold(space.mortgage)} plus ${board.economy.mortgage_interest_percent}% interest, rounded up.</span></p>` : '';
+    const market = state.market?.group === space.rulesGroup && state.market ?
+      `<p class="detail-note event">${mark('festival')} <span>${html(state.market.text)}</span></p>` : '';
+    const details = space.price ? `<div class="sheet-owner"><span>Owner</span><strong>${person(space.owner)}</strong></div>
+      <div class="readouts property-values">${readout('List price', gold(space.price))}${readout(rentLabel, rent)}</div>
+      ${space.rulesKind === 'property' ? `<div class="improvement">${improvement}</div>` : ''}${mortgage}${market}` :
+      `<p class="space-note">${html(nonPropertyNote(space))}</p>`;
+    const assetControls = actions.map(assetForm).join('');
+    let related = '';
+    if (state.buy_space === index) related = button('buy_sheet', 'View purchase', 'primary');
+    if (state.auction?.space === index) related = button('auction_sheet', 'View auction', 'primary', 'auction');
+    if (space.rulesKind === 'card') related = button(space.kind, 'View latest card', 'primary');
+    return sheetHead(html(space.name), html(space.rulesGroup || district.name), lot(space), district.color) +
+      `<div class="sheet-body">${details}${visitors(index)}${assetControls}</div>` + sheetFoot(button('close', 'Back to board'), related);
+  }
+
+  function assetForm(action) {
+    if (action.space !== undefined) {
+      const space = spaces[action.space];
+      const mortgage = action.type === 'mortgage';
+      return `<form class="asset-action" data-asset="${action.type}" data-ref="${action.space}">
+        <div><strong>${html(space.name)}</strong><small>${mortgage ? `Mortgage value ${gold(space.mortgage)}` : `${gold(space.mortgage)} plus interest`}</small></div>
+        <button class="button secondary" type="submit"${online ? '' : ' disabled'}>${mortgage ? 'Mortgage' : 'Lift mortgage'}</button></form>`;
+    }
+    const members = spaces.filter((space) => space.rulesGroup === action.group);
+    const build = action.type === 'build';
+    const max = members.reduce((sum, space) => sum + (build ? space.rents.length - 1 - space.level : space.level), 0);
+    return `<form class="asset-action" data-asset="${action.type}" data-ref="${members[0].index}">
+      <div><strong>${html(action.group)}</strong><small>${build ? `${gold(members[0].build_cost)} per level` : 'Half build cost per level, rounded down'}</small></div>
+      <label class="trade-cash"><span>Levels</span><input type="number" name="count" required min="1" max="${max}" value="1"></label>
+      <button class="button secondary" type="submit"${online ? '' : ' disabled'}>${build ? 'Build' : 'Sell'}</button></form>`;
+  }
+
+  function renderAssets(debt = false) {
+    const actions = view.you.legal_actions.filter((action) => assets.has(action.type));
+    const due = state.debt;
+    const dueMessage = debt && due ? `<div class="readouts">${readout('Amount due', gold(due.amount))}</div>
+      <div class="sheet-owner"><span>Pay to</span><strong>${person(due.creditor, 'Tofi’s Bank')}</strong></div>
+      <p class="detail-note warn">${mark('coin')} ${ownDecision() ? 'Mortgage titles or sell improvements to raise cash. Payment is automatic once you have enough.' : 'The player can raise cash by mortgaging titles or selling improvements.'}</p>` : '';
+    return sheetHead(debt ? 'Outstanding debt' : 'Manage titles', debt ? 'Raise cash' : 'Property assets', icon(debt ? 'coin' : 'grid'), '#ffd084') +
+      `<div class="sheet-body">${dueMessage}${actions.map(assetForm).join('')}${!actions.length && !debt ? '<p>No title actions are available right now.</p>' : ''}</div>` +
+      sheetFoot(button('close', 'Back to board'), debt && has('declare_bankruptcy') ?
+        button('bankruptcy_confirm', 'Declare bankruptcy', 'primary', '', !online) : '');
+  }
+
+  function renderBankruptcy() {
+    const consequence = state.debt.creditor === null
+      ? 'The bank takes your assets and auctions recovered titles if the match continues.'
+      : 'Your remaining assets go to the player you owe.';
+    return sheetHead('Declare bankruptcy?', 'Outstanding debt', icon('coin'), '#ffd084') +
+      `<div class="sheet-body"><p>Declaring bankruptcy removes your seat from play. ${consequence}</p></div>` +
+      sheetFoot(button('debt_sheet', 'Back'), button('declare_bankruptcy', 'Declare bankruptcy', 'primary', '', !online));
+  }
+
+  function renderBuy() {
+    const space = spaces[state.buy_space];
+    return sheetHead(html(space.name), 'Available title', lot(space), area(space).color) +
+      `<div class="sheet-body"><div class="readouts">${readout('List price', gold(space.price))}
+        ${readout('Buyer’s cash', gold(players[state.decision_seat].cash))}</div>
+        <div class="sheet-owner"><span>Offer to</span><strong>${person(state.decision_seat)}</strong></div>
+        <p class="detail-note">${mark('auction')} Declining opens an auction for every active player.</p></div>` +
+      sheetFoot(button('close', 'Back to board'), has('decline') ? button('decline', 'Decline and auction', 'secondary', 'auction', !online) : '',
+        has('buy') ? button('buy', 'Buy title', 'primary', '', !online) : '');
+  }
+
+  function renderAuction() {
+    const auction = state.auction;
+    const space = spaces[auction.space];
+    const canBid = has('bid');
+    const previous = sale?.previous;
+    const cash = players[state.decision_seat].cash;
+    const entry = bidEntry ?? auction.minimum_bid;
+    return sheetHead(html(space.name), 'Property auction', lot(space), area(space).color) +
+      `<form id="bid-form" class="trade-form"><div class="sheet-body">
+        <div class="readouts auction-values">${readout('Current bid', auction.high_seat === null ? '—' : gold(auction.high_bid))}
+          <div class="readout" data-deadline><span>Bid closes in</span><strong>—</strong></div></div>
+        <div class="sheet-owner"><span>Highest bidder</span><strong>${person(auction.high_seat, 'No bids yet')}</strong></div>
+        ${previous ? `<div class="bid-ladder"><span>Previous bid</span><strong>${gold(previous.amount)} · ${nameSlot(previous.seat)}</strong></div>` : ''}
+        <div class="sheet-owner"><span>Waiting for</span><strong>${person(state.decision_seat)}</strong></div>
+        ${canBid ? `<label class="trade-cash"><span>Bid · minimum ${gold(auction.minimum_bid)}</span><input type="number" name="amount" min="${auction.minimum_bid}" max="${cash}" step="1" required value="${html(entry)}"><span>G</span></label>` : ''}
+        ${auction.passed.includes(view.you_seat) ? '<p class="detail-note">You passed. The other bidders can continue.</p>' : ''}</div>
+        ${sheetFoot(button('close', 'Back to board'), has('pass_bid') ? button('pass_bid', 'Pass', 'secondary', '', !online) : '',
+          canBid ? `<button class="button primary" type="submit"${online ? '' : ' disabled'}>${mark('auction')} Place bid</button>` : '')}</form>`;
+  }
+
+  function availableTitles(seat) {
+    const developed = new Set(spaces.filter((space) => space.level > 0).map((space) => space.rulesGroup));
+    return spaces.filter((space) => space.owner === seat && !developed.has(space.rulesGroup));
+  }
+
+  function tradeEditor(side, player, bundle) {
+    const give = side === 'give';
+    return `<fieldset class="trade-side"><legend>${give ? 'You offer' : 'You request'}</legend>
+      <div class="trade-person">${token(player)}<strong>${nameSlot(player.index)}</strong></div>
+      ${availableTitles(player.index).map((space) => `<label class="trade-lot">${lot(space)}
+        <span><strong>${html(space.name)}</strong><small>${html(space.mortgaged ? 'Mortgaged' : space.rulesGroup)}</small></span>
+        <input type="checkbox" name="${side}Property" value="${space.index}" aria-label="${html(space.name)}"${bundle.properties.includes(space.index) ? ' checked' : ''}></label>`).join('')}
+      <label class="trade-cash"><span>${mark('coin')} Cash</span><input type="number" min="0" max="${player.cash}" required name="${side}Cash" value="${html(bundle.cash)}"><span>G</span></label></fieldset>`;
+  }
+
+  function tradeBundle(label, seat, bundle) {
+    return `<section class="trade-side"><div class="trade-person">${token(players[seat])}<strong>${nameSlot(seat)}</strong>${badge(label)}</div>
+      ${bundle.properties.map((index) => { const space = spaces[index]; return `<div class="trade-lot">${lot(space)}<span><strong>${html(space.name)}</strong>
+        <small>${html(space.mortgaged ? 'Mortgaged' : space.rulesGroup)}</small></span></div>`; }).join('')}
+      ${bundle.cash ? `<div class="trade-cash">${mark('coin')} ${gold(bundle.cash)}</div>` : ''}</section>`;
+  }
+
+  function renderTradeEditor() {
+    const { target, counter, offer, request } = draft;
+    const targetPicker = counter ? '<p class="trade-target" data-deadline>Offer expires in <strong>—</strong></p>' : `<label class="trade-target select-setting">Trade with
+      <select name="target">${view.you.trade_targets.map((seat) => `<option value="${seat}" data-seat-name="${seat}"${seat === target ? ' selected' : ''}></option>`).join('')}</select></label>`;
+    return sheetHead(counter ? 'Counter a trade' : 'Propose a trade', 'Exchange titles and cash', icon('trade'), '#b7a0ff') +
+      `<form id="trade-form" class="trade-form">${targetPicker}<div class="sheet-body trade-body">
+      ${tradeEditor('give', players[view.you_seat], offer)}${tradeEditor('get', players[target], request)}</div>
+      <p class="form-note" id="trade-note" role="status"></p>
+      ${sheetFoot(button(counter ? 'trade_sheet' : 'close', 'Cancel'), `<button class="button primary" type="submit"${online ? '' : ' disabled'}>${counter ? 'Send counter' : 'Send offer'}</button>`)}</form>`;
+  }
+
+  function renderTrade() {
+    const trade = state.trade;
+    return sheetHead('Trade offer', 'Trade negotiation', icon('trade'), '#b7a0ff') +
+      `<div class="sheet-body trade-body">${tradeBundle('Offers', trade.proposer, trade.offer)}${tradeBundle('In exchange', trade.target, trade.request)}</div>
+      <div class="sheet-body"><div class="readout" data-deadline><span>Offer expires in</span><strong>—</strong></div></div>` +
+      sheetFoot(button('close', 'Back to board'), has('reject_trade') ? button('reject_trade', 'Decline', 'secondary', '', !online) : '',
+        view.you.can_counter_trade ? button('counter_trade', 'Counter', 'secondary', '', !online) : '',
+        has('accept_trade') ? button('accept_trade', 'Accept', 'primary', '', !online) : '');
+  }
+
+  function renderMarket() {
+    const market = state.market;
+    const summary = market.group ? `Rent on ${market.group}` : market.effect === 'harvest' ? 'Harvest payout' : 'Standard rates';
+    return sheetHead(html(titleCase(market.id)), `Round ${state.round} market event`, icon('festival'), '#ffab93') +
+      `<div class="sheet-body"><div class="market-effect"><strong>${marketRate(market)}</strong><div><h3>${html(summary)}</h3>
+        <p>${html(market.text)}</p></div></div>${market.group ? `<ul class="market-lots">${spaces.filter((space) => space.rulesGroup === market.group).map((space) =>
+        `<li>${lot(space)}<strong>${html(space.name)}</strong></li>`).join('')}</ul>` : ''}</div>` + sheetFoot(button('close', 'Back to board', 'primary'));
+  }
+
+  function renderCard(kind) {
+    const card = cards[kind];
+    const art = kind === 'luck' ? mark('airship') : `<img src="${visuals.tofi}" alt="Tofi" width="512" height="512">`;
+    return sheetHead(deckTitles[kind], 'Card draw', icon(kind), visuals.spaceKinds[kind].color) +
+      `<div class="sheet-body reveal-body"><div class="reveal-art ${kind}">${art}</div>
+        <h3>${card ? html(titleCase(card.card)) : 'No card revealed yet'}</h3>
+        ${card ? `<p>${nameSlot(card.seat)}</p><p>${html(card.text)}</p>` : '<p>Cards are revealed when a player lands on this deck.</p>'}</div>` +
+      sheetFoot(button('close', 'Back to board', 'primary'));
+  }
+
+  function renderHistory() {
+    return sheetHead('Table activity', 'Game updates', icon('clock'), '#b7a0ff') +
+      `<div class="sheet-body"><ol class="table-activity">${history.map((event, index) => `<li data-event-index="${index}"></li>`).join('')}</ol></div>` +
+      sheetFoot(button('close', 'Back to board', 'primary'));
+  }
+
+  function drawSheet() {
+    if (!active) return;
+    const { type, index } = active;
+    const renderers = {
+      property: () => renderProperty(index), buy: renderBuy, auction: renderAuction, trade: renderTrade,
+      'trade-editor': renderTradeEditor, assets: renderAssets, debt: () => renderAssets(true),
+      bankruptcy: renderBankruptcy, market: renderMarket, luck: () => renderCard('luck'),
+      pick: () => renderCard('pick'), history: renderHistory
+    };
+    overlay.dataset.view = type === 'trade-editor' ? 'trade' : type === 'property' && spaces[index].mortgaged ? 'mortgage' : type;
+    paint(sheet, renderers[type]());
+    fillNames(sheet);
+    for (const [index, line] of [...sheet.querySelectorAll('[data-event-index]')].entries()) line.textContent = history[index].text;
+    updateClock();
+  }
+
+  function setSheet(type, index, opener) {
+    if (!active) focusReturn = opener || document.activeElement;
+    cartopolySocial.dismiss();
+    active = { type, index };
+    overlay.hidden = false;
+    main.inert = true;
+    siteBar.inert = true;
+    sheet.setAttribute('aria-modal', 'true');
+    drawSheet();
+    sheet.focus({ preventScroll: true });
+    updateBoard();
+  }
+
+  function closeSheet(restore = true) {
+    if (!active) return;
+    active = null;
+    overlay.hidden = true;
+    main.inert = false;
+    siteBar.inert = false;
+    sheet.removeAttribute('aria-modal');
+    if (restore) {
+      const focus = focusReturn?.isConnected && focusReturn.getClientRects().length && !focusReturn.disabled
+        ? focusReturn : game?.querySelector('.turn-actions button');
+      focus?.focus({ preventScroll: true });
+    }
+    focusReturn = null;
+    game?.querySelector('.square.selected')?.classList.remove('selected');
+  }
+
+  function emptyBundle() {
+    return { cash: 0, properties: [] };
+  }
+
+  function openTrade(counter, opener) {
+    if (counter) {
+      const { proposer, request, offer } = state.trade;
+      if (draft?.key !== decisionKey) draft = { key: decisionKey, target: proposer, counter, offer: { ...request }, request: { ...offer } };
+    } else if (!draft || draft.key !== `propose:${state.turn}`) {
+      draft = { key: `propose:${state.turn}`, target: view.you.trade_targets[0], counter, offer: emptyBundle(), request: emptyBundle() };
+    }
+    setSheet('trade-editor', undefined, opener);
+  }
+
+  function readDraft(form) {
+    const data = new FormData(form);
+    for (const [key, side] of [['offer', 'give'], ['request', 'get']]) {
+      draft[key] = { cash: data.get(`${side}Cash`), properties: data.getAll(`${side}Property`).map(Number) };
+    }
+  }
+
+  function refreshDecision(events) {
+    const previous = decisionKey;
+    decisionKey = ({ buy: `buy:${state.turn}:${state.buy_space}`, auction: `auction:${state.auction?.space}:${state.decision_seat}`,
+      trade: `trade:${view.seq}`, debt: `debt:${state.turn}` })[state.phase];
+    if (state.phase === 'auction' && previous !== decisionKey) bidEntry = undefined;
+    const phaseSheets = { buy: 'buy', auction: 'auction', trade: 'trade', debt: 'debt', bankruptcy: 'debt' };
+    const mode = phaseSheets[active?.type];
+    if (mode && state.phase !== mode) closeSheet();
+    if (active?.type === 'trade-editor' && (!draft || (draft.counter ? !view.you.can_counter_trade || draft.key !== decisionKey : !view.you.trade_targets.includes(draft.target)))) {
+      draft = undefined;
+      closeSheet();
+    }
+    if (active?.type === 'market' && !state.market) closeSheet();
+    if (ownDecision() && decisionKey && previous !== decisionKey) {
+      if (!active || phaseSheets[active.type]) setSheet(state.phase);
+    } else if (!active && view.you_seat !== null) {
+      const card = events.findLast((event) => event.type === 'card_drawn' && event.seat === view.you_seat);
+      if (card) setSheet(deckKind(card.deck));
+    }
+  }
+
+  function render(message, publicBoard, events = []) {
+    if (view && view.match_id !== message.match_id) reset();
+    board = publicBoard;
+    view = message;
+    state = view.state;
+    spaces = board.spaces.map((space, index) => {
+      const style = visuals.spaceStyles[index];
+      const asset = state.properties[index];
+      return { ...space, ...style, group: style.group, index, rulesKind: space.kind, rulesGroup: space.group,
+        owner: asset?.owner ?? null, mortgaged: asset?.mortgaged ?? false, level: asset?.level ?? 0,
+        sprouts: asset?.level < 5 ? asset.level : 0, tower: asset?.level === 5 };
+    });
+    players = state.players.map((player, index) => ({ ...visuals.pieces[index], ...player, index, name: names(index), space: player.bankrupt ? null : player.position }));
+    absorb(events);
+    if (!game?.isConnected) {
+      scene.innerHTML = `<div class="game">${visuals.stage(spaces, players, board.economy.harvest_payout)}
+        <button type="button" class="event-banner" data-action="market" aria-haspopup="dialog"></button>
+        <section class="panel turn" aria-labelledby="turn-title"></section>
+        <section class="panel players" aria-labelledby="players-title"><div class="players-head"></div><ul class="players-list"></ul></section></div>`;
+      game = scene.firstElementChild;
+      squareKeys = [];
+      for (const [kind, name] of Object.entries(deckTitles)) {
+        game.querySelector(`.deck-${kind}`).setAttribute('aria-label', `View latest ${name} card`);
+      }
+      updatePlayers();
+      cartopolySocial.mount(game);
+    }
+    game.dataset.phase = state.phase;
+    game.dataset.seq = String(view.seq);
+    updateMarket();
+    updateBoard();
+    updatePlayers();
+    updateTurn();
+    refreshDecision(events);
+    drawSheet();
+    updateClock();
+    cartopolySocial.refresh();
+    if (events.some((event) => event.type === 'rolled') && !motion.matches) {
+      game.querySelector('#dice').animate([{ opacity: .45, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], 260);
+    }
+  }
+
+  function setOnline(connected) {
+    online = connected;
+    if (!game?.isConnected) return;
+    updatePlayers();
+    updateTurn();
+    drawSheet();
+    updateClock();
+  }
+
+  function reset() {
+    closeSheet(false);
+    game = undefined;
+    view = undefined;
+    state = undefined;
+    board = undefined;
+    decisionKey = undefined;
+    draft = undefined;
+    bidEntry = undefined;
+    sale = undefined;
+    roll = undefined;
+    cards = {};
+    history = [];
+    squareKeys = [];
+  }
+
+  document.addEventListener('click', (event) => {
+    if (!game?.isConnected) return;
+    const target = event.target.closest('button, .scrim');
+    if (!target || (!game.contains(target) && !overlay.contains(target))) return;
+    const { action, space, view: deck } = target.dataset;
+    if (space !== undefined) { setSheet('property', Number(space), target); return; }
+    if (deck === 'luck' || deck === 'pick') { setSheet(deck, undefined, target); return; }
+    switch (action) {
+      case 'close': closeSheet(); break;
+      case 'trade': if (view.you.trade_targets.length) openTrade(false, target); break;
+      case 'counter_trade': if (view.you.can_counter_trade) openTrade(true, target); break;
+      case 'buy_sheet': if (state.phase === 'buy') setSheet('buy', undefined, target); break;
+      case 'auction_sheet': if (state.phase === 'auction') setSheet('auction', undefined, target); break;
+      case 'trade_sheet': if (state.phase === 'trade') setSheet('trade', undefined, target); break;
+      case 'debt_sheet': if (state.phase === 'debt') setSheet('debt', undefined, target); break;
+      case 'bankruptcy_confirm': if (has('declare_bankruptcy')) setSheet('bankruptcy', undefined, target); break;
+      case 'reclaim': cartopolyClient.send({ type: 'reclaim' }); break;
+      case 'assets': case 'market': case 'history': case 'luck': case 'pick': setSheet(action, undefined, target); break;
+      default: if (action && has(action)) cartopolyClient.action({ type: action });
+    }
+  });
+
+  sheet.addEventListener('input', (event) => {
+    if (event.target.form?.id === 'bid-form') bidEntry = event.target.value;
+    if (event.target.form?.id === 'trade-form' && draft) readDraft(event.target.form);
+  });
+  sheet.addEventListener('change', (event) => {
+    if (event.target.name !== 'target' || !draft) return;
+    draft.target = Number(event.target.value);
+    draft.request = emptyBundle();
+    drawSheet();
+  });
+
+  sheet.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!online || !view) return;
+    const form = event.target;
+    if (form.id === 'bid-form' && has('bid')) {
+      cartopolyClient.action({ type: 'bid', amount: Number(form.elements.amount.value) });
+    } else if (form.id === 'trade-form' && draft) {
+      readDraft(form);
+      const { target, counter, offer, request } = draft;
+      const bundles = { offer: { ...offer, cash: Number(offer.cash) }, request: { ...request, cash: Number(request.cash) } };
+      if (Object.values(bundles).some((bundle) => !bundle.cash && !bundle.properties.length)) {
+        form.querySelector('#trade-note').textContent = 'Each side must offer cash or at least one title.';
+        return;
+      }
+      if (counter ? !view.you.can_counter_trade : !view.you.trade_targets.includes(target)) return;
+      const intent = counter ? { type: 'counter_trade', ...bundles } : { type: 'propose_trade', target, ...bundles };
+      cartopolyClient.action(intent);
+    } else if (form.dataset.asset) {
+      const space = spaces[Number(form.dataset.ref)];
+      const type = form.dataset.asset;
+      const action = view.you.legal_actions.find((legal) => legal.type === type && (legal.space === space.index || legal.group === space.rulesGroup));
+      if (action) cartopolyClient.action(form.elements.count ? { ...action, count: Number(form.elements.count.value) } : action);
+    }
+  });
+
+  window.addEventListener('keydown', (event) => {
+    if (!active || !game?.isConnected) return;
+    if (event.key === 'Escape') { event.preventDefault(); closeSheet(); }
+    if (event.key !== 'Tab') return;
+    const controls = [...sheet.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled)')];
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (event.shiftKey && [first, sheet].includes(document.activeElement)) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  });
+
+  window.setInterval(updateClock, 250);
+  return { render, reset, setOnline, suspend: () => closeSheet(false) };
+})();

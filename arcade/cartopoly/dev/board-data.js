@@ -1,20 +1,13 @@
 /* Display fixtures. Prices, cash, rents and card effects are sample values. */
-const districts = {
-  field: { name: 'The Field', color: '#a8d378' },
-  market: { name: 'Market Lane', color: '#ffad73' },
-  chip: { name: 'Chip Shop Row', color: '#f98ca6' },
-  mash: { name: 'Mash Quarter', color: '#b7a0ff' },
-  riviera: { name: 'Rösti Riviera', color: '#6ddedb' },
-  golden: { name: 'Golden Fry Heights', color: '#ffda75' }
-};
+const { districts, spaceKinds, pieces } = cartopolyVisuals;
 
 const players = [
-  { name: 'Stefan', seat: 'You', token: 'seedling', piece: 'Seedling', color: '#ff9079', cash: 980, worth: 2480, space: 14 },
-  { name: 'Rösti', seat: 'Bot', token: 'rosti', piece: 'Rösti Cake', color: '#ffd276', cash: 710, worth: 2140, space: 14 },
-  { name: 'Gnocchi', seat: 'Bot', token: 'gnocchi', piece: 'Gnocchi Shell', color: '#82ddff', cash: 1240, worth: 2620, space: 18 },
-  { name: 'Chip', seat: 'Bot', token: 'cone', piece: 'Chip Cone', color: '#75e6b3', cash: 860, worth: 2310, space: 14 },
-  { name: 'Wedge', seat: 'Bot', token: 'wedge', piece: 'Wedge Slice', color: '#ff9bdb', cash: 540, worth: 1840, space: 24 },
-  { name: 'Spud', seat: 'Bot', token: 'sack', piece: 'Spud Sack', color: '#bfa5ff', cash: 1100, worth: 2090, space: 30 }
+  { name: 'Stefan', seat: 'You', ...pieces[0], cash: 980, worth: 2480, space: 14 },
+  { name: 'Rösti', seat: 'Bot', ...pieces[1], cash: 710, worth: 2140, space: 14 },
+  { name: 'Gnocchi', seat: 'Bot', ...pieces[2], cash: 1240, worth: 2620, space: 18 },
+  { name: 'Chip', seat: 'Bot', ...pieces[3], cash: 860, worth: 2310, space: 14 },
+  { name: 'Wedge', seat: 'Bot', ...pieces[4], cash: 540, worth: 1840, space: 24 },
+  { name: 'Spud', seat: 'Bot', ...pieces[5], cash: 1100, worth: 2090, space: 30 }
 ];
 
 // Starting at Harvest, each group of eight begins at a corner.
@@ -52,14 +45,3 @@ const spaces = [
   { name: 'Truffle Tower', group: 'golden', art: 'truffle', price: 320, rent: 32, owner: 3 },
   { name: 'Golden Fry Plaza', group: 'golden', art: 'plaza', price: 350, rent: 35, owner: 3, tower: true }
 ];
-
-const spaceKinds = {
-  corner: { name: 'Start', color: '#ffda75' },
-  compost: { name: 'Compost', color: '#f59b8f' },
-  picnic: { name: 'Rest space', color: '#87ddae' },
-  transport: { name: 'Spud Express', color: '#a9bce6' },
-  utility: { name: 'Utility', color: '#86dff9' },
-  luck: { name: 'Spud Luck deck', color: '#bfacff' },
-  pick: { name: 'Tofi’s Pick deck', color: '#ffd084' },
-  tax: { name: 'Tax', color: '#ffab93' }
-};

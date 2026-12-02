@@ -1,0 +1,151 @@
+"""Run Cartopoly's static client and the real Cartofia API on one loopback origin."""
+
+import argparse
+from contextlib import closing
+import os
+from pathlib import Path
+import re
+import sqlite3
+import sys
+
+
+DEV_DIR = Path(__file__).resolve().parent
+STATIC_ROOT = DEV_DIR.parents[2]
+API_DIR = STATIC_ROOT.parent / "api"
+DATA_DIR = DEV_DIR / ".devdata"
+GAME_URL = "/arcade/cartopoly/"
+SESSION_SECONDS = 86400
+
+
+def local_environment():
+    DATA_DIR.mkdir(exist_ok=True)
+    profiles = str(DATA_DIR / "profiles.db")
+    os.environ.update({
+        "PROFILES_DB_PATH": profiles,
+        "PROFILE_MEDIA_DIR": str(DATA_DIR / "media"),
+        "ARCHIVE_DATA_DIR": str(DATA_DIR / "archive"),
+        "ARCHIVE_DB_PATH": str(DATA_DIR / "archive" / "archive.db"),
+        "MC_USER_SERVERS_DB": profiles,
+        "SESSION_COOKIE_NAME": "cartofia_session",
+        "SESSION_COOKIE_SECURE": "0",
+        "API_ALLOWED_ORIGINS": "",
+        "OIDC_USERINFO_URL": "",
+        "OIDC_AUTHORIZE_URL": "",
+        "OIDC_TOKEN_URL": "",
+        "OIDC_END_SESSION_URL": "",
+        "MC_CONTROLLER_URL": "",
+        "MC_CONTROLLER_TOKEN": "",
+        "MC_DISCORD_WEBHOOK": "",
+        "DISCORD_BOT_TOKEN": "",
+        "DISCORD_CLIENT_ID": "",
+        "DISCORD_CLIENT_SECRET": "",
+    })
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(API_DIR))
+
+
+def configure_cartopoly(fast, seed):
+    from cartopoly import server
+
+    if fast:
+        server.BOT_DELAY_SECONDS = 0.015
+        server.POLL_SECONDS = 0.005
+        server.AUCTION_SECONDS = 2
+        server.TRADE_SECONDS = 5
+        reset_turn = server.Room.reset_turn
+
+        def fast_reset_turn(room, now):
+            reset_turn(room, now)
+            if room.turn_left is not None:
+                room.turn_left = min(room.turn_left, 2)
+                room.turn_deadline = now + room.turn_left
+
+        server.Room.reset_turn = fast_reset_turn
+
+    if seed is not None:
+        real_game = server.CartopolyGame
+
+        def seeded_game(settings, **_kwargs):
+            return real_game(settings, seed=seed)
+
+        server.CartopolyGame = seeded_game
+
+
+def make_app(fast=False, seed=None):
+    local_environment()
+    from flask import Flask, abort, redirect, request, send_file
+    from api_server import app as api_app
+    from auth_routes import _session_row_from_tokens, _set_session_cookie, _write_session
+    from profile_routes import _ensure_profile
+
+    configure_cartopoly(fast, seed)
+    static_app = Flask(__name__, static_folder=None)
+    for app in (api_app, static_app):
+        app.config["TRUSTED_HOSTS"] = ["127.0.0.1", "localhost"]
+
+    @static_app.get("/__dev/login/<name>")
+    def login(name):
+        if request.headers.get("Sec-Fetch-Site") == "cross-site":
+            abort(403)
+        name = " ".join(name.split())
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _'-]{0,19}", name):
+            abort(400, "Use a name of 1–20 letters, digits, spaces, underscores, apostrophes or hyphens.")
+        username = re.sub(r"[^a-z0-9]", "_", name.lower())
+        user_id = f"cartopoly-dev:{username}"
+        claims = {"sub": user_id, "preferred_username": username, "name": name, "groups": ["member"]}
+        session = _session_row_from_tokens({"expires_in": SESSION_SECONDS}, claims)
+        with closing(sqlite3.connect(DATA_DIR / "profiles.db")) as db:
+            _ensure_profile(db, user_id, claims)
+            _write_session(db, session, request.user_agent.string, request.remote_addr)
+        response = redirect(GAME_URL)
+        _set_session_cookie(response, session["session_id"], SESSION_SECONDS)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @static_app.get("/")
+    @static_app.get("/<path:filename>")
+    def static_page(filename=""):
+        # The repository and local databases may contain files a static site must never serve.
+        relative = Path(filename)
+        if "\\" in filename or ":" in filename or any(part.startswith(".") for part in relative.parts):
+            abort(404)
+        path = (STATIC_ROOT / relative).resolve()
+        if not path.is_relative_to(STATIC_ROOT):
+            abort(404)
+        if path.is_dir():
+            if not request.path.endswith("/"):
+                return redirect(request.path + "/")
+            path /= "index.html"
+        if not path.is_file():
+            abort(404)
+        return send_file(path, max_age=0)
+
+    def dispatch(environ, start_response):
+        section = environ["PATH_INFO"].split("/", 2)[1:2]
+        app = api_app if section in (["api"], ["ws"]) else static_app
+        return app(environ, start_response)
+
+    return dispatch
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8765, help="Listening port (0 chooses a free port)")
+    parser.add_argument("--fast", action="store_true", help="Shorten Cartopoly clocks for browser tests")
+    parser.add_argument("--seed", type=int, help="Use deterministic matches for browser tests")
+    args = parser.parse_args()
+    app = make_app(args.fast, args.seed)
+    from werkzeug.serving import make_server
+
+    with make_server("127.0.0.1", args.port, app, threaded=True) as server:
+        origin = f"http://127.0.0.1:{server.server_port}"
+        print(f"Cartopoly dev stack: {origin}", flush=True)
+        print(f"Play at {origin}{GAME_URL} or sign in at {origin}/__dev/login/Alice", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()

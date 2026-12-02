@@ -1,0 +1,97 @@
+.cartopoly[data-live] { --dock: 51px; }
+.cartopoly[data-live] .live-dock .preview-inner { display: flex; justify-content: flex-end; }
+.live-dock .palette-picker { margin-left: 4px; }
+.live-dock .button { min-height: 28px; padding: 3px 8px; }
+.game-feedback {
+  position: fixed;
+  z-index: 12;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  width: min(420px, calc(100% - 24px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.connection-status, .game-error {
+  padding: 7px 10px;
+  border: 1px solid var(--line-bright);
+  border-radius: 8px;
+  background: #211632;
+  box-shadow: 0 4px 18px #0009;
+  color: var(--paper);
+}
+.connection-status { text-align: center; font-size: 12px; }
+.game-error { display: flex; align-items: center; gap: 9px; justify-content: space-between; pointer-events: auto; }
+.game-error .close-button { flex: none; }
+.connection-status:not([hidden]) + .game-error { margin-top: 4px; }
+
+.room-home form, .room-custom { display: grid; gap: 8px; }
+.room-identity { grid-column: 1 / -1; display: grid; gap: 6px; }
+.room-home .room-guest, .room-actions, .seat-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+}
+.room-home .room-guest { align-items: end; }
+.room-home input:not([type="checkbox"]), .room-custom input[type="number"] {
+  min-width: 0;
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid var(--line-bright);
+  border-radius: 6px;
+  background: #170f2a;
+  color: var(--paper);
+}
+.room-custom .select-settings { flex-wrap: wrap; gap: 7px 13px; }
+.room-custom :is(select, input[type="number"]) { width: 8rem; max-width: 100%; }
+.room-checkbox { display: flex; align-items: center; gap: 6px; }
+.room-status, .seat-name small, .setting-help, .result-bankrupt { color: var(--dim); font-size: 12px; }
+.seat-name { min-width: 0; overflow-wrap: anywhere; }
+.seat-name small { display: block; }
+.seats :is(.seat-actions, .room-actions) .button { width: auto; margin: 0; min-height: 28px; padding: 3px 8px; }
+.placements-table { overflow-x: auto; }
+.placements tbody th, .winner h2 { overflow-wrap: anywhere; }
+.results-actions { flex-wrap: wrap; }
+.cartopoly[data-live] :is(.lobby, .room-home, .results) :is(button, input, select) {
+  scroll-margin-block-end: calc(var(--dock) + 8px);
+}
+
+.game.without-market { grid-template-rows: auto 1fr; }
+.game.without-market .stage { grid-row: 1 / 3; }
+.cartopoly[data-live] .players-list { align-content: start; grid-auto-rows: max-content; }
+.turn-extra { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.turn-extra .button { min-height: 28px; padding: 4px 7px; font-size: 11px; }
+.player-name { min-width: 0; }
+.player-name > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.asset-action > div:first-child { flex: 1 1 140px; }
+.asset-action small { display: block; color: var(--dim); }
+.trade-target { padding: 12px 16px 0; }
+.trade-target select { width: 100%; min-width: 0; }
+.table-activity { display: grid; gap: 7px; padding-left: 1.35em; }
+.speed-bonus { font-family: var(--font-mono); color: var(--lemon); }
+.sheet-foot { flex-wrap: wrap; }
+
+@media (min-width: 1080px) {
+  .cartopoly[data-live] :is(.lobby, .results):has(.social-chat[open]) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(238px, .72fr);
+  }
+  .cartopoly[data-live] :is(.lobby, .results) .social-chat { min-height: 320px; }
+}
+
+@media (orientation: portrait) and (max-width: 680px) {
+  .cartopoly[data-live] { --dock: 42px; }
+  .cartopoly[data-live] .match-meta { flex-wrap: wrap; justify-content: flex-end; }
+  .game.without-market { grid-template-rows: auto; }
+  .game.without-market .stage { grid-row: auto; }
+}
+
+@media (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .cartopoly[data-live] { --dock: 39px; }
+  .game.without-market .stage { grid-row: 1 / -1; }
+  .turn-extra { grid-column: 1 / -1; margin-top: 3px; }
+  .live-dock .preview-inner { gap: 4px; }
+}
+
+@media (max-width: 680px), (orientation: landscape) and (max-width: 820px) and (max-height: 500px) {
+  .cartopoly[data-live] .seats li { grid-template-columns: auto minmax(0, 1fr); }
+  .seat-actions:empty { display: none; }
+  .cartopoly[data-live] .seats .seat-actions { grid-column: 1 / -1; justify-content: end; }
+}

@@ -1,13 +1,15 @@
 (() => {
+  const assetBase = new URL('.', document.currentScript.src);
   const picker = document.getElementById('board-palette');
   const storageKey = 'cartopoly-board-theme';
   const defaultTheme = themes.find(({ id }) => id === defaultThemeId);
-  const dateOverride = new URLSearchParams(location.search).get('date');
+  const dateOverride = document.body.hasAttribute('data-preview')
+    ? new URLSearchParams(location.search).get('date') : undefined;
 
   const stylesheet = document.createElement('style');
   stylesheet.textContent = themes.map(({ id, properties }) => {
     const declarations = Object.entries({ ...baselineProperties, ...properties })
-      .map(([name, value]) => `  ${name}: ${value};`).join('\n');
+      .map(([name, value]) => `  ${name}: ${value.replace(/url\(['"]?(art\/[^)'"]+)['"]?\)/g, (_, path) => `url("${new URL(path, assetBase)}")`)};`).join('\n');
     return `[data-palette="${id}"] {\n${declarations}\n}`;
   }).join('\n');
   document.head.append(stylesheet);

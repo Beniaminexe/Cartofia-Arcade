@@ -24,7 +24,8 @@ const cartopolySocial = (() => {
   const chatLimit = 200;
   const intervals = { chat: 1500, emotes: 2000, throw: 3000 };
   const nextSend = { chat: 0, emotes: 0, throw: 0 };
-  const history = [
+  const preview = document.body.hasAttribute('data-preview');
+  const history = preview ? [
     { seat: 1, text: 'Anyone selling in Mash Quarter?' },
     { kind: 'offer', text: 'Gnocchi offered Chip a trade.' },
     { kind: 'declined', text: 'Chip declined Gnocchi’s trade.' },
@@ -34,7 +35,7 @@ const cartopolySocial = (() => {
     { kind: 'bankruptcy', text: 'Tater went bankrupt.' },
     { seat: 3, text: 'That auction was close.' },
     { seat: 0, text: 'Good luck this round!' }
-  ];
+  ] : [];
   const chat = document.querySelector('#social-chat-template').content.firstElementChild.cloneNode(true);
   const form = chat.querySelector('form');
   const input = form.elements.message;
@@ -54,7 +55,8 @@ const cartopolySocial = (() => {
   const boardPiece = (seat) => document.querySelector(`[data-social-piece="${seat}"]`);
   const avatar = (seat) => playerRow(seat)?.querySelector('.token');
   const targetButton = (seat) => document.querySelector(`[data-social-target="${seat}"]`);
-  let unread = 3;
+  let unread = preview ? 3 : 0;
+  let live = { seats: [], seat: null, online: false };
   let opener;
   let popupTimer;
   let noticeTimer;
@@ -76,17 +78,24 @@ const cartopolySocial = (() => {
     return icon;
   }
 
-  function chatLine({ seat, kind, text }) {
+  const ownSeat = () => preview ? 0 : live.seat;
+  const seatInfo = (seat) => preview ? players[seat] : live.seats[seat];
+  const seatColor = (seat) => preview ? players[seat]?.color : cartopolyVisuals.pieces[seat]?.color;
+
+  function chatLine({ seat, kind, text, name, system }) {
     const line = element('li', 'social-line');
-    const body = element('span', 'social-line-text', text.slice(0, chatLimit));
+    const body = element('span', 'social-line-text', text);
     if (kind) {
       const [label, icon] = events[kind];
       line.dataset.event = kind;
       line.append(symbol(icon, 'social-event-icon'), element('strong', 'social-line-name', label), body);
+    } else if (system) {
+      line.dataset.event = 'offer';
+      line.append(symbol('◆', 'social-event-icon'), element('strong', 'social-line-name', name), body);
     } else {
-      line.style.setProperty('--speaker', players[seat].color);
-      const name = element('strong', 'social-line-name', seat === 0 ? 'You' : players[seat].name);
-      line.append(element('span', 'social-line-dot'), name, body);
+      line.style.setProperty('--speaker', seatColor(seat) ?? 'var(--social-accent)');
+      const speaker = preview && seat === ownSeat() ? 'You' : name ?? seatInfo(seat)?.name ?? 'Player';
+      line.append(element('span', 'social-line-dot'), element('strong', 'social-line-name', speaker), body);
     }
     return line;
   }
@@ -108,8 +117,8 @@ const cartopolySocial = (() => {
       history.shift();
       chatList.firstElementChild.remove();
     }
-    if (nearBottom || line.seat === 0) chatLog.scrollTop = chatLog.scrollHeight;
-    if (line.seat !== 0 && (!chat.open || document.hidden)) {
+    if (nearBottom || (!line.system && line.seat === ownSeat())) chatLog.scrollTop = chatLog.scrollHeight;
+    if ((line.system || line.seat !== ownSeat()) && (!chat.open || document.hidden)) {
       unread += 1;
       updateUnread();
     }
@@ -145,6 +154,10 @@ const cartopolySocial = (() => {
     if (duration) chatStatusTimer = setTimeout(() => setChatStatus(), duration);
   }
 
+  function serverFeedback(message) {
+    if (message && chat.open) setChatStatus(message, 6000);
+  }
+
   function showNotice(message, hold = false) {
     clearTimeout(noticeTimer);
     notice.textContent = message;
@@ -169,15 +182,20 @@ const cartopolySocial = (() => {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const message = input.value.replace(/\s+/g, ' ').trim().slice(0, chatLimit);
-    if (!message) return;
+    if (!message || input.disabled) return;
     if (!allowSend('chat')) {
       setChatStatus('Slow down · One line every 1.5 s', intervals.chat);
       return;
     }
-    receiveLine({ seat: 0, text: message });
+    if (!preview && !live.send({ type: 'chat', text: message })) {
+      nextSend.chat = 0;
+      return;
+    }
     input.value = '';
     updateCount();
     setChatStatus();
+    if (!preview) return;
+    receiveLine({ seat: 0, text: message });
     const reply = botReplies[replies++ % botReplies.length];
     setTimeout(() => receiveLine(reply), 950);
   });
@@ -225,7 +243,7 @@ const cartopolySocial = (() => {
     button.setAttribute('aria-expanded', 'true');
     popup.dataset.kind = kind;
     const header = element('header', 'social-popover-head');
-    const title = element('h2', '', kind === 'emotes' ? 'Send an emote' : `Throw at ${players[seat].name}`);
+    const title = element('h2', '', kind === 'emotes' ? 'Send an emote' : `Throw at ${seatInfo(seat)?.name ?? 'player'}`);
     title.id = 'social-popover-title';
     const close = element('button', 'close-button');
     close.type = 'button';
@@ -315,6 +333,10 @@ const cartopolySocial = (() => {
       showNotice('Slow down · One emote every 2 s');
       return;
     }
+    if (!preview) {
+      if (!live.send({ type: 'emote', emote: emoji })) nextSend.emotes = 0;
+      return;
+    }
     showEmote(0, emoji);
     announce(`You sent ${emotes.find(([glyph]) => glyph === emoji)[1]}.`);
   }
@@ -402,6 +424,10 @@ const cartopolySocial = (() => {
   function sendThrow(seat, kind) {
     if (!allowSend('throw')) return;
     closePopup(true);
+    if (!preview) {
+      if (!live.send({ type: 'throw', target_seat: seat, item: kind })) nextSend.throw = 0;
+      return;
+    }
     fly(0, seat, kind);
     announce(`You threw ${throws[kind].label.toLowerCase()} at ${players[seat].name}.`);
   }
@@ -461,9 +487,55 @@ const cartopolySocial = (() => {
     }, 1300);
   }
 
-  function mount(game) {
-    game.append(chat);
+  function tools({ seated = true, emotes: withEmotes = true } = {}) {
+    return `<div class="social-tools">
+      ${withEmotes && seated ? `<button type="button" class="social-tool" data-social="emotes" aria-haspopup="dialog" aria-controls="social-popover" aria-expanded="false">${mark('smile')} Emotes</button>` : ''}
+      <button type="button" class="social-tool" data-social="chat" aria-controls="table-chat" aria-expanded="false">${mark('chat')} Chat <span class="social-unread" hidden></span></button>
+    </div>`;
+  }
+
+  function refresh() {
+    if (opener && !opener.isConnected) closePopup();
+    const button = control('chat');
+    button?.setAttribute('aria-expanded', String(chat.open));
     updateUnread();
+  }
+
+  function mount(container) {
+    if (chat.parentElement !== container) container.append(chat);
+    refresh();
+  }
+
+  function dismiss() {
+    closePopup();
+    if (chat.open) {
+      chat.close();
+      control('chat')?.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function setLive(context) {
+    live = context;
+    const canSend = live.seat !== null && live.online;
+    input.disabled = !canSend;
+    form.querySelector('[type="submit"]').disabled = !canSend;
+    input.placeholder = canSend ? 'Message the table…' : live.seat === null ? 'Spectators can read chat' : 'Connecting…';
+    if (!canSend) closePopup();
+  }
+
+  function setHistory(lines, clearDraft = false) {
+    history.splice(0, history.length, ...lines.slice(-historyLimit));
+    chatList.replaceChildren(...history.map(chatLine));
+    chatLog.scrollTop = chatLog.scrollHeight;
+    if (clearDraft) {
+      dismiss();
+      clearEffects();
+      input.value = '';
+      updateCount();
+      setChatStatus();
+      unread = 0;
+    }
+    refresh();
   }
 
   document.addEventListener('click', (event) => {
@@ -473,6 +545,7 @@ const cartopolySocial = (() => {
     if (social === 'chat') setChat(!chat.open, true, true);
     if (social === 'close-chat') setChat(false, true);
     if (social === 'emotes' || socialTarget !== undefined) {
+      if (!preview && (!live.online || live.seat === null)) return;
       if (opener === button) closePopup(true);
       else openPopup(button, social === 'emotes' ? 'emotes' : 'throw', Number(socialTarget));
     }
@@ -488,5 +561,18 @@ const cartopolySocial = (() => {
   window.addEventListener('resize', placePopup);
   window.addEventListener('scroll', placePopup, { passive: true });
 
-  return { previews, mount, isPreview, leavePreview, showPreview, demoTrade, receiveLine };
+  function receiveEmote(seat, emoji) {
+    if (!emotes.some(([glyph]) => glyph === emoji)) return;
+    showEmote(seat, emoji);
+    announce(`${seatInfo(seat)?.name ?? 'A player'} sent an emote.`);
+  }
+
+  function receiveThrow(from, to, item) {
+    if (!Object.hasOwn(throws, item)) return;
+    fly(from, to, item);
+    announce(`${seatInfo(from)?.name ?? 'A player'} threw ${throws[item].label.toLowerCase()} at ${seatInfo(to)?.name ?? 'another player'}.`);
+  }
+
+  return { previews, mount, refresh, dismiss, tools, setLive, setHistory, serverFeedback, isPreview, leavePreview, showPreview,
+    demoTrade, receiveLine, receiveEmote, receiveThrow };
 })();

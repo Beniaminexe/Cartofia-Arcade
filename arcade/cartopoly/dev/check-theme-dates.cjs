@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
-const { easterSunday, seasonIncludes, previewCalendarDate } = require('./theme-dates.js');
-const { themes } = require('./themes.js');
+const { easterSunday, seasonIncludes, previewCalendarDate } = require('../theme-dates.js');
+const { themes } = require('../themes.js');
 
 for (const expected of ['2026-04-05', '2027-03-28', '2028-04-16']) {
   assert.equal(easterSunday(Number(expected.slice(0, 4))), expected);

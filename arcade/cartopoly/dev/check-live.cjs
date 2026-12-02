@@ -1,0 +1,408 @@
+// Run with Node.js, local API dependencies and an installed Chromium browser.
+// CHROMIUM_PATH, CHROMIUM_NO_SANDBOX and CARTOPOLY_PYTHON can override discovery.
+const assert = require('node:assert/strict');
+const { mkdirSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { startBrowser, waitFor } = require('./browser.cjs');
+const { startStack } = require('./stack.cjs');
+
+const shots = join(__dirname, 'shots', 'live');
+const gamePath = '/arcade/cartopoly/';
+const action = (type) => `[data-action="${type}"]`;
+const matchView = (message) => message.type === 'match_start' || message.type === 'events';
+const event = (type) => (message) => message.type === 'events' && message.events.some((entry) => entry.type === type);
+const visible = (selector) => `Boolean(document.querySelector(${JSON.stringify(selector)})?.getClientRects().length)`;
+
+function latest(page, predicate) {
+  return page.messages.findLast(predicate);
+}
+
+function waitMessage(page, predicate, description, after = 0, timeout) {
+  return waitFor(() => {
+    assert.deepEqual(page.exceptions, [], 'Uncaught browser errors');
+    const received = page.messages.slice(after);
+    const errors = received.filter(({ type }) => type === 'error');
+    assert.deepEqual(errors, [], 'Unexpected Cartopoly protocol errors');
+    return received.find(predicate);
+  }, description, timeout);
+}
+
+async function input(page, selector, value) {
+  await page.wait(visible(selector), selector);
+  await page.evaluate(`(() => {
+    const field = document.querySelector(${JSON.stringify(selector)});
+    field.value = ${JSON.stringify(value)};
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+}
+
+async function save(page, name) {
+  await page.evaluate('document.fonts.ready.then(() => true)');
+  mkdirSync(shots, { recursive: true });
+  writeFileSync(join(shots, `${name}.png`), Buffer.from(await page.screenshot(), 'base64'));
+}
+
+async function saveSheet(page, name) {
+  await page.wait(`Boolean(document.querySelector('#sheet')?.getClientRects().length) &&
+    document.querySelector('#sheet').getAnimations().every(animation => animation.playState !== 'running')`, 'settled decision sheet');
+  await save(page, name);
+}
+
+async function login(page, origin, name) {
+  await page.resize(1280, 800);
+  await page.navigate(`${origin}/__dev/login/${encodeURIComponent(name)}`);
+  const welcome = await waitMessage(page, ({ type }) => type === 'welcome', `${name} welcome`);
+  assert.equal(welcome.guest, false);
+  assert.equal(welcome.name, name);
+  await page.wait(`location.pathname === '${gamePath}' && ${visible('#create-room')}`, `${name} home screen`);
+}
+
+async function createRoom(page) {
+  const mark = page.messages.length;
+  await page.click('#create-room');
+  const room = await waitMessage(page, ({ type }) => type === 'room_update', 'new room', mark);
+  assert.match(room.code, /^[A-Z0-9]{4}$/);
+  assert.equal(room.you_seat, 0);
+  assert.equal(room.you_host, true);
+  await page.wait(`document.querySelector('#room-code')?.textContent === ${JSON.stringify(room.code)}`, 'room code in lobby');
+  return room;
+}
+
+async function assertBoard(page) {
+  await page.wait(`document.querySelectorAll('#table-board .square[data-space]').length === 32`, '32 playable board spaces');
+}
+
+async function addBots(page, seats) {
+  for (const seat of seats) {
+    const mark = page.messages.length;
+    await page.click(`[data-add-bot="${seat}"]`);
+    await waitMessage(page, (message) => message.seats?.[seat]?.kind === 'bot', `bot in seat ${seat}`, mark);
+  }
+}
+
+async function withStack(browser, options, run) {
+  const stack = await startStack(options);
+  const pages = [];
+  try {
+    await run(stack.origin, async () => {
+      const page = await browser.newPage();
+      pages.push(page);
+      return page;
+    });
+    for (const page of pages) {
+      assert.deepEqual(page.exceptions, [], 'Uncaught browser errors');
+      assert.deepEqual(page.messages.filter(({ type }) => type === 'error'), [], 'Cartopoly protocol errors');
+    }
+  } catch (error) {
+    error.message += `\nDev stack output:\n${stack.diagnostics()}`;
+    throw error;
+  } finally {
+    try { await Promise.all(pages.map((page) => page.dispose())); }
+    finally { await stack.close(); }
+  }
+}
+
+async function quickGame(origin, newPage) {
+  const page = await newPage();
+  await login(page, origin, 'Quick Tester');
+  const gamesPlayed = () => page.evaluate(`fetch('/api/cartopoly/stats/me').then(r => r.json())
+    .then(data => data.presets.quick.games_played)`);
+  const before = await gamesPlayed();
+  const room = await createRoom(page);
+  assert.equal(room.preset, 'quick');
+  assert.equal(room.settings.round_limit, 15);
+  await addBots(page, [1, 2, 3]);
+  let mark = page.messages.length;
+  await page.click('[data-remove-bot="3"]');
+  await waitMessage(page, (message) => message.seats?.[3] === null, 'bot removed', mark);
+  mark = page.messages.length;
+  await page.click('[data-add-bot="3"]');
+  await waitMessage(page, (message) => message.can_start, 'Quick ready to start', mark);
+  await page.click('#start-match');
+  const start = await waitMessage(page, (message) => message.type === 'match_start', 'Quick match start');
+  assert.equal(start.state.seats.filter(({ kind }) => kind === 'bot').length, 3);
+  assert.ok(start.state.market, 'Opening Market card');
+  await assertBoard(page);
+  await waitMessage(page, (message) => message.you?.legal_actions.some(({ type }) => type === 'roll'),
+    'first Quick human roll', 0, 20000);
+  mark = page.messages.length;
+  await page.click(action('roll'), 2000);
+  await waitMessage(page, (message) => event('rolled')(message) && !message.automatic, 'human roll event', mark);
+  await waitMessage(page, (message) => message.state?.seats[0].autopilot, 'timeout bot takeover', mark, 15000);
+  await page.wait(`document.querySelector('.player[data-social-player="0"]')?.dataset.autopilot === 'true'`, 'bot takeover is shown');
+  const result = await waitMessage(page, ({ type }) => type === 'match_end', 'Quick game results', mark, 60000);
+  assert.equal(result.reason, 'round_limit');
+  assert.equal(result.net_worth.length, 4);
+  assert.ok(result.winners.length);
+  const lastView = latest(page, matchView);
+  assert.equal(lastView.state.round, 15);
+  assert.equal(lastView.state.phase, 'finished');
+  assert.ok(latest(page, event('market_opened')), 'Market changed during the game');
+  await page.wait(visible('#match-results'), 'Quick results screen');
+  assert.equal(await page.evaluate(`document.querySelectorAll('#match-results tbody tr').length`), 4);
+  const winners = result.winners.map((seat) => lastView.state.seats[seat].name);
+  const title = await page.evaluate(`document.querySelector('#match-winner').textContent`);
+  for (const name of winners) assert.ok(title.includes(name));
+  await waitFor(async () => await gamesPlayed() === before + 1, 'signed-in Quick results recorded');
+  await save(page, 'quick-results-1280x800');
+  console.log(`PASS Quick round-limit game, three bots, human roll, timeout takeover and results (round ${lastView.state.round})`);
+}
+
+async function classicGame(origin, newPage) {
+  const page = await newPage();
+  await login(page, origin, 'Classic Tester');
+  await createRoom(page);
+  let mark = page.messages.length;
+  await page.click('#room-settings input[name="preset"][value="classic"] + span');
+  await waitMessage(page, (message) => message.settings?.end_mode === 'last_standing', 'Classic last-standing rules', mark);
+  mark = page.messages.length;
+  await page.click('#watch-table');
+  await waitMessage(page, (message) => message.you_host && message.you_seat === null, 'host spectates Classic table', mark);
+  await addBots(page, [0, 1, 2, 3]);
+  await page.click('#start-match');
+  const start = await waitMessage(page, (message) => message.type === 'match_start', 'Classic match start');
+  assert.equal(start.you_seat, null);
+  assert.equal(start.seat_token, null);
+  await assertBoard(page);
+  const result = await waitMessage(page, ({ type }) => type === 'match_end', 'Classic game results', mark, 60000);
+  assert.equal(result.reason, 'last_standing');
+  assert.equal(result.winners.length, 1);
+  const lastView = latest(page, matchView);
+  assert.equal(lastView.state.players.filter(({ bankrupt }) => bankrupt).length, 3);
+  const events = page.messages.flatMap((message) => message.events ?? []);
+  for (const type of ['card_drawn', 'mortgaged', 'bankrupt']) assert.ok(events.some((entry) => entry.type === type), type);
+  assert.ok(events.some(({ type, level }) => type === 'built' && level === 1), 'Built a Sprout');
+  assert.ok(events.some(({ type, level }) => type === 'built' && level === 5), 'Built a Spud Tower');
+  await page.wait(`document.querySelector('#match-results .winner .eyebrow')?.textContent === 'Last player standing'`, 'Classic results screen');
+  await save(page, 'classic-results-1280x800');
+  console.log(`PASS Classic last-standing game, spectator host and four bots, cards, improvements and bankruptcies (round ${lastView.state.round})`);
+}
+
+async function phoneLayouts(page) {
+  await page.resize(390, 844, true);
+  await page.wait(`innerWidth === 390 && ${visible('#rotation-tip')}`, '390×844 portrait rotate tip');
+  assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.game')).flexDirection`), 'column');
+  assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), 'Portrait must fit viewport width');
+  assert.ok(await page.evaluate(`document.querySelector('.turn').getBoundingClientRect().top >
+    document.querySelector('#table-board').getBoundingClientRect().top`), 'Portrait stacks the turn below the board');
+  await save(page, 'board-390x844');
+  await page.click('#dismiss-rotation-tip');
+  await page.wait(`!${visible('#rotation-tip')}`, 'dismissed rotate tip');
+
+  await page.resize(844, 390, true);
+  await page.wait(`innerWidth === 844 && !${visible('#rotation-tip')}`, '844×390 landscape');
+  assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), 'Landscape must fit viewport width');
+  assert.ok(await page.evaluate(`document.querySelector('.turn').getBoundingClientRect().left >=
+    document.querySelector('#table-board').getBoundingClientRect().right`), 'Landscape positions the turn to the right of the board');
+  await save(page, 'board-844x390');
+  await page.resize(1280, 800);
+}
+
+async function manageTitle(page) {
+  const before = latest(page, matchView);
+  const { space } = before.you.legal_actions.find(({ type }) => type === 'mortgage');
+  const square = `#table-board .square[data-space="${space}"]`;
+  await page.click(action('assets'));
+  let mark = page.messages.length;
+  await page.click(`form[data-asset="mortgage"][data-ref="${space}"] button[type="submit"]`);
+  const mortgaged = await waitMessage(page, event('mortgaged'), 'mortgage intent accepted', mark);
+  assert.equal(mortgaged.state.properties[space].mortgaged, true);
+  await page.wait(visible(`${square}.mortgaged`), 'mortgage marker on the board');
+  mark = page.messages.length;
+  await page.click(`form[data-asset="unmortgage"][data-ref="${space}"] button[type="submit"]`);
+  const lifted = await waitMessage(page, event('unmortgaged'), 'mortgage lifted', mark);
+  assert.equal(lifted.state.properties[space].mortgaged, false);
+  await page.wait(`!${visible(`${square}.mortgaged`)}`, 'mortgage marker removed');
+  await page.click(`#sheet ${action('close')}`);
+}
+
+async function trade(initiator, responder, target) {
+  const before = latest(initiator, matchView);
+  const indexOfTitle = (seat) => Number(Object.entries(before.state.properties).find(([, title]) => title.owner === seat)[0]);
+  const give = indexOfTitle(before.you_seat);
+  const get = indexOfTitle(target);
+  await initiator.click(action('trade'));
+  await input(initiator, '#trade-form [name="target"]', target);
+  await input(initiator, '#trade-form [name="giveCash"]', 40);
+  await input(initiator, '#trade-form [name="getCash"]', 70);
+  await initiator.click(`#trade-form [name="giveProperty"][value="${give}"]`);
+  await initiator.click(`#trade-form [name="getProperty"][value="${get}"]`);
+  let mark = responder.messages.length;
+  await initiator.click('#trade-form button[type="submit"]');
+  const proposed = await waitMessage(responder, event('trade_proposed'), 'trade proposal at other browser', mark);
+  assert.deepEqual(proposed.state.trade.offer, { cash: 40, properties: [give] });
+  assert.deepEqual(proposed.state.trade.request, { cash: 70, properties: [get] });
+  await responder.click(action('counter_trade'));
+  await input(responder, '#trade-form [name="giveCash"]', 55);
+  await input(responder, '#trade-form [name="getCash"]', 40);
+  await saveSheet(responder, 'trade-counter-1280x800');
+  mark = initiator.messages.length;
+  await responder.click('#trade-form button[type="submit"]');
+  const countered = await waitMessage(initiator, event('trade_countered'), 'trade counter at other browser', mark);
+  assert.deepEqual(countered.state.trade.offer, { cash: 55, properties: [get] });
+  assert.deepEqual(countered.state.trade.request, { cash: 40, properties: [give] });
+  assert.ok(Math.abs(countered.state.deadline_ms - proposed.state.deadline_ms) <= 100, 'Counter preserves the trade deadline');
+  mark = responder.messages.length;
+  await initiator.click(action('accept_trade'));
+  const accepted = await waitMessage(responder, event('trade_accepted'), 'trade accepted', mark);
+  assert.equal(accepted.state.players[target].cash, proposed.state.players[target].cash - 15);
+  assert.equal(accepted.state.players[proposed.state.trade.proposer].cash,
+    proposed.state.players[proposed.state.trade.proposer].cash + 15);
+  assert.equal(accepted.state.properties[give].owner, target);
+  assert.equal(accepted.state.properties[get].owner, before.you_seat);
+  await waitMessage(responder, (message) => message.type === 'chat' && message.system && /accepted/.test(message.text),
+    'system line from accepted trade', mark);
+  return accepted;
+}
+
+async function social(alice, bob, room) {
+  const literal = '<strong>Hullo from Alice!</strong>';
+  await alice.click('[data-social="chat"]');
+  await bob.click('[data-social="chat"]');
+  await input(alice, '#table-chat [name="message"]', literal);
+  let mark = bob.messages.length;
+  await alice.click('#table-chat button[type="submit"]');
+  await waitMessage(bob, (message) => message.type === 'chat' && message.name === 'Alice' && message.text === literal,
+    'plain text chat to Bob', mark);
+  const line = await bob.wait(`Array.from(document.querySelectorAll('.social-line-text')).find(node =>
+    node.textContent === ${JSON.stringify(literal)})?.outerHTML`, 'rendered plain text chat');
+  assert.ok(line.includes('&lt;strong&gt;'));
+  await bob.wait(`Array.from(document.querySelectorAll('.social-line-text')).some(node => node.textContent.includes('Trade accepted:'))`,
+    'rendered system chat');
+  await save(bob, 'chat-1280x800');
+  await alice.click('[data-social="close-chat"]');
+  await bob.click('[data-social="close-chat"]');
+
+  await alice.click('[data-social="emotes"]');
+  mark = bob.messages.length;
+  await alice.click('.social-choice[aria-label="Celebrate"]');
+  await waitMessage(bob, (message) => message.type === 'emote' && message.seat === room.you_seat && message.emote === '🎉',
+    'emote from Alice at Bob’s browser', mark);
+  await bob.wait(`Array.from(document.querySelectorAll('.social-reaction')).some(node =>
+    parseFloat(getComputedStyle(node).opacity) > .8)`, 'rendered emote');
+  await save(bob, 'emote-1280x800');
+
+  const bobSeat = latest(bob, matchView).you_seat;
+  await alice.click(`[data-social-target="${bobSeat}"]`);
+  mark = bob.messages.length;
+  await alice.click('.social-choice[data-item="tomato"]');
+  await waitMessage(bob, (message) => message.type === 'throw' && message.item === 'tomato' && message.target_seat === bobSeat,
+    'throwable at Bob’s seat', mark);
+  await bob.wait(`Array.from(document.querySelectorAll('.social-impact[data-item="tomato"]')).some(node =>
+    parseFloat(getComputedStyle(node).opacity) > .8)`, 'rendered throwable impact');
+  await save(bob, 'throwable-1280x800');
+  await alice.wait(`!document.querySelector('.social-reaction, .social-impact')`, 'social effects cleared');
+}
+
+async function auction(origin, initiator, responder) {
+  let mark = initiator.messages.length;
+  await initiator.click(action('roll'));
+  const landed = await waitMessage(initiator, (message) => message.state?.phase === 'buy', 'pending normal purchase', mark);
+  mark = responder.messages.length;
+  await initiator.click(action('decline'));
+  const opened = await waitMessage(responder, event('auction_opened'), 'bank title auction', mark);
+  assert.equal(opened.state.auction.space, landed.state.buy_space);
+  await input(responder, '#bid-form [name="amount"]', opened.state.auction.minimum_bid + 17);
+  mark = initiator.messages.length;
+  await responder.click('#bid-form button[type="submit"]');
+  const firstBid = await waitMessage(initiator, event('bid_placed'), 'first live bid', mark);
+  assert.equal(firstBid.state.auction.high_seat, opened.you_seat);
+  assert.equal(firstBid.state.auction.high_bid, opened.state.auction.minimum_bid + 17);
+  assert.equal(firstBid.state.decision_seat, landed.you_seat);
+  await saveSheet(initiator, 'auction-1280x800');
+
+  mark = initiator.messages.length;
+  await initiator.call('Page.reload');
+  const resumed = await waitMessage(initiator, (message) => message.type === 'match_start', 'reload resumes private seat', mark);
+  assert.equal(resumed.match_id, firstBid.match_id);
+  assert.equal(resumed.you_seat, landed.you_seat);
+  assert.ok(resumed.seat_token && resumed.seat_token === latestBefore(initiator, mark, 'match_start').seat_token);
+  assert.equal(resumed.seq, firstBid.seq);
+  assert.deepEqual(resumed.state.auction, firstBid.state.auction);
+  assert.ok(Math.abs(resumed.state.deadline_ms - firstBid.state.deadline_ms) <= 100, 'Reload preserves auction deadline');
+  assert.ok(resumed.chat_history.some(({ text }) => text === '<strong>Hullo from Alice!</strong>'));
+  assert.equal(await initiator.evaluate('location.origin'), origin);
+  await assertBoard(initiator);
+  const raise = resumed.state.auction.minimum_bid + 11;
+  await input(initiator, '#bid-form [name="amount"]', raise);
+  mark = responder.messages.length;
+  await initiator.click('#bid-form button[type="submit"]');
+  const raised = await waitMessage(responder, event('bid_placed'), 'raise after reload', mark);
+  assert.equal(raised.state.auction.high_bid, raise);
+  mark = initiator.messages.length;
+  await responder.click(action('pass_bid'));
+  const closed = await waitMessage(initiator, event('auction_closed'), 'auction closes after pass', mark);
+  assert.equal(closed.state.properties[landed.state.buy_space].owner, landed.you_seat);
+  assert.equal(closed.state.players[landed.you_seat].cash, landed.state.players[landed.you_seat].cash - raise);
+}
+
+function latestBefore(page, mark, type) {
+  return page.messages.slice(0, mark).findLast((message) => message.type === type);
+}
+
+async function multiplayer(origin, newPage) {
+  const [alice, bob] = await Promise.all([newPage(), newPage()]);
+  await Promise.all([login(alice, origin, 'Alice'), login(bob, origin, 'Bob')]);
+  const room = await createRoom(alice);
+  await alice.click('#room-settings input[name="preset"][value="custom"] + span');
+  await alice.click('#room-settings input[name="twist"][value="classic"] + span');
+  await input(alice, '#room-settings select[name="players"]', 2);
+  let mark = alice.messages.length;
+  await alice.click('#apply-settings');
+  const custom = await waitMessage(alice, (message) => message.preset === 'custom', 'two-seat custom settings', mark);
+  assert.equal(custom.settings.players, 2);
+  assert.equal(custom.settings.twist, 'classic');
+  assert.equal(custom.settings.turn_timer, 45);
+
+  await input(bob, '#join-room [name="code"]', room.code.toLowerCase());
+  await bob.click('#join-room button[type="submit"]');
+  const joined = await waitMessage(bob, (message) => message.type === 'room_update', 'second signed-in player joins');
+  assert.equal(joined.code, room.code);
+  assert.equal(joined.you_seat, 1);
+  assert.deepEqual(joined.seats.map(({ name }) => name), ['Alice', 'Bob']);
+  assert.equal(joined.can_start, false);
+  await save(alice, 'lobby-1280x800');
+
+  mark = alice.messages.length;
+  await bob.click('[data-ready]');
+  await waitMessage(alice, (message) => message.can_start, 'everyone ready', mark);
+  await alice.click('#start-match');
+  const start = await waitMessage(alice, (message) => message.type === 'match_start', 'custom match start');
+  await waitMessage(bob, (message) => message.type === 'match_start', 'Bob joined match');
+  await Promise.all([assertBoard(alice), assertBoard(bob)]);
+  assert.equal(start.settings_locked, true);
+  assert.ok(start.state.deadline_ms - Date.now() >= 40000 && start.state.deadline_ms - Date.now() <= 45000,
+    'Ordinary game starts with a 45-second clock');
+  await save(alice, 'board-1280x800');
+  const [initiator, responder] = start.state.decision_seat === 0 ? [alice, bob] : [bob, alice];
+  await manageTitle(initiator);
+  await trade(initiator, responder, latest(responder, matchView).you_seat);
+  await social(alice, bob, room);
+  await phoneLayouts(alice);
+  await auction(origin, initiator, responder);
+  console.log('PASS two signed-in browser contexts, mortgage and lift, countered/accepted title-and-cash trade, chat, emote, throwable, bid/raise/pass, reload and both phone layouts');
+}
+
+async function main() {
+  const cases = [
+    ['--quick-only', { fast: true }, quickGame],
+    ['--classic-only', { fast: true }, classicGame],
+    ['--multiplayer-only', {}, multiplayer],
+  ];
+  const args = process.argv.slice(2);
+  if (args.some((argument) => !cases.some(([flag]) => flag === argument))) {
+    throw new Error(`Expected one of ${cases.map(([flag]) => flag).join(', ')}.`);
+  }
+  const browser = await startBrowser();
+  try {
+    for (const [flag, options, run] of cases) {
+      if (!args.length || args.includes(flag)) await withStack(browser, options, run);
+    }
+    console.log(`Screenshots saved in ${shots}`);
+  } finally {
+    await browser.close();
+  }
+}
+
+if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });

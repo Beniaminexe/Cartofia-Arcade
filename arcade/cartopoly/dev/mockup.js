@@ -1,4 +1,5 @@
-const tofi = '../../../assets/icons/icon-512.png';
+const { tofi, number, gold, stateButton, actionButton, badge, readout, token, area, lot,
+  diceMarkup, sheetHead, sheetFoot, describeSquare, describeStage, stage, setupRotationTip } = cartopolyVisuals;
 const previews = [
   ['board', 'Board'], ['property', 'Property'], ['mortgage', 'Mortgage'], ['trade', 'Trade'],
   ['auction', 'Auction'], ['market', 'Market'], ['luck', 'Spud Luck'], ['pick', 'Tofi’s Pick'],
@@ -10,17 +11,6 @@ const overlay = byId('overlay');
 const sheet = byId('sheet');
 const previewPicker = byId('preview-state');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const number = (value) => value.toLocaleString('en-GB');
-const gold = (value) => number(value) + ' G';
-const stateButton = (view, label, style = 'secondary', art = '') =>
-  `<button type="button" class="button ${style}" data-view="${view}">${art ? mark(art) : ''}${label}</button>`;
-const actionButton = (action, label, style = 'secondary', art = '') =>
-  `<button type="button" class="button ${style}" data-action="${action}">${art ? mark(art) : ''}${label}</button>`;
-const badge = (copy, style = '') => `<span class="tag ${style}">${copy}</span>`;
-const readout = (label, value) => `<div class="readout"><span>${label}</span><strong>${value}</strong></div>`;
-const token = (player, seat) => `<span class="token"${seat === undefined ? '' : ` data-social-piece="${seat}"`} style="--player:${player.color}" title="${player.piece}" aria-hidden="true">${mark(player.token)}</span>`;
-const area = (space) => districts[space.group] || spaceKinds[space.kind];
-const lot = (space) => `<span class="lot-icon" style="--area:${area(space).color}">${mark(space.art)}</span>`;
 const visitors = (index) => players.filter((player) => player.space === index);
 const presets = {
   Quick: { board: 'Compact', ending: 'Round limit', twist: 'Market events', rounds: 15, players: 6, timer: true, speed: false, dealt: true },
@@ -48,77 +38,12 @@ let rolling = false;
 let moveMessage = 'Ready to roll';
 let timerEnd = Date.now() + 28_000;
 const demoRolls = [[2, 3], [4, 5], [1, 4], [2, 4]];
-const facePips = [[], [4], [2, 6], [2, 4, 6], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
-
-function boardCoordinates(index) {
-  if (index < 8) return [9 - index, 1];
-  if (index < 16) return [1, index - 7];
-  if (index < 24) return [index - 15, 9];
-  return [9, 33 - index];
-}
-
-function square(space, index) {
-  const [row, column] = boardCoordinates(index);
-  const group = area(space);
-  const colourKey = space.art === 'thrown' ? 'thrown' : space.group || space.kind;
-  const people = visitors(index);
-  const playerNames = people.map(({ name }) => name).join(', ');
-  const owner = players[space.owner];
-  const corner = index % 8 === 0;
-  const building = space.tower ? 'Spud Tower' : space.sprouts ? space.sprouts + ' Sprouts' : '';
-  const description = [
-    space.name, space.group && group.name, space.mortgaged ? 'mortgaged' : building, playerNames && 'On this space: ' + playerNames
-  ].filter(Boolean).join('. ').replaceAll('"', '&quot;');
-  const footer = space.mortgaged ? `<span class="square-lock">${mark('lock')}<span>Loan</span></span>`
-    : space.tower ? `<span class="buildings tower">${mark('tower')}</span>`
-    : space.sprouts ? `<span class="buildings">${mark('sprout').repeat(space.sprouts)}</span>`
-    : space.price ? `<span class="square-price">${number(space.price)}</span>`
-    : index === 0 ? '<span class="square-price">+180</span>' : '';
-  const label = (space.label || space.name).replaceAll('|', '<br>');
-  return `<button class="square ${corner ? 'corner' : ''} ${space.mortgaged ? 'mortgaged' : ''} ${space.group ? 'district' : ''}"
-    type="button" style="--row:${row};--column:${column};--area:var(--tile-${colourKey}, ${group.color})" data-space="${index}"
-    ${space.group ? `data-district="${space.group}"` : ''} aria-label="${description}" aria-haspopup="dialog">
-      <span class="square-visual">${mark(space.art, 'square-art')}
-        ${people.length ? `<span class="token-stack">${people.map((player) => token(player, players.indexOf(player))).join('')}</span>` : ''}
-      </span>
-      <span class="square-name">${label}</span>
-      <span class="square-footer">${footer}${owner ? `<i style="--owner:${owner.color}" title="Owned by ${owner.name}"></i>` : ''}</span>
-      ${space.price ? `<span class="portrait-only portrait-price">${number(space.price)}</span>` : ''}
-    </button>`;
-}
-
-function bank() {
-  return `<div class="bank">
-    <div class="bank-content">
-      <button type="button" class="deck deck-luck" data-view="luck" aria-label="Reveal Spud Luck card">
-        <span class="deck-art">${mark('luck')}</span><span>Spud Luck</span>
-      </button>
-      <div class="banker">
-        <div class="bank-medallion"><img src="${tofi}" alt="Tofi, the banker" width="512" height="512"></div>
-        <div class="bank-name">Tofi’s Bank</div>
-      </div>
-      <button type="button" class="deck deck-pick" data-view="pick" aria-label="Reveal Tofi’s Pick card">
-        <span class="deck-art">${mark('pick')}</span><span>Tofi’s Pick</span>
-      </button>
-    </div>
-    <div class="district-key" aria-label="Property districts">
-      ${Object.entries(districts).map(([key, district]) =>
-        `<span data-district="${key}" style="--area:var(--tile-${key}, ${district.color})"><i aria-hidden="true"></i>${district.name}</span>`).join('')}
-    </div>
-  </div>`;
-}
-
 function eventBanner() {
   return `<button type="button" class="event-banner" data-view="market" aria-haspopup="dialog">
     <span class="event-icon">${mark('festival')}</span>
     <span class="event-copy"><span class="eyebrow">Round 7 market event</span><strong>Chip Festival</strong></span>
     <span class="event-rate"><strong>2×</strong><span>Chip Shop Row rent</span></span>
   </button>`;
-}
-
-function diceMarkup(values) {
-  return values.map((value) => `<span class="die">${Array.from({ length: 9 }, (_, pip) =>
-    `<i${facePips[value].includes(pip) ? ' class="pip"' : ''}></i>`).join('')}</span>`).join('');
 }
 
 function turnPanel() {
@@ -159,31 +84,12 @@ function playerPanel() {
 
 function renderBoard() {
   scene.innerHTML = `<div class="game">
-    <section class="stage" aria-labelledby="board-label">
-      <header class="stage-head"><h2 id="board-label">${mark('grid')} Compact board</h2><span>32 spaces</span></header>
-      <div class="board" id="table-board">${bank()}${spaces.map(square).join('')}</div>
-      <footer class="stage-foot">
-        <span class="legend-sprout">${mark('sprout')} Sprout</span>
-        <span class="legend-tower">${mark('tower')} Spud Tower</span>
-        <span>${mark('lock')} Mortgaged</span>
-      </footer>
-    </section>
+    ${stage(spaces, players, 180)}
     ${eventBanner()}${turnPanel()}${playerPanel()}
   </div>`;
+  describeStage(scene, spaces, players);
   cartopolySocial.mount(scene.firstElementChild);
   updateClock();
-}
-
-function sheetHead(title, section, artwork, tone) {
-  return `<header class="sheet-head" style="--tone:${tone}">
-    ${artwork}
-    <div><p class="eyebrow">${section}</p><h2 id="sheet-title">${title}</h2></div>
-    <button type="button" class="close-button" aria-label="Close" data-action="close">${mark('close')}</button>
-  </header>`;
-}
-
-function sheetFoot(...actions) {
-  return `<footer class="sheet-foot">${actions.join('')}</footer>`;
 }
 
 function propertySheet() {
@@ -405,8 +311,10 @@ function rollDice(button) {
         const selector = `[data-space="${index}"]`;
         const tile = tiles.querySelector(selector);
         const selected = tile.classList.contains('selected');
-        tile.outerHTML = square(spaces[index], index);
-        if (selected) tiles.querySelector(selector).classList.add('selected');
+        tile.outerHTML = cartopolyVisuals.square(spaces[index], index, players, 180);
+        const updated = tiles.querySelector(selector);
+        describeSquare(updated, spaces[index], index, players);
+        if (selected) updated.classList.add('selected');
       }
       byId('turn-note').textContent = moveMessage;
       updateClock();
@@ -513,35 +421,7 @@ previewPicker.addEventListener('change', () => {
   navigate(previewPicker.value);
 });
 
-const rotationTip = byId('rotation-tip');
-const dismissRotationTip = byId('dismiss-rotation-tip');
-const rotationTipKey = 'cartopoly-rotation-tip';
-const phonePortrait = matchMedia('(orientation: portrait) and (max-width: 680px)');
-let rotationTipDismissed = false;
-
-function showRotationTip() {
-  if (!phonePortrait.matches || rotationTipDismissed) return;
-  try {
-    if (localStorage.getItem(rotationTipKey) === 'dismissed') return;
-    localStorage.setItem(rotationTipKey, 'available');
-    rotationTip.hidden = false;
-  } catch {
-    rotationTip.hidden = true;
-  }
-}
-
-dismissRotationTip.innerHTML = mark('close');
-dismissRotationTip.addEventListener('click', () => {
-  rotationTipDismissed = true;
-  rotationTip.hidden = true;
-  try {
-    localStorage.setItem(rotationTipKey, 'dismissed');
-  } catch {
-    // The tip is already dismissed for this page.
-  }
-});
-phonePortrait.addEventListener('change', showRotationTip);
-showRotationTip();
+setupRotationTip();
 
 window.addEventListener('hashchange', renderRoute);
 window.addEventListener('keydown', (event) => {

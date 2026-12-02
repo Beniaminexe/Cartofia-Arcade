@@ -7,11 +7,13 @@ const { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 const { join, resolve } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
-const { themes, defaultThemeId } = require('./themes.js');
-const { easterSunday, seasonIncludes } = require('./theme-dates.js');
+const { themes, defaultThemeId } = require('../themes.js');
+const { easterSunday, seasonIncludes } = require('../theme-dates.js');
 
 const boardViews = ['board', 'trade', 'property', 'results'];
 const socialOnly = process.argv.includes('--social-only');
+const verifyOnly = process.argv.includes('--verify-only');
+const live = process.argv.includes('--live');
 const sizes = [[1280, 800], [390, 844], [844, 390]];
 const out = join(__dirname, 'shots', 'themes');
 const socialOut = join(__dirname, 'shots', 'social');
@@ -375,8 +377,10 @@ async function checkSocialInteractions(tab, date) {
 
 async function run() {
   if (!browser) throw new Error('Set CHROMIUM_PATH to an installed Chrome, Edge, or Chromium executable.');
-  if (!socialOnly) mkdirSync(out, { recursive: true });
-  mkdirSync(socialOut, { recursive: true });
+  if (!verifyOnly) {
+    if (!socialOnly) mkdirSync(out, { recursive: true });
+    mkdirSync(socialOut, { recursive: true });
+  }
   const profilePrefix = join(realpathSync(__dirname), '.theme-check-');
   const profile = mkdtempSync(profilePrefix);
   const { send, close } = connect(profile);
@@ -433,7 +437,7 @@ async function run() {
             const social = await tab.evaluate(`(${inspectSocial})(${JSON.stringify(view)})`);
             checkSocial(view, width, height, social);
             socialChecks++;
-            if (theme.id === defaultThemeId || theme.id === 'christmas') {
+            if (!verifyOnly && (theme.id === defaultThemeId || theme.id === 'christmas')) {
               const name = theme.id === defaultThemeId ? view : `christmas-${view}`;
               writeFileSync(join(socialOut, `${name}-${width}x${height}.png`), await tab.screenshot(), 'base64');
               shots++;
@@ -441,8 +445,10 @@ async function run() {
             continue;
           }
           const image = await tab.screenshot();
-          writeFileSync(join(out, `${theme.id}-${view}-${width}x${height}.png`), image, 'base64');
-          shots++;
+          if (!verifyOnly) {
+            writeFileSync(join(out, `${theme.id}-${view}-${width}x${height}.png`), image, 'base64');
+            shots++;
+          }
           if (view !== 'board') continue;
 
           // A modal obscures or dims the inactive board. Audit the board while playing,
@@ -493,4 +499,99 @@ async function run() {
   process.exitCode = failures.length ? 1 : 0;
 }
 
-run().catch((error) => { console.error(error); process.exitCode = 1; });
+async function runLive() {
+  const { startBrowser } = require('./browser.cjs');
+  const { startStack } = require('./stack.cjs');
+  const stack = await startStack({ fast: false, seed: 0 });
+  let chromium;
+  let checked = 0;
+  let minimum = Infinity;
+  const failures = [];
+  const destination = join(__dirname, 'shots', 'live');
+  try {
+    chromium = await startBrowser();
+    if (!verifyOnly) mkdirSync(destination, { recursive: true });
+    for (const theme of themes) {
+      const tab = await chromium.newPage();
+      try {
+        const { season } = theme;
+        const date = season?.anchor === 'easter' ? easterSunday(previewYear)
+          : `${previewYear}-${season?.start ?? '07-01'}`;
+        await tab.call('Page.addScriptToEvaluateOnNewDocument', {
+          source: `Date = class extends Date {
+            constructor(...args) { super(...(args.length ? args : [${JSON.stringify(date + 'T12:00:00')} ])); }
+          };`,
+        });
+        await tab.resize(...sizes[0]);
+        await tab.navigate(`${stack.origin}/arcade/cartopoly/`);
+        await tab.wait(`document.querySelector('#room-identity-name')?.textContent`, 'Cartopoly welcome');
+        await tab.click('#create-room');
+        await tab.wait(`document.querySelector('#room-lobby')`, 'live lobby');
+        for (let seat = 1; seat < 4; seat++) {
+          await tab.click(`[data-add-bot="${seat}"]`);
+          await tab.wait(`document.querySelector('[data-remove-bot="${seat}"]')`, `bot in seat ${seat}`);
+        }
+        await tab.click('#start-match');
+        await tab.wait(`document.querySelectorAll('.board .square').length === 32`, 'real Compact board');
+        await tab.wait(`document.querySelector('.bank-medallion img').naturalWidth > 0`, 'shared Tofi artwork');
+        await tab.evaluate('document.fonts.ready.then(() => true)');
+        if (!season) await tab.evaluate(`(${chooseTheme})(${JSON.stringify(theme.id)})`);
+        const state = await tab.evaluate(`(${pickerSnapshot})()`);
+        assert.equal(state.active, theme.id);
+        assert.deepEqual(state.available, themes.filter((entry) => !entry.season || seasonIncludes(entry.season, date))
+          .map(({ id }) => id));
+        if (theme.id === 'christmas') {
+          const snow = `getComputedStyle(document.querySelector('.bank'), '::before')`;
+          assert.equal(await tab.evaluate(`${snow}.animationName`), 'holiday-snowfall');
+          await tab.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+          assert.equal(await tab.evaluate(`${snow}.display`), 'none');
+          await tab.call('Emulation.setEmulatedMedia', { features: [] });
+        }
+        await tab.evaluate(`(() => {
+          const style = document.createElement('style');
+          style.textContent = '.square { transition: none; } .bank::before { animation-play-state: paused; }';
+          document.head.append(style);
+        })()`);
+        let themeMinimum = Infinity;
+        for (const [width, height] of sizes) {
+          await tab.resize(width, height);
+          for (const group of [null, 0, 1, 2, 3]) {
+            const labels = await tab.evaluate(`(${recordTileLabels})(${group}, ${JSON.stringify(tileLabels)})`);
+            assert.ok(labels.length > 0);
+            const foreground = await tab.screenshot();
+            if (group === null && theme.id === 'christmas' && !verifyOnly) {
+              writeFileSync(join(destination, `theme-christmas-${width}x${height}.png`), foreground, 'base64');
+            }
+            await tab.evaluate(`(() => {
+              const style = document.createElement('style');
+              style.id = 'contrast-audit';
+              style.textContent = '.square :is(${tileLabels}) { visibility: hidden !important; }';
+              document.head.append(style);
+            })()`);
+            const background = await tab.screenshot();
+            const measurements = await tab.evaluate(`(${measureTileLabels})(${JSON.stringify(labels)}, '${foreground}', '${background}')`);
+            await tab.evaluate(`document.getElementById('contrast-audit').remove()`);
+            checked += measurements.length;
+            for (const { ratio, text, tile } of measurements) {
+              themeMinimum = Math.min(themeMinimum, ratio);
+              if (ratio < aa) failures.push(`${theme.name} ${width}×${height}, space ${tile} "${text}": ${ratio.toFixed(2)}:1`);
+            }
+          }
+        }
+        assert.deepEqual(tab.exceptions, []);
+        minimum = Math.min(minimum, themeMinimum);
+        console.log(`${theme.name}: three live layouts, minimum board contrast ${themeMinimum.toFixed(2)}:1.`);
+      } finally {
+        await tab.dispose();
+      }
+    }
+  } finally {
+    await chromium?.close();
+    await stack.close();
+  }
+  if (failures.length) console.error(failures.join('\n'));
+  console.log(`${checked} live board label checks, ${failures.length} below AA. Minimum: ${minimum.toFixed(2)}:1.`);
+  process.exitCode = failures.length ? 1 : 0;
+}
+
+(live ? runLive() : run()).catch((error) => { console.error(error); process.exitCode = 1; });

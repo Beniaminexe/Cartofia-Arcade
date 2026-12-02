@@ -1,0 +1,366 @@
+const cartopolyRooms = (() => {
+  const scene = document.getElementById('scene');
+  const presets = [['quick', 'Quick'], ['classic', 'Classic'], ['party', 'Party'], ['custom', 'Custom']];
+  const endModes = [['round_limit', 'Round limit'], ['last_standing', 'Last player standing']];
+  const twists = [['classic', 'Classic'], ['market', 'Market events']];
+  const seatKeys = new WeakMap();
+  let lobbyCode;
+  let settingsKey;
+  let settingsSubmission;
+  let seated;
+
+  function updateIdentity(home, identity) {
+    home.querySelector('.room-identity').hidden = !identity;
+    home.querySelector('.room-guest').hidden = !identity?.guest;
+    home.querySelector('#room-identity-name').textContent = identity?.name ?? '';
+  }
+
+  function home(identity, prefillCode = '') {
+    const code = /^[a-z0-9]{4}$/i.test(prefillCode) ? prefillCode.toUpperCase() : '';
+    const existing = scene.querySelector('.room-home');
+    if (existing) {
+      updateIdentity(existing, identity);
+      const field = existing.querySelector('#join-room [name="code"]');
+      if (!field.value) field.value = code;
+      return;
+    }
+    scene.innerHTML = `<div class="room-home scene-grid">
+      <section class="panel scene-panel lobby-settings">
+        <h2>Start a new table</h2>
+        <p>Choose your rules, invite friends and fill any open seats with bots.</p>
+        <button type="button" class="button primary" id="create-room">Create room</button>
+      </section>
+      <section class="panel scene-panel lobby-settings">
+        <h2>Join a table</h2>
+        <form id="join-room">
+          <label class="select-setting">Room code
+            <input name="code" type="text" maxlength="4" minlength="4" pattern="[A-Za-z0-9]{4}"
+              autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+          </label>
+          <label class="room-checkbox"><input type="checkbox" name="spectate"> Watch as a spectator</label>
+          <button class="button primary" type="submit">Join room</button>
+        </form>
+      </section>
+      <section class="panel scene-panel room-identity" hidden>
+        <p>Playing as <strong id="room-identity-name"></strong></p>
+        <form class="room-guest" hidden>
+          <label class="select-setting">Guest name <input name="name" type="text" maxlength="20" autocomplete="off" required></label>
+          <button type="submit" class="button">Set name</button>
+        </form>
+      </section>
+    </div>`;
+    updateIdentity(scene, identity);
+    scene.querySelector('#create-room').addEventListener('click', () => cartopolyClient.send({ type: 'create_room' }));
+    const join = scene.querySelector('#join-room');
+    join.elements.code.value = code;
+    join.addEventListener('submit', (event) => {
+      event.preventDefault();
+      cartopolyClient.send({ type: 'join_room', code: join.elements.code.value.toUpperCase(), spectate: join.elements.spectate.checked });
+    });
+    const guest = scene.querySelector('.room-guest');
+    guest.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const name = guest.elements.name.value.trim();
+      if (name) cartopolyClient.setGuestName(name);
+    });
+  }
+
+  function options(key, label, choices, value, disabled = false) {
+    return `<fieldset class="setting" ${disabled ? 'disabled' : ''}><legend>${label}</legend><div class="segments">
+      ${choices.map(([choice, caption]) => `<label><input type="radio" name="${key}" value="${choice}"
+        ${value === choice ? 'checked' : ''}><span>${caption}</span></label>`).join('')}
+    </div></fieldset>`;
+  }
+
+  function customSettings(form) {
+    const fields = form.elements;
+    return {
+      board: 'compact', players: Number(fields.players.value), end_mode: fields.end_mode.value,
+      round_limit: fields.end_mode.value === 'last_standing' || fields.round_limit.value === ''
+        ? null : Number(fields.round_limit.value),
+      twist: fields.twist.value, dealt_properties: Number(fields.dealt_properties.value),
+      turn_timer: fields.turn_timer.checked ? 45 : null, speed_die: fields.speed_die.checked
+    };
+  }
+
+  function customEdits(form, room) {
+    if (!room.you_host || form.elements.preset.value !== 'custom') return false;
+    const { dealt_properties: titles, round_limit: rounds } = form.elements;
+    return room.preset !== 'custom' || !titles.validity.valid || (!rounds.disabled && !rounds.validity.valid)
+      || Object.entries(customSettings(form))
+      .some(([key, value]) => room.settings[key] !== value);
+  }
+
+  function updateStart(table, room) {
+    const start = table.querySelector('#start-match');
+    const dirty = customEdits(table.querySelector('#room-settings'), room);
+    start.disabled = !room.can_start || dirty;
+    table.querySelector('#apply-settings').disabled = !dirty;
+    const yourSeat = room.seats[room.you_seat];
+    const occupied = room.seats.filter(Boolean).length;
+    table.querySelector('.room-status').textContent = dirty ? 'Apply your settings before starting the match.'
+      : !yourSeat && !room.you_host ? 'You are watching as a spectator.'
+      : occupied < room.seats.length ? 'Waiting for players or bots to fill the open seats.'
+      : !room.can_start ? 'Waiting for all players to mark themselves ready.'
+      : room.you_host ? 'Everyone is ready to play.' : 'Waiting for the host to start the match.';
+  }
+
+  function settings(form, room) {
+    const current = room.settings;
+    const canEdit = room.you_host;
+    form.innerHTML = `<h2>Table rules</h2>
+      ${options('preset', 'Preset', presets, room.preset, !canEdit)}
+      ${options('board', 'Board', [['compact', 'Compact · 32']], 'compact', true)}
+      <div class="room-custom">
+        ${options('end_mode', 'Game ends', endModes, current.end_mode)}
+        ${options('twist', 'Twist', twists, current.twist)}
+        <div class="select-settings">
+          <label class="select-setting">Players<select name="players">
+            ${[2, 3, 4, 5, 6].map((count) => `<option value="${count}" ${count === current.players ? 'selected' : ''}>${count}</option>`).join('')}
+          </select></label>
+          <label class="select-setting">Round limit<input type="number" name="round_limit" min="1"
+            max="${Number.MAX_SAFE_INTEGER}" step="1" placeholder="Auto" aria-describedby="round-setting-help"></label>
+          <label class="select-setting">Titles per player<input type="number" name="dealt_properties" min="0"
+            max="${Number.MAX_SAFE_INTEGER}" step="1" required></label>
+        </div>
+        <fieldset class="setting settings-extras"><legend>Extras</legend><div class="extras">
+          <label><input name="turn_timer" type="checkbox" ${current.turn_timer === 45 ? 'checked' : ''}>45-second turn timer</label>
+          <label><input name="speed_die" type="checkbox" ${current.speed_die ? 'checked' : ''}>Speed die</label>
+        </div></fieldset>
+        <p class="setting-help" id="round-setting-help" hidden>Leave the round limit blank to scale it by table size.</p>
+      </div>
+      <button type="submit" class="button primary" id="apply-settings" hidden>Apply settings</button>`;
+    form.elements.round_limit.value = current.round_limit ?? '';
+    form.elements.dealt_properties.value = current.dealt_properties;
+    const editable = form.querySelectorAll('.room-custom fieldset, .room-custom select, .room-custom input[type="number"]');
+    const apply = form.querySelector('#apply-settings');
+    const hint = form.querySelector('#round-setting-help');
+    function setMode() {
+      const custom = canEdit && form.elements.preset.value === 'custom';
+      for (const field of editable) field.disabled = !custom;
+      const hasLimit = form.elements.end_mode.value === 'round_limit';
+      form.elements.round_limit.disabled = !custom || !hasLimit;
+      hint.hidden = !custom || !hasLimit;
+      apply.hidden = !custom;
+    }
+    setMode();
+    form.onchange = (event) => {
+      if (event.target.name === 'preset' && event.target.value !== 'custom') {
+        const preset = event.target.value;
+        settingsSubmission = null;
+        // The checked preset follows the last settings confirmed by the server.
+        form.elements.preset.value = room.preset;
+        if (preset !== room.preset) cartopolyClient.send({ type: 'set_settings', preset });
+      }
+      setMode();
+      form.oninput();
+    };
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      if (form.elements.preset.value !== 'custom' || !canEdit) return;
+      settingsSubmission = customSettings(form);
+      cartopolyClient.send({ type: 'set_settings', preset: 'custom', settings: settingsSubmission });
+    };
+  }
+
+  function seatButton(text, intent, key, value, label = text) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button';
+    button.dataset[key] = value;
+    button.textContent = text;
+    button.setAttribute('aria-label', label);
+    button.addEventListener('click', () => cartopolyClient.send(intent));
+    return button;
+  }
+
+  function seatRow(player, index, room) {
+    const row = document.createElement('li');
+    row.dataset.seat = index;
+    row.innerHTML = `${cartopolyVisuals.token(cartopolyVisuals.pieces[index])}
+      <div class="seat-name"><strong></strong><small></small></div><div class="seat-actions"></div>`;
+    row.querySelector('strong').textContent = player?.name ?? 'Open seat';
+    const status = row.querySelector('small');
+    const actions = row.querySelector('.seat-actions');
+    if (!player) {
+      status.textContent = `Seat ${index + 1}`;
+      actions.append(seatButton('Sit', { type: 'pick_seat', seat: index }, 'pickSeat', index, `Sit in seat ${index + 1}`));
+      if (room.you_host) actions.append(seatButton('Add bot', { type: 'add_bot', seat: index }, 'addBot', index, `Add bot to seat ${index + 1}`));
+    } else if (player.kind === 'bot') {
+      status.textContent = 'Bot';
+      if (room.you_host) actions.append(seatButton('Remove', { type: 'remove_bot', seat: index }, 'removeBot', index, `Remove bot from seat ${index + 1}`));
+    } else {
+      status.textContent = [
+        room.you_seat === index && 'You',
+        room.host_seat === index ? 'Host' : player.ready ? 'Ready' : 'Getting ready'
+      ].filter(Boolean).join(' · ');
+    }
+    return row;
+  }
+
+  function updateSeats(list, room) {
+    room.seats.forEach((player, index) => {
+      const current = list.children[index];
+      const key = JSON.stringify([player?.name, player?.kind, player?.ready,
+        room.you_host, room.host_seat === index, room.you_seat === index]);
+      if (seatKeys.get(current) === key) return;
+      const row = seatRow(player, index, room);
+      seatKeys.set(row, key);
+      if (current) {
+        const hadFocus = current.contains(document.activeElement);
+        current.replaceWith(row);
+        if (hadFocus) row.querySelector('button')?.focus({ preventScroll: true });
+      } else {
+        list.append(row);
+      }
+    });
+    while (list.children.length > room.seats.length) list.lastElementChild.remove();
+  }
+
+  function copyInvite(code, status) {
+    const invite = new URL(location.pathname, location.origin);
+    invite.searchParams.set('room', code);
+    if (!navigator.clipboard) {
+      status.textContent = 'Share the four-character room code with your guests.';
+      return;
+    }
+    navigator.clipboard.writeText(invite.href).then(() => {
+      status.textContent = 'Invite link copied.';
+    }, () => {
+      status.textContent = 'Share the four-character room code with your guests.';
+    });
+  }
+
+  function lobby(room) {
+    let table = scene.querySelector('#room-lobby');
+    if (!table || lobbyCode !== room.code) {
+      lobbyCode = room.code;
+      settingsKey = null;
+      settingsSubmission = null;
+      seated = null;
+      scene.innerHTML = `<div class="lobby scene-grid" id="room-lobby">
+        <form class="panel scene-panel lobby-settings" id="room-settings"></form>
+        <section class="panel scene-panel seats">
+          <div class="scene-section-head"><h2>At the table</h2><span class="tag" id="seat-count"></span></div>
+          <div class="room-actions">
+            <span class="tag violet">Room <strong id="room-code"></strong></span>
+            <button type="button" class="button" id="copy-invite">Copy invite link</button>
+            <div id="lobby-social-tools"></div>
+          </div>
+          <p class="sr-only" id="invite-status" role="status"></p>
+          <ul id="room-seats"></ul>
+          <p class="room-status" role="status"></p>
+          <div class="room-actions">
+            <button type="button" class="button" id="leave-room">Leave table</button>
+            <button type="button" class="button" id="watch-table" hidden>Switch to spectator</button>
+            <button type="button" class="button primary" data-ready hidden></button>
+            <button type="button" class="button primary" id="start-match" hidden>Start match</button>
+          </div>
+        </section>
+      </div>`;
+      table = scene.querySelector('#room-lobby');
+      table.querySelector('#room-code').textContent = room.code;
+      table.querySelector('#copy-invite').addEventListener('click', () => copyInvite(room.code, table.querySelector('#invite-status')));
+      table.querySelector('#leave-room').addEventListener('click', () => cartopolyClient.leave());
+      table.querySelector('#watch-table').addEventListener('click', () => cartopolyClient.send({ type: 'pick_seat', seat: null }));
+      table.querySelector('#start-match').addEventListener('click', () => cartopolyClient.send({ type: 'start' }));
+      const ready = table.querySelector('[data-ready]');
+      ready.addEventListener('click', () => cartopolyClient.send({ type: 'set_ready', ready: ready.dataset.ready === 'true' }));
+    }
+
+    const form = table.querySelector('#room-settings');
+    const incomingKey = JSON.stringify([room.preset, room.settings, room.you_host]);
+    const saved = settingsSubmission && room.preset === 'custom' && Object.entries(settingsSubmission)
+      .every(([key, value]) => room.settings[key] === value || (key === 'round_limit' && value === null));
+    if (settingsKey !== incomingKey || saved) {
+      const focusSettings = form.contains(document.activeElement);
+      settingsKey = incomingKey;
+      settingsSubmission = null;
+      settings(form, room);
+      if (focusSettings) form.querySelector('[name="preset"]:checked').focus({ preventScroll: true });
+    }
+    form.oninput = () => updateStart(table, room);
+    const occupied = room.seats.filter(Boolean).length;
+    table.querySelector('#seat-count').textContent = `${occupied} / ${room.seats.length} seats`;
+    updateSeats(table.querySelector('#room-seats'), room);
+
+    const yourSeat = room.seats[room.you_seat];
+    if (Boolean(yourSeat) !== seated) {
+      seated = Boolean(yourSeat);
+      table.querySelector('#lobby-social-tools').innerHTML = cartopolySocial.tools({ seated, emotes: false });
+      cartopolySocial.mount(table);
+    }
+    table.querySelector('#watch-table').hidden = !yourSeat;
+    const ready = table.querySelector('[data-ready]');
+    ready.hidden = !yourSeat || room.you_host;
+    ready.dataset.ready = String(!yourSeat?.ready);
+    ready.textContent = yourSeat?.ready ? 'Mark not ready' : 'Ready to play';
+    table.querySelector('#start-match').hidden = !room.you_host;
+    updateStart(table, room);
+  }
+
+  function results(view, result) {
+    const existing = scene.querySelector('#match-results');
+    if (existing && existing.dataset.matchId === result.match_id) return;
+    const { state } = view;
+    const { badge, gold, number, pieces, token } = cartopolyVisuals;
+    const winners = new Set(result.winners);
+    const ranking = state.players.map((player, seat) => ({ ...player, seat, worth: result.net_worth[seat] }));
+    ranking.sort((a, b) => Number(winners.has(b.seat)) - Number(winners.has(a.seat))
+      || Number(a.bankrupt) - Number(b.bankrupt) || b.worth - a.worth || a.seat - b.seat);
+    const headline = result.reason === 'last_standing' ? 'Last player standing'
+      : winners.size > 1 ? 'Joint richest at the table' : 'Richest at the table';
+    scene.innerHTML = `<div class="results scene-grid" id="match-results">
+      <section class="panel scene-panel winner">
+        <div class="winner-art">${mark('trophy')}${token(pieces[ranking[0].seat])}</div>
+        <p class="eyebrow">${headline}</p>
+        <h2 id="match-winner"></h2>
+        <div class="winner-worth"></div>
+        <p>Final net worth</p>
+      </section>
+      <section class="panel scene-panel placements">
+        <div class="scene-section-head"><h2>Final standings</h2>${badge(`${number(state.round)} ${state.round === 1 ? 'round' : 'rounds'}`)}</div>
+        <div class="placements-table">
+          <table>
+            <thead><tr><th scope="col">Place</th><th scope="col">Player</th><th scope="col">Cash</th><th scope="col">Assets</th><th scope="col">Net worth</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="results-actions">
+          ${cartopolySocial.tools({ seated: view.you_seat !== null, emotes: false })}
+          <button type="button" class="button" id="finished-board">Back to board</button>
+          <button type="button" class="button primary" id="new-table">New table</button>
+        </div>
+      </section>
+    </div>`;
+    const resultsPanel = scene.querySelector('#match-results');
+    resultsPanel.dataset.matchId = result.match_id;
+    const names = result.winners.map((seat) => state.seats[seat].name);
+    scene.querySelector('#match-winner').textContent = names.length === 1 ? `${names[0]} wins` : `${names.join(' · ')} tie`;
+    scene.querySelector('.winner-worth').textContent = gold(ranking[0].worth);
+    let place;
+    const rows = ranking.map((player, index) => {
+      const previous = ranking[index - 1];
+      if (!previous || player.bankrupt !== previous.bankrupt || player.worth !== previous.worth
+          || winners.has(player.seat) !== winners.has(previous.seat)) place = index + 1;
+      const row = document.createElement('tr');
+      row.innerHTML = `<td></td><th scope="row"><span>${token(pieces[player.seat])}<strong></strong></span></th><td></td><td></td><td></td>`;
+      row.querySelector('strong').textContent = state.seats[player.seat].name;
+      const values = [place, number(player.cash), number(player.worth - player.cash), gold(player.worth)];
+      row.querySelectorAll('td').forEach((cell, i) => { cell.textContent = values[i]; });
+      if (player.bankrupt) {
+        const tag = document.createElement('small');
+        tag.className = 'result-bankrupt';
+        tag.textContent = 'Bankrupt';
+        row.querySelector('th > span').append(tag);
+      }
+      return row;
+    });
+    scene.querySelector('tbody').replaceChildren(...rows);
+    scene.querySelector('#finished-board').addEventListener('click', () => cartopolyClient.showBoard());
+    scene.querySelector('#new-table').addEventListener('click', () => cartopolyClient.leave());
+    cartopolySocial.mount(resultsPanel);
+  }
+
+  return { home, lobby, results };
+})();
