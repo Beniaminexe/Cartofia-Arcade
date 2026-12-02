@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
 const { join, resolve } = require('node:path');
-const { assertVisibility } = require('./visibility.cjs');
+const { assertOwnership, assertVisibility } = require('./visibility.cjs');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { themes, defaultThemeId } = require('../themes.js');
@@ -509,6 +509,7 @@ async function runLive() {
   let minimum = Infinity;
   const failures = [];
   const destination = join(__dirname, 'shots', 'live');
+  const ownershipShots = new Set(['midnight-teal', 'christmas', 'daylight']);
   try {
     chromium = await startBrowser();
     if (!verifyOnly) mkdirSync(destination, { recursive: true });
@@ -528,6 +529,9 @@ async function runLive() {
         await tab.wait(`document.querySelector('#room-identity-name')?.textContent`, 'Cartopoly welcome');
         await tab.click('#create-room');
         await tab.wait(`document.querySelector('#room-lobby')`, 'live lobby');
+        await tab.click('[data-pick-pawn="crown"]');
+        await tab.wait(`document.querySelector('[data-pick-pawn="crown"]').getAttribute('aria-pressed') === 'true'`,
+          'chosen pawn confirmed before starting');
         for (let seat = 1; seat < 4; seat++) {
           await tab.click(`[data-add-bot="${seat}"]`);
           await tab.wait(`document.querySelector('[data-remove-bot="${seat}"]')`, `bot in seat ${seat}`);
@@ -535,6 +539,15 @@ async function runLive() {
         await tab.click('#start-match');
         await tab.wait(`document.querySelectorAll('.board .square').length === 32`, 'real Compact board');
         const view = tab.messages.find(({ type }) => type === 'match_start');
+        assert.equal(view.state.seats[view.you_seat].pawn, 'crown');
+        assert.equal(new Set(Object.values(view.state.properties).map(({ owner }) => owner).filter(owner => owner !== null)).size, 4);
+        const mortgage = view.you.legal_actions.find(({ type }) => type === 'mortgage');
+        assert.ok(mortgage);
+        await tab.evaluate(`cartopolyClient.action(${JSON.stringify(mortgage)})`);
+        await tab.wait(`document.querySelector('.square[data-space="${mortgage.space}"]').matches('.mortgaged')`, 'mortgaged title on live board');
+        const owned = tab.messages.findLast(({ type }) => type === 'events');
+        await tab.wait(`[...document.querySelectorAll('.board-piece .pawn-art')].every(image => image.naturalWidth)`,
+          'pawn illustrations load');
         await tab.wait(`document.querySelector('.bank-medallion img').naturalWidth > 0`, 'shared Tofi artwork');
         await tab.evaluate('document.fonts.ready.then(() => true)');
         if (!season) await tab.evaluate(`(${chooseTheme})(${JSON.stringify(theme.id)})`);
@@ -559,6 +572,7 @@ async function runLive() {
           await tab.resize(width, height);
           await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
           await assertVisibility(tab, view, `${theme.name} ${width}×${height} corner visibility`);
+          await assertOwnership(tab, owned, `${theme.name} ${width}×${height} owner bands and badges`);
           assert.ok(await tab.evaluate(`(() => {
             const values = [...document.querySelectorAll('.player .cash-value, .player .worth-value')];
             return values.length === 8 && values.every(value => {
@@ -571,6 +585,11 @@ async function runLive() {
             const labels = await tab.evaluate(`(${recordTileLabels})(${group}, ${JSON.stringify(tileLabels)})`);
             assert.ok(labels.length > 0);
             const foreground = await tab.screenshot();
+            if (group === null && width === 1280 && ownershipShots.has(theme.id) && !verifyOnly) {
+              const directory = join(destination, 'pawns');
+              mkdirSync(directory, { recursive: true });
+              writeFileSync(join(directory, `owned-four-${theme.id}-1280x800.png`), foreground, 'base64');
+            }
             if (group === null && theme.id === 'christmas' && !verifyOnly) {
               writeFileSync(join(destination, `theme-christmas-${width}x${height}.png`), foreground, 'base64');
             }

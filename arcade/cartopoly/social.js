@@ -80,9 +80,8 @@ const cartopolySocial = (() => {
 
   const ownSeat = () => preview ? 0 : live.seat;
   const seatInfo = (seat) => preview ? players[seat] : live.seats[seat];
-  const seatColor = (seat) => preview ? players[seat]?.color : cartopolyVisuals.pieces[seat]?.color;
 
-  function chatLine({ seat, kind, text, name, system }) {
+  function chatLine({ seat, kind, text, name, system, pawn }) {
     const line = element('li', 'social-line');
     const body = element('span', 'social-line-text', text);
     if (kind) {
@@ -93,9 +92,15 @@ const cartopolySocial = (() => {
       line.dataset.event = 'offer';
       line.append(symbol('◆', 'social-event-icon'), element('strong', 'social-line-name', name), body);
     } else {
-      line.style.setProperty('--speaker', seatColor(seat) ?? 'var(--social-accent)');
+      const piece = preview ? players[seat] : cartopolyVisuals.pawn(pawn);
+      line.style.setProperty('--speaker', piece?.ink ?? 'var(--social-accent)');
       const speaker = preview && seat === ownSeat() ? 'You' : name ?? seatInfo(seat)?.name ?? 'Player';
-      line.append(element('span', 'social-line-dot'), element('strong', 'social-line-name', speaker), body);
+      const marker = element('span', piece ? 'social-pawn-mark' : 'social-line-dot');
+      if (piece) {
+        line.dataset.pawn = piece.id;
+        marker.innerHTML = cartopolyVisuals.pawnMark(piece);
+      }
+      line.append(marker, element('strong', 'social-line-name', speaker), body);
     }
     return line;
   }
@@ -388,10 +393,10 @@ const cartopolySocial = (() => {
   function fly(from, to, kind, hold = false) {
     const start = avatar(from);
     const end = avatar(to);
-    if (!start || !end) return;
+    if (!start || !end) return 0;
     if (motion.matches) {
       impact(to, kind, hold);
-      return;
+      return 0;
     }
     const a = center(start);
     const b = center(end);
@@ -412,13 +417,15 @@ const cartopolySocial = (() => {
     flying.dataset.item = kind;
     if (hold) {
       flying.style.transform = path[6].transform;
-      return;
+      return 0;
     }
-    flying.animate(path, { duration: Math.min(850, 560 + distance * .5), easing: 'ease-in-out' }).finished.then(() => {
+    const duration = Math.min(850, 560 + distance * .5);
+    flying.animate(path, { duration, easing: 'ease-in-out' }).finished.then(() => {
       if (!flying.isConnected) return;
       flying.remove();
       impact(to, kind);
     });
+    return duration;
   }
 
   function sendThrow(seat, kind) {
@@ -568,9 +575,10 @@ const cartopolySocial = (() => {
   }
 
   function receiveThrow(from, to, item) {
-    if (!Object.hasOwn(throws, item)) return;
-    fly(from, to, item);
+    if (!Object.hasOwn(throws, item)) return 0;
+    const duration = fly(from, to, item);
     announce(`${seatInfo(from)?.name ?? 'A player'} threw ${throws[item].label.toLowerCase()} at ${seatInfo(to)?.name ?? 'another player'}.`);
+    return duration;
   }
 
   return { previews, mount, refresh, dismiss, tools, setLive, setHistory, serverFeedback, isPreview, leavePreview, showPreview,

@@ -2,12 +2,12 @@
 // CHROMIUM_PATH, CHROMIUM_NO_SANDBOX and CARTOPOLY_PYTHON can override discovery.
 const assert = require('node:assert/strict');
 const { mkdirSync, writeFileSync } = require('node:fs');
-const { join } = require('node:path');
+const { dirname, join } = require('node:path');
 const { startBrowser, waitFor } = require('./browser.cjs');
 const { startStack } = require('./stack.cjs');
-const { assertVisibility } = require('./visibility.cjs');
+const { assertOwnership, assertVisibility } = require('./visibility.cjs');
 
-const shots = join(__dirname, 'shots', 'live');
+const shots = process.env.CARTOPOLY_SCREENSHOTS_DIR || join(__dirname, 'shots', 'live');
 const verifyOnly = process.argv.includes('--verify-only');
 const gamePath = '/arcade/cartopoly/';
 const action = (type) => `[data-action="${type}"]`;
@@ -42,8 +42,9 @@ async function input(page, selector, value) {
 async function save(page, name) {
   if (verifyOnly && !name.startsWith('visibility/')) return;
   await page.evaluate('document.fonts.ready.then(() => true)');
-  mkdirSync(name.startsWith('visibility/') ? join(shots, 'visibility') : shots, { recursive: true });
-  writeFileSync(join(shots, `${name}.png`), Buffer.from(await page.screenshot(), 'base64'));
+  const path = join(shots, `${name}.png`);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, Buffer.from(await page.screenshot(), 'base64'));
 }
 
 async function saveSheet(page, name) {
@@ -126,25 +127,40 @@ async function withStack(browser, options, run) {
   }
 }
 
-async function quickGame(origin, newPage) {
+async function quickGame(origin, newPage, count = 4) {
   const page = await newPage();
-  await login(page, origin, 'Quick Tester');
+  await login(page, origin, count === 3 ? 'Stefan' : 'Quick Tester');
   const gamesPlayed = () => page.evaluate(`fetch('/api/cartopoly/stats/me').then(r => r.json())
     .then(data => data.presets.quick.games_played)`);
   const before = await gamesPlayed();
   const room = await createRoom(page);
   assert.equal(room.preset, 'quick');
-  assert.equal(room.settings.round_limit, 15);
-  await addBots(page, [1, 2, 3]);
+  assert.equal(room.settings.round_limit, null);
+  assert.equal(room.seats.length, 6);
+  await page.wait(`document.querySelector('#start-match').disabled &&
+    document.querySelector('#seat-count').textContent === '1 / 6 players' &&
+    document.querySelector('.room-status').textContent === 'Add at least 1 more player.'`, 'one-player start blocker');
+  const botSeats = count === 3 ? [1, 5] : [1, 2, 3];
+  const lastBot = botSeats.at(-1);
+  await addBots(page, botSeats);
   let mark = page.messages.length;
-  await page.click('[data-remove-bot="3"]');
-  await waitMessage(page, (message) => message.seats?.[3] === null, 'bot removed', mark);
+  await page.click(`[data-remove-bot="${lastBot}"]`);
+  await waitMessage(page, (message) => message.seats?.[lastBot] === null, 'bot removed', mark);
+  await page.wait(`!document.querySelector('#start-match').disabled`, 'start stays enabled with an open seat');
   mark = page.messages.length;
-  await page.click('[data-add-bot="3"]');
+  await page.click(`[data-add-bot="${lastBot}"]`);
   await waitMessage(page, (message) => message.can_start, 'Quick ready to start', mark);
+  await page.wait(`document.querySelector('#seat-count').textContent === '${count} / 6 players'`, 'seated player count');
+  mark = page.messages.length;
+  await page.click('[data-pick-pawn="crown"]');
+  await waitMessage(page, (message) => message.seats?.[0]?.pawn === 'crown', 'host chooses the crown', mark);
   await page.click('#start-match');
   const start = await waitMessage(page, (message) => message.type === 'match_start', 'Quick match start');
-  assert.equal(start.state.seats.filter(({ kind }) => kind === 'bot').length, 3);
+  const limit = count === 3 ? 20 : 15;
+  assert.equal(start.settings.round_limit, limit);
+  assert.equal(start.state.seats[0].pawn, 'crown');
+  assert.equal(start.state.seats.length, count);
+  assert.equal(start.state.seats.filter(({ kind }) => kind === 'bot').length, count - 1);
   assert.ok(start.state.market, 'Opening Market card');
   await assertBoard(page);
   await waitMessage(page, (message) => message.you?.legal_actions.some(({ type }) => type === 'roll'),
@@ -156,21 +172,21 @@ async function quickGame(origin, newPage) {
   await page.wait(`document.querySelector('.player[data-social-player="0"]')?.dataset.autopilot === 'true'`, 'bot takeover is shown');
   const result = await waitMessage(page, ({ type }) => type === 'match_end', 'Quick game results', mark, 60000);
   assert.equal(result.reason, 'round_limit');
-  assert.equal(result.net_worth.length, 4);
+  assert.equal(result.net_worth.length, count);
   assert.ok(result.winners.length);
   const lastView = latest(page, matchView);
-  assert.equal(lastView.state.round, 15);
+  assert.equal(lastView.state.round, limit);
   assert.equal(lastView.state.phase, 'finished');
   assert.deepEqual(lastView.state.players.map(({ net_worth }) => net_worth), result.net_worth);
   assert.ok(latest(page, event('market_opened')), 'Market changed during the game');
   await page.wait(visible('#match-results'), 'Quick results screen');
-  assert.equal(await page.evaluate(`document.querySelectorAll('#match-results tbody tr').length`), 4);
+  assert.equal(await page.evaluate(`document.querySelectorAll('#match-results tbody tr').length`), count);
   const winners = result.winners.map((seat) => lastView.state.seats[seat].name);
   const title = await page.evaluate(`document.querySelector('#match-winner').textContent`);
   for (const name of winners) assert.ok(title.includes(name));
   await waitFor(async () => await gamesPlayed() === before + 1, 'signed-in Quick results recorded');
-  await save(page, 'quick-results-1280x800');
-  console.log(`PASS Quick round-limit game, three bots, human roll, timeout takeover and results (round ${lastView.state.round})`);
+  await save(page, count === 3 ? 'quick-three-player-results-1280x800' : 'quick-results-1280x800');
+  console.log(`PASS Quick with 1 human and ${count - 1} bots, human roll, timeout takeover and results (round ${lastView.state.round})`);
 }
 
 async function classicGame(origin, newPage) {
@@ -260,6 +276,7 @@ async function manageTitle(page) {
   assert.ok(mortgaged.state.players[before.you_seat].net_worth < before.state.players[before.you_seat].net_worth);
   await assertPlayerAmounts(page, mortgaged);
   await page.wait(visible(`${square}.mortgaged`), 'mortgage marker on the board');
+  await assertOwnership(page, mortgaged, 'mortgaged title keeps its owner mark and has a muted finish');
   await page.click(`#sheet ${action('close')}`);
   await page.click(square);
   await assertRent(page, '0 G');
@@ -308,6 +325,7 @@ async function trade(initiator, responder, target) {
     proposed.state.players[proposed.state.trade.proposer].cash + 15);
   assert.equal(accepted.state.properties[give].owner, target);
   assert.equal(accepted.state.properties[get].owner, before.you_seat);
+  await assertOwnership(responder, accepted, 'both title badges follow the accepted trade');
   await waitMessage(responder, (message) => message.type === 'chat' && message.system && /accepted/.test(message.text),
     'system line from accepted trade', mark);
   return accepted;
@@ -320,8 +338,11 @@ async function social(alice, bob, room) {
   await input(alice, '#table-chat [name="message"]', literal);
   let mark = bob.messages.length;
   await alice.click('#table-chat button[type="submit"]');
-  await waitMessage(bob, (message) => message.type === 'chat' && message.name === 'Alice' && message.text === literal,
+  const chat = await waitMessage(bob, (message) => message.type === 'chat' && message.name === 'Alice' && message.text === literal,
     'plain text chat to Bob', mark);
+  assert.equal(chat.pawn, latest(alice, matchView).state.seats[room.you_seat].pawn);
+  await bob.wait(`document.querySelector('.social-line[data-pawn="${chat.pawn}"] .social-pawn-mark')`,
+    'player chat uses the chosen pawn mark');
   const line = await bob.wait(`Array.from(document.querySelectorAll('.social-line-text')).find(node =>
     node.textContent === ${JSON.stringify(literal)})?.outerHTML`, 'rendered plain text chat');
   assert.ok(line.includes('&lt;strong&gt;'));
@@ -412,11 +433,11 @@ async function multiplayer(origin, newPage) {
   const room = await createRoom(alice);
   await alice.click('#room-settings input[name="preset"][value="custom"] + span');
   await alice.click('#room-settings input[name="twist"][value="classic"] + span');
-  await input(alice, '#room-settings select[name="players"]', 2);
   let mark = alice.messages.length;
   await alice.click('#apply-settings');
-  const custom = await waitMessage(alice, (message) => message.preset === 'custom', 'two-seat custom settings', mark);
-  assert.equal(custom.settings.players, 2);
+  const custom = await waitMessage(alice, (message) => message.preset === 'custom', 'custom settings', mark);
+  assert.equal(custom.seats.length, 6);
+  assert.equal(custom.settings.round_limit, null);
   assert.equal(custom.settings.twist, 'classic');
   assert.equal(custom.settings.turn_timer, 45);
 
@@ -425,8 +446,25 @@ async function multiplayer(origin, newPage) {
   const joined = await waitMessage(bob, (message) => message.type === 'room_update', 'second signed-in player joins');
   assert.equal(joined.code, room.code);
   assert.equal(joined.you_seat, 1);
-  assert.deepEqual(joined.seats.map(({ name }) => name), ['Alice', 'Bob']);
+  assert.deepEqual(joined.seats.filter(Boolean).map(({ name }) => name), ['Alice', 'Bob']);
   assert.equal(joined.can_start, false);
+  assert.deepEqual(joined.seats.filter(Boolean).map(({ pawn }) => pawn), ['sprout', 'wedge']);
+  await alice.wait(`document.querySelector('#start-match').disabled &&
+    document.querySelector('.room-status').textContent === 'Waiting for Bob to be ready.'`, 'named readiness blocker');
+  await alice.wait(`document.querySelectorAll('.pawn-picker .pawn-art').length === 6 &&
+    [...document.querySelectorAll('.pawn-picker .pawn-art')].every(image => image.naturalWidth)`, 'six illustrated lobby choices');
+  for (const [page, seat, pawn] of [[alice, 0, 'crown'], [bob, 1, 'tractor']]) {
+    const change = page.messages.length;
+    await page.click(`[data-pick-pawn="${pawn}"]`);
+    await waitMessage(page, (message) => message.seats?.[seat]?.pawn === pawn, `seat ${seat} picks ${pawn}`, change);
+    await page.wait(`document.querySelector('[data-pick-pawn="${pawn}"]').getAttribute('aria-pressed') === 'true'`,
+      'the new pawn is selected after server confirmation');
+  }
+  await alice.wait(`(() => {
+    const choice = document.querySelector('[data-pick-pawn="tractor"]');
+    return choice.getAttribute('aria-disabled') === 'true' && choice.querySelector('.pawn-holder').textContent === 'Bob';
+  })()`, 'pawn held by Bob is marked with his name');
+  await save(alice, 'pawns/lobby-picker-1280x800');
   await save(alice, 'lobby-1280x800');
 
   mark = alice.messages.length;
@@ -435,10 +473,13 @@ async function multiplayer(origin, newPage) {
   for (const [page, previous] of [[alice, custom], [bob, joined]]) {
     mark = page.messages.length;
     await page.call('Page.reload');
-    const restored = await waitMessage(page, (message) => message.type === 'room_update', 'lobby reload', mark);
+    const welcome = await waitMessage(page, ({ type }) => type === 'welcome', 'lobby reload handshake', mark);
+    const restored = await waitMessage(page, ({ type }) => type === 'room_update', 'lobby reload',
+      page.messages.indexOf(welcome) + 1);
     assert.deepEqual([restored.code, restored.you_seat, restored.you_host, restored.seat_token],
       [previous.code, previous.you_seat, previous.you_host, previous.seat_token]);
-    assert.ok(restored.can_start && restored.seats.every(({ ready, connected }) => ready && connected));
+    assert.ok(restored.can_start && restored.seats.filter(Boolean).every(({ ready, connected }) => ready && connected));
+    assert.deepEqual(restored.seats.filter(Boolean).map(({ pawn }) => pawn), ['crown', 'tractor']);
   }
   await alice.click('#start-match');
   const start = await waitMessage(alice, (message) => message.type === 'match_start', 'custom match start');
@@ -446,6 +487,14 @@ async function multiplayer(origin, newPage) {
   await Promise.all([assertBoard(alice), assertBoard(bob)]);
   await assertPlayerAmounts(alice, start);
   assert.equal(start.settings_locked, true);
+  assert.equal(start.settings.round_limit, 20);
+  assert.deepEqual(start.state.seats.map(({ pawn }) => pawn), ['crown', 'tractor']);
+  assert.equal(await alice.evaluate(`document.querySelector('.pawn-picker')`), null);
+  await assertOwnership(alice, start, 'the board uses the chosen pawns for ownership');
+  await alice.click('#sound-mute');
+  await input(alice, '#sound-volume', 27);
+  assert.deepEqual(await alice.evaluate('[cartopolySfx.muted, cartopolySfx.volume]'), [true, .27]);
+  await alice.click('#sound-mute');
   assert.ok(start.state.deadline_ms - Date.now() >= 40000 && start.state.deadline_ms - Date.now() <= 45000,
     'Ordinary game starts with a 45-second clock');
   await save(alice, 'board-1280x800');
@@ -471,6 +520,9 @@ async function visibilityGame(origin, newPage) {
   await login(bob, origin, 'Bob');
   await login(spectator, origin, 'Board Watcher');
   const { code } = await createRoom(stefan);
+  let mark = stefan.messages.length;
+  await stefan.click('#room-settings input[name="preset"][value="party"] + span');
+  await waitMessage(stefan, (message) => message.preset === 'party', 'Party rules', mark);
   for (const page of [bob, spectator]) {
     await input(page, '#join-room [name="code"]', code);
     if (page === spectator) await page.click('[name="spectate"]');
@@ -478,14 +530,20 @@ async function visibilityGame(origin, newPage) {
     await waitMessage(page, ({ type }) => type === 'room_update', 'joined the visibility table');
   }
   await bob.click('[data-ready]');
-  await addBots(stefan, [2, 3]);
+  await addBots(stefan, [2, 3, 4, 5]);
   await stefan.click('#start-match');
   const start = await waitMessage(stefan, ({ type }) => type === 'match_start', 'visibility match starts');
   const bobView = await waitMessage(bob, ({ type }) => type === 'match_start', 'Bob sees the visibility match');
   const spectatorView = await waitMessage(spectator, ({ type }) => type === 'match_start', 'spectator sees the visibility match');
   assert.equal(start.state.current_seat, start.you_seat);
+  assert.equal(start.settings.round_limit, 12);
   assert.equal(spectatorView.you_seat, null);
+  assert.equal(new Set(start.state.seats.map(({ pawn }) => pawn)).size, 6);
+  assert.ok(start.state.players.every(({ position }) => position === 0), 'six pawns begin on Harvest');
   await Promise.all([stefan, bob, spectator].map(assertBoard));
+  await Promise.all([stefan, bob, spectator].map(page => page.wait(`
+    [...document.querySelectorAll('.board-piece .pawn-art')].every(image => image.naturalWidth)
+  `, 'loaded pawn illustrations')));
   await assertVisibility(spectator, spectatorView, 'Spectator board');
 
   const selectTheme = (page, theme) => page.evaluate(`(() => {
@@ -501,7 +559,7 @@ async function visibilityGame(origin, newPage) {
     const sizes = onBothPhones ? [[1280, 800], [844, 390], [390, 844]] : [[1280, 800]];
     if (onBothPhones) assert.equal(await selectTheme(bob, theme), theme);
     for (const [width, height] of sizes) {
-      await stefan.resize(width, height);
+      await stefan.resize(width, height, width < 1000);
       await stefan.wait(`document.querySelector('.board').getBoundingClientRect().bottom <= innerHeight`, 'full board in the viewport');
       await assertVisibility(stefan, start, `${theme} ${width}×${height}, shared Harvest corner`);
       if (onBothPhones) {
@@ -510,6 +568,17 @@ async function visibilityGame(origin, newPage) {
       }
       if ((theme === 'christmas' && width === 390) || ['chip-shop-neon', 'daylight'].includes(theme)) {
         await save(stefan, `visibility/shared-harvest-${theme}-${width}x${height}`);
+      }
+      if (theme === 'midnight-teal') {
+        await save(stefan, `pawns/six-on-harvest-${width}x${height}`);
+        const bounds = await stefan.evaluate(`(() => {
+          const { x, y, width, height } = document.querySelector('.square[data-space="0"] .board-piece.is-you').getBoundingClientRect();
+          return { x: x + width / 2, y: y + height / 2 };
+        })()`);
+        await stefan.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [bounds] });
+        await stefan.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await stefan.wait(`document.querySelectorAll('.visit-line li').length === 6`, 'tapping a crowded pawn reveals all visitors');
+        await stefan.click(`#sheet ${action('close')}`);
       }
     }
   }
@@ -534,7 +603,7 @@ async function visibilityGame(origin, newPage) {
     }).observe(piece, { attributes: true, attributeFilter: ['data-piece-space'] });
     window.initialBoard = [scrollX, scrollY, ...['x', 'y'].map(axis => document.querySelector('.board').getBoundingClientRect()[axis])];
   })()`);
-  const mark = stefan.messages.length;
+  mark = stefan.messages.length;
   await stefan.click(action('roll'));
   const landed = await waitMessage(stefan, event('moved'), 'server movement received', mark);
   const { origin: from, destination } = landed.events.find(({ type }) => type === 'moved');
@@ -572,9 +641,10 @@ async function visibilityGame(origin, newPage) {
 async function main() {
   const cases = [
     ['--quick-only', { fast: true }, quickGame],
+    ['--three-player-only', { fast: true }, (origin, newPage) => quickGame(origin, newPage, 3)],
     ['--classic-only', { fast: true }, classicGame],
     ['--multiplayer-only', {}, multiplayer],
-    ['--visibility-only', { seed: 9 }, visibilityGame],
+    ['--visibility-only', { seed: 19 }, visibilityGame],
   ];
   const args = process.argv.slice(2).filter(argument => argument !== '--verify-only');
   if (args.some((argument) => !cases.some(([flag]) => flag === argument))) {

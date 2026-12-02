@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 
-function inspectVisibility(seat, turn, positions, location, reduced) {
+function inspectVisibility(seat, turn, positions, pawns, location, reduced) {
   const issues = [];
   const check = (success, detail) => { if (!success) issues.push(detail); };
   const visible = (node) => node?.getBoundingClientRect().width > 0;
@@ -16,7 +16,7 @@ function inspectVisibility(seat, turn, positions, location, reduced) {
   if (seat === null) {
     check(!own && !panel && !space && !visible(document.querySelector('.turn-location')), 'spectator has no personal markers');
   } else {
-    check(seatOf(own) === String(seat) && visible(part(own, '.pawn-you')), 'own piece shows the You tag');
+    check(seatOf(own) === String(seat) && own.dataset.pawn === pawns[seat], 'own piece uses the chosen pawn');
     check(panel?.dataset.socialPlayer === String(seat) && panel.querySelector('.player-location').textContent === location,
       'own player panel shows the server location');
     check(document.querySelector('.turn-location').textContent === location &&
@@ -26,35 +26,32 @@ function inspectVisibility(seat, turn, positions, location, reduced) {
     const ring = part(own, '.pawn-ring');
     check(visible(ring) && getComputedStyle(ring).borderTopColor === getComputedStyle(own).color &&
       getComputedStyle(ring).animationName === (reduced ? 'none' : 'piece-ring-pulse'), 'player-colour ring respects motion preference');
-    check(pieces.filter(piece => piece !== own).every(piece => piece.offsetWidth < own.offsetWidth),
-      'own piece is larger than all other pieces');
+    check(pieces.filter(piece => piece !== own && piece.dataset.pieceSpace === own.dataset.pieceSpace)
+      .every(piece => piece.offsetWidth < own.offsetWidth), 'own piece is larger than the other pieces on its tile');
   }
   check(seatOf(current) === String(turn) && visible(part(current, '.pawn-turn')) &&
     getComputedStyle(part(current, '.pawn-turn')).rotate === '45deg', 'current piece uses a gold diamond');
   check(active?.dataset.socialPlayer === String(turn) && visible(active.querySelector('.turn-tag')) &&
     active.querySelector('.turn-tag').textContent === 'Turn', 'current player panel uses the Turn badge');
   for (const piece of pieces) {
-    const position = positions[Number(seatOf(piece))];
+    const playerSeat = Number(seatOf(piece));
+    const position = positions[playerSeat];
     check(piece.dataset.pieceSpace === String(position), `piece ${seatOf(piece)} is on server space ${position}`);
     const tile = document.querySelector(`.square[data-space="${position}"]`);
     const bounds = piece.getBoundingClientRect();
     const tileBounds = tile.getBoundingClientRect();
-    check(bounds.width >= 29 && bounds.height >= 29 &&
-      bounds.width > tile.querySelector('.square-art').getBoundingClientRect().width, 'piece is larger than the artwork and keeps its touch size');
-    check(bounds.left < tileBounds.right && bounds.right > tileBounds.left &&
-      bounds.top < tileBounds.bottom && bounds.bottom > tileBounds.top ||
-        pieces.some(other => other !== piece && other.dataset.pieceSpace === piece.dataset.pieceSpace),
-      'single piece stands at the edge of its space');
-    const body = part(piece, '.pawn-body');
-    check(getComputedStyle(body).filter.includes('drop-shadow') &&
-      getComputedStyle(body.querySelector('path')).stroke === 'rgb(255, 246, 232)', 'piece has a light outline and a raised shadow');
-    const clickable = [0.2, 0.4, 0.6, 0.8].some(x => [0.2, 0.4, 0.6, 0.8].some(y =>
-      document.elementFromPoint(bounds.left + bounds.width * x, bounds.top + bounds.height * y) === piece));
-    check(clickable, `fanned piece ${seatOf(piece)} has a visible hit target`);
+    check(bounds.width >= 16 && bounds.height >= 16, 'pawn art keeps its minimum size');
+    check(piece.closest('.square') === tile && bounds.left >= tileBounds.left - .1 && bounds.right <= tileBounds.right + .1 &&
+      bounds.top >= tileBounds.top - .1 && bounds.bottom <= tileBounds.bottom + .1, 'the entire pawn is inside its tile');
+    check(piece.dataset.pawn === pawns[playerSeat] && part(piece, '.pawn-art')?.naturalWidth > 0,
+      'the correct pawn illustration loads for each seat');
+    check(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)?.closest('.square') === tile,
+      `tapping pawn ${seatOf(piece)} targets its tile`);
     if (own && own !== piece && own.dataset.pieceSpace === piece.dataset.pieceSpace) {
       check(Number(getComputedStyle(own).zIndex) > Number(getComputedStyle(piece).zIndex), 'own piece stacks above its neighbours');
     }
-    check(visible(tile.querySelector('.square-name')), 'occupied space keeps its tile name');
+    check(visible(tile.querySelector('.square-name')) || tile.getAttribute('aria-label'),
+      'occupied space keeps its tile name');
     const prices = [...tile.querySelectorAll('.portrait-price, .square-price')];
     check(!prices.length || prices.some(visible) || visible(tile.querySelector('.buildings, .square-lock')),
       'occupied space keeps its printed price, payout or property marker');
@@ -67,9 +64,39 @@ async function assertVisibility(page, view, context, reduced = false) {
   const positions = state.players.map(({ bankrupt, position }) => bankrupt ? null : position);
   const index = positions[seat];
   const location = index == null ? '' : `On: ${view.board.spaces[index].name}`;
-  const args = [seat, state.current_seat, positions, location, reduced].map(value => JSON.stringify(value)).join(', ');
+  const pawns = state.seats.map(({ pawn }) => pawn);
+  const args = [seat, state.current_seat, positions, pawns, location, reduced].map(value => JSON.stringify(value)).join(', ');
   const issues = await page.evaluate(`(${inspectVisibility})(${args})`);
   assert.deepEqual(issues, [], context);
 }
 
-module.exports = { assertVisibility };
+function inspectOwnership(properties, pawns) {
+  const issues = [];
+  for (const [index, { owner, mortgaged }] of Object.entries(properties)) {
+    const tile = document.querySelector(`.square[data-space="${index}"]`);
+    const badge = tile.querySelector('.square-owner .pawn-mark path');
+    if (owner === null) {
+      if (tile.hasAttribute('data-owner') || badge) issues.push(`Unowned space ${index} has an owner badge`);
+      continue;
+    }
+    const pawn = cartopolyVisuals.pawn(pawns[owner]);
+    const band = getComputedStyle(tile, '::after');
+    if (tile.dataset.owner !== String(owner) || tile.dataset.ownerPawn !== pawn.id ||
+        badge?.getAttribute('d') !== pawn.mark || Number.parseInt(band.height, 10) < 2 ||
+        getComputedStyle(tile).getPropertyValue('--player').trim() !== pawn.color ||
+        (getComputedStyle(tile).backgroundImage.startsWith('repeating-linear-gradient') !== mortgaged)) {
+      issues.push(`Space ${index} does not show its owner's pawn, band, or mortgage state`);
+    }
+    if (tile.matches('.district') && getComputedStyle(tile, '::before').backgroundColor === band.backgroundColor) {
+      issues.push(`Space ${index} uses the same colour for the district stripe and ownership band`);
+    }
+  }
+  return issues;
+}
+
+async function assertOwnership(page, view, context) {
+  const values = [view.state.properties, view.state.seats.map(({ pawn }) => pawn)].map(value => JSON.stringify(value));
+  assert.deepEqual(await page.evaluate(`(${inspectOwnership})(${values.join(', ')})`), [], context);
+}
+
+module.exports = { assertVisibility, assertOwnership };

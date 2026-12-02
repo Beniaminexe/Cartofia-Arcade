@@ -8,6 +8,7 @@
 [data-palette="christmas"] .board::after {
   content: '';
   position: absolute;
+  z-index: -1;
   inset: 0;
   background: url("art/christmas-lights.svg") center / 100% 100% no-repeat;
   pointer-events: none;

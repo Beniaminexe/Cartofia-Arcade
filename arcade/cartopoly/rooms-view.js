@@ -75,7 +75,7 @@ const cartopolyRooms = (() => {
   function customSettings(form) {
     const fields = form.elements;
     return {
-      board: 'compact', players: Number(fields.players.value), end_mode: fields.end_mode.value,
+      board: 'compact', end_mode: fields.end_mode.value,
       round_limit: fields.end_mode.value === 'last_standing' || fields.round_limit.value === ''
         ? null : Number(fields.round_limit.value),
       twist: fields.twist.value, dealt_properties: Number(fields.dealt_properties.value),
@@ -97,13 +97,10 @@ const cartopolyRooms = (() => {
     start.disabled = !room.can_start || dirty;
     table.querySelector('#apply-settings').disabled = !dirty;
     const yourSeat = room.seats[room.you_seat];
-    const occupied = room.seats.filter(Boolean).length;
     table.querySelector('.room-status').textContent = dirty ? 'Apply your settings before starting the match.'
       : !yourSeat && !room.you_host ? 'You are watching as a spectator.'
-      : occupied < room.seats.length ? 'Waiting for players or bots to fill the open seats.'
-      : room.seats.some((seat) => !seat.connected) ? 'Waiting for players to reconnect.'
-      : !room.can_start ? 'Waiting for all players to mark themselves ready.'
-      : room.you_host ? 'Everyone is ready to play.' : 'Waiting for the host to start the match.';
+      : room.start_blocker?.message
+        ?? (room.you_host ? 'Everyone is ready to play.' : 'Waiting for the host to start the match.');
   }
 
   function settings(form, room) {
@@ -116,9 +113,6 @@ const cartopolyRooms = (() => {
         ${options('end_mode', 'Game ends', endModes, current.end_mode)}
         ${options('twist', 'Twist', twists, current.twist)}
         <div class="select-settings">
-          <label class="select-setting">Players<select name="players">
-            ${[2, 3, 4, 5, 6].map((count) => `<option value="${count}" ${count === current.players ? 'selected' : ''}>${count}</option>`).join('')}
-          </select></label>
           <label class="select-setting">Round limit<input type="number" name="round_limit" min="1"
             max="${Number.MAX_SAFE_INTEGER}" step="1" placeholder="Auto" aria-describedby="round-setting-help"></label>
           <label class="select-setting">Titles per player<input type="number" name="dealt_properties" min="0"
@@ -133,7 +127,7 @@ const cartopolyRooms = (() => {
       <button type="submit" class="button primary" id="apply-settings" hidden>Apply settings</button>`;
     form.elements.round_limit.value = current.round_limit ?? '';
     form.elements.dealt_properties.value = current.dealt_properties;
-    const editable = form.querySelectorAll('.room-custom fieldset, .room-custom select, .room-custom input[type="number"]');
+    const editable = form.querySelectorAll('.room-custom fieldset, .room-custom input[type="number"]');
     const apply = form.querySelector('#apply-settings');
     const hint = form.querySelector('#round-setting-help');
     function setMode() {
@@ -177,8 +171,10 @@ const cartopolyRooms = (() => {
 
   function seatRow(player, index, room) {
     const row = document.createElement('li');
+    const pawn = cartopolyVisuals.pawn(player?.pawn);
     row.dataset.seat = index;
-    row.innerHTML = `${cartopolyVisuals.token(cartopolyVisuals.pieces[index])}
+    row.style.cssText = cartopolyVisuals.pawnStyle(pawn);
+    row.innerHTML = `${cartopolyVisuals.token(pawn)}
       <div class="seat-name"><strong></strong><small></small></div><div class="seat-actions"></div>`;
     row.querySelector('strong').textContent = player?.name ?? 'Open seat';
     const status = row.querySelector('small');
@@ -203,7 +199,7 @@ const cartopolyRooms = (() => {
   function updateSeats(list, room) {
     room.seats.forEach((player, index) => {
       const current = list.children[index];
-      const key = JSON.stringify([player?.name, player?.kind, player?.ready, player?.connected,
+      const key = JSON.stringify([player?.name, player?.kind, player?.ready, player?.connected, player?.pawn,
         room.you_host, room.host_seat === index, room.you_seat === index]);
       if (seatKeys.get(current) === key) return;
       const row = seatRow(player, index, room);
@@ -217,6 +213,38 @@ const cartopolyRooms = (() => {
       }
     });
     while (list.children.length > room.seats.length) list.lastElementChild.remove();
+  }
+
+  function pawnPicker(list) {
+    const { pieces, pawnArt, pawnMark, pawnStyle } = cartopolyVisuals;
+    list.innerHTML = pieces.map((pawn) => `<button type="button" class="pawn-choice" data-pick-pawn="${pawn.id}"
+      style="${pawnStyle(pawn)}" aria-pressed="false" aria-disabled="true"
+      aria-labelledby="pawn-name-${pawn.id}" aria-describedby="pawn-holder-${pawn.id}">
+      <span class="pawn-preview" aria-hidden="true">${pawnArt(pawn)}</span>
+      <strong id="pawn-name-${pawn.id}">${pawnMark(pawn)}${pawn.piece}</strong>
+      <span class="pawn-holder" id="pawn-holder-${pawn.id}"></span>
+    </button>`).join('');
+    list.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-pick-pawn]');
+      if (button?.getAttribute('aria-disabled') === 'false') {
+        cartopolyClient.send({ type: 'pick_pawn', pawn: button.dataset.pickPawn });
+      }
+    });
+  }
+
+  function updatePawns(list, room) {
+    const held = new Map(room.seats.filter((seat) => seat?.pawn).map((seat) => [seat.pawn, seat]));
+    const spectator = room.you_seat === null;
+    for (const button of list.children) {
+      const holder = held.get(button.dataset.pickPawn);
+      const own = Boolean(holder && holder.seat === room.you_seat);
+      const label = button.querySelector('.pawn-holder');
+      button.setAttribute('aria-pressed', String(own));
+      button.setAttribute('aria-disabled', String(spectator || Boolean(holder)));
+      button.classList.toggle('is-taken', Boolean(holder && !own));
+      label.textContent = own ? 'Your pawn' : holder?.name ?? 'Available';
+      label.title = holder?.name ?? '';
+    }
   }
 
   function copyInvite(code, status) {
@@ -259,8 +287,13 @@ const cartopolyRooms = (() => {
             <button type="button" class="button primary" id="start-match" hidden>Start match</button>
           </div>
         </section>
+        <section class="panel scene-panel pawn-select" aria-labelledby="pawn-select-title">
+          <h2 id="pawn-select-title">Choose your pawn</h2>
+          <div class="pawn-picker" role="group" aria-labelledby="pawn-select-title"></div>
+        </section>
       </div>`;
       table = scene.querySelector('#room-lobby');
+      pawnPicker(table.querySelector('.pawn-picker'));
       table.querySelector('#room-code').textContent = room.code;
       table.querySelector('#copy-invite').addEventListener('click', () => copyInvite(room.code, table.querySelector('#invite-status')));
       table.querySelector('#leave-room').addEventListener('click', () => cartopolyClient.leave());
@@ -273,7 +306,7 @@ const cartopolyRooms = (() => {
     const form = table.querySelector('#room-settings');
     const incomingKey = JSON.stringify([room.preset, room.settings, room.you_host]);
     const saved = settingsSubmission && room.preset === 'custom' && Object.entries(settingsSubmission)
-      .every(([key, value]) => room.settings[key] === value || (key === 'round_limit' && value === null));
+      .every(([key, value]) => room.settings[key] === value);
     if (settingsKey !== incomingKey || saved) {
       const focusSettings = form.contains(document.activeElement);
       settingsKey = incomingKey;
@@ -283,8 +316,10 @@ const cartopolyRooms = (() => {
     }
     form.oninput = () => updateStart(table, room);
     const occupied = room.seats.filter(Boolean).length;
-    table.querySelector('#seat-count').textContent = `${occupied} / ${room.seats.length} seats`;
+    table.querySelector('#seat-count').textContent = `${occupied} / ${room.seats.length} players`;
     updateSeats(table.querySelector('#room-seats'), room);
+    updatePawns(table.querySelector('.pawn-picker'), room);
+    table.querySelector('#pawn-select-title').textContent = room.you_seat === null ? 'Table pawns' : 'Choose your pawn';
 
     const yourSeat = room.seats[room.you_seat];
     if (Boolean(yourSeat) !== seated) {
@@ -305,7 +340,7 @@ const cartopolyRooms = (() => {
     const existing = scene.querySelector('#match-results');
     if (existing && existing.dataset.matchId === result.match_id) return;
     const { state } = view;
-    const { badge, gold, number, pieces, token } = cartopolyVisuals;
+    const { badge, gold, number, pawn, pawnStyle, token } = cartopolyVisuals;
     const winners = new Set(result.winners);
     const ranking = state.players.map((player, seat) => ({ ...player, seat, worth: result.net_worth[seat] }));
     ranking.sort((a, b) => Number(winners.has(b.seat)) - Number(winners.has(a.seat))
@@ -314,7 +349,7 @@ const cartopolyRooms = (() => {
       : winners.size > 1 ? 'Joint richest at the table' : 'Richest at the table';
     scene.innerHTML = `<div class="results scene-grid" id="match-results">
       <section class="panel scene-panel winner">
-        <div class="winner-art">${mark('trophy')}${token(pieces[ranking[0].seat])}</div>
+        <div class="winner-art">${mark('trophy')}${token(pawn(state.seats[ranking[0].seat].pawn))}</div>
         <p class="eyebrow">${headline}</p>
         <h2 id="match-winner"></h2>
         <div class="winner-worth"></div>
@@ -337,8 +372,17 @@ const cartopolyRooms = (() => {
     </div>`;
     const resultsPanel = scene.querySelector('#match-results');
     resultsPanel.dataset.matchId = result.match_id;
-    const names = result.winners.map((seat) => state.seats[seat].name);
-    scene.querySelector('#match-winner').textContent = names.length === 1 ? `${names[0]} wins` : `${names.join(' · ')} tie`;
+    const winnerName = scene.querySelector('#match-winner');
+    result.winners.forEach((seat, index) => {
+      if (index) winnerName.append(' · ');
+      const player = state.seats[seat];
+      const name = document.createElement('span');
+      name.className = 'result-name';
+      name.style.cssText = pawnStyle(pawn(player.pawn));
+      name.textContent = player.name;
+      winnerName.append(name);
+    });
+    winnerName.append(result.winners.length === 1 ? ' wins' : ' tie');
     scene.querySelector('.winner-worth').textContent = gold(ranking[0].worth);
     let place;
     const rows = ranking.map((player, index) => {
@@ -346,7 +390,9 @@ const cartopolyRooms = (() => {
       if (!previous || player.bankrupt !== previous.bankrupt || player.worth !== previous.worth
           || winners.has(player.seat) !== winners.has(previous.seat)) place = index + 1;
       const row = document.createElement('tr');
-      row.innerHTML = `<td></td><th scope="row"><span>${token(pieces[player.seat])}<strong></strong></span></th><td></td><td></td><td></td>`;
+      const chosen = pawn(state.seats[player.seat].pawn);
+      row.style.cssText = pawnStyle(chosen);
+      row.innerHTML = `<td></td><th scope="row"><span>${token(chosen)}<strong class="result-name"></strong></span></th><td></td><td></td><td></td>`;
       row.querySelector('strong').textContent = state.seats[player.seat].name;
       const values = [place, number(player.cash), number(player.worth - player.cash), gold(player.worth)];
       row.querySelectorAll('td').forEach((cell, i) => { cell.textContent = values[i]; });

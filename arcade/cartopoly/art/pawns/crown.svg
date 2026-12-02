@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#fff3b8"/><stop offset=".5" stop-color="#ab781c"/><stop offset="1" stop-color="#523122"/>
+    </linearGradient>
+    <linearGradient id="gold" x1=".05" y1=".2" x2=".91" y2=".84">
+      <stop stop-color="#fff3a6"/><stop offset=".32" stop-color="#fbd36b"/><stop offset=".67" stop-color="#b98a38"/><stop offset="1" stop-color="#875020"/>
+    </linearGradient>
+    <radialGradient id="stone" cx=".25" cy=".2" r=".85">
+      <stop stop-color="#fff1c3"/><stop offset=".45" stop-color="#e6a646"/><stop offset="1" stop-color="#b54b43"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="48" cy="86" rx="36" ry="7" fill="#110c20" opacity=".32"/>
+  <path d="M25 71C10 71 7 80 11 86c8 11 66 11 74 0 4-6 2-15-14-15l12-43c4-14-5-11-11-7l-11 8-8-20c-2-6-8-7-11 0l-8 20-12-8c-8-6-15-5-11 6z"
+    fill="#fff1cb" stroke="#fff1cb" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M11 78h74v6c0 12-74 12-74 0z" fill="url(#rim)" stroke="#4b2c26" stroke-width="2.7"/>
+  <ellipse cx="48" cy="78" rx="37" ry="9" fill="#c99a47" stroke="#4b2c26" stroke-width="2.7"/>
+  <path d="M17 78q31-13 62 0" fill="none" stroke="#fff0b7" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M26 72 11 26c-2-6 3-9 8-6l16 11L44 9c2-6 7-6 9 0l9 22 15-11c5-4 10-1 8 5L70 72c-2 8-42 8-44 0Z"
+    fill="url(#gold)" stroke="#673b2b" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M19 27 29 58m8-19L48 13l11 26 18-12" fill="none" stroke="#fff7c1" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M28 62q20 8 41 0l-3 10q-18 7-35 0z" fill="#78413c" stroke="#774922" stroke-width="1.9"/>
+  <path d="M32 68q16 5 32 0" fill="none" stroke="#ffc97d" stroke-width="2" stroke-linecap="round"/>
+  <path d="M40 43c2-8 11-10 15-4 6 10 0 19-8 18-6 0-10-7-7-14Z" fill="url(#stone)" stroke="#804435" stroke-width="2.1"/>
+  <path d="M44 43q1-3 5-4m-5 10 2 1" fill="none" stroke="#fff1bb" stroke-width="1.9" stroke-linecap="round"/>
+  <path d="m26 48 5 1 1 6-5-1zm44 0-5 1-1 6 5-1z" fill="#fff1b6"/>
+</svg>

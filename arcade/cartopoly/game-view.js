@@ -34,7 +34,7 @@ const cartopolyGame = (() => {
   const html = (value) => String(value ?? '').replace(/[&<>"']/g, (char) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const names = (seat) => state?.seats[seat]?.name || 'Bank';
-  const nameSlot = (seat) => `<span data-seat-name="${seat}"></span>`;
+  const nameSlot = (seat) => `<span class="pawn-name" data-seat-name="${seat}" style="${visuals.pawnStyle(players[seat])}"></span>`;
   const titleCase = (id) => id.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
   const has = (type) => view.you.legal_actions.some((action) => action.type === type);
   const ownDecision = () => view.you_seat !== null && view.you_seat === state.decision_seat;
@@ -71,19 +71,20 @@ const cartopolyGame = (() => {
   function updateBoard() {
     const table = game.querySelector('#table-board');
     for (const [index, space] of spaces.entries()) {
-      const onSpace = players.filter((player) => player.space === index).map((player) => player.index);
-      const key = JSON.stringify([space.owner, space.level, space.mortgaged, onSpace]);
+      const key = JSON.stringify([space.owner, space.level, space.mortgaged]);
       let square = table.querySelector(`[data-space="${index}"]`);
       if (squareKeys[index] !== key) {
         if (squareKeys[index] !== undefined) {
           const focused = square === document.activeElement;
+          const pawnLayer = square.querySelector('.tile-pawns');
           square.outerHTML = visuals.square(space, index, players, board.economy.harvest_payout);
           square = table.querySelector(`[data-space="${index}"]`);
+          square.querySelector('.tile-pawns').replaceWith(pawnLayer);
           if (focused) square.focus({ preventScroll: true });
         }
         squareKeys[index] = key;
-        visuals.describeSquare(square, space, index, players);
       }
+      visuals.describeSquare(square, space, index, players);
       square.classList.toggle('selected', active?.type === 'property' && active.index === index);
     }
   }
@@ -109,7 +110,7 @@ const cartopolyGame = (() => {
         const avatar = view.you_seat === index ? visuals.locateButton(player) : view.you_seat !== null
           ? `<button type="button" class="social-avatar" data-social-target="${index}" aria-haspopup="dialog" aria-controls="social-popover" aria-expanded="false">${piece}</button>`
           : piece;
-        return `<li class="player" data-social-player="${index}" style="--player:${player.color}">${avatar}
+        return `<li class="player" data-social-player="${index}" data-pawn="${player.id}" style="${visuals.pawnStyle(player)}">${avatar}
           <span class="player-name">${nameSlot(index)}<small></small><span class="turn-tag" hidden>Turn</span>
             <span class="player-location" hidden></span></span>
           <span class="amount cash"><span class="amount-label">Cash</span><span class="cash-value"></span></span>
@@ -204,7 +205,7 @@ const cartopolyGame = (() => {
     const dice = roll ? `<div class="dice" role="img" id="dice" aria-label="Dice: ${roll.dice.join(' and ')}${roll.speed === null ? '' : `; speed bonus ${roll.speed}`}">
       ${diceMarkup(roll.dice)}${roll.speed === null ? '' : `<span class="speed-bonus">+${roll.speed}</span>`}</div>`
       : `<div class="dice" role="img" id="dice" aria-label="No dice rolled yet">${diceMarkup([0, 0])}</div>`;
-    const turn = game.querySelector('.turn');
+    const turn = game.querySelector('.turn-body');
     paint(turn, `<div class="turn-head">${chair ? token(chair) : ''}
       <div class="turn-identity"><div class="eyebrow">${state.phase === 'finished' ? 'Results' : 'Now playing'}</div><h2 id="turn-title"></h2>
         <span class="turn-location" hidden></span></div>
@@ -212,7 +213,9 @@ const cartopolyGame = (() => {
       <progress class="turn-timer" id="turn-progress" max="45" value="0" aria-label="Decision time remaining"${state.deadline_ms === null ? ' hidden' : ''}></progress>
       <div class="turn-actions">${dice}${mainAction()}${view.you.trade_targets.length ? button('trade', 'Trade', 'secondary turn-trade', 'trade', !online) : ''}</div>
       <p class="turn-note" id="turn-note"></p>${controls.length ? `<div class="turn-extra">${controls.join('')}</div>` : ''}`);
-    turn.querySelector('#turn-title').textContent = turnTitle();
+    const heading = turn.querySelector('#turn-title');
+    heading.textContent = turnTitle();
+    heading.style.cssText = chair ? visuals.pawnStyle(chair) : '';
     turn.querySelector('#turn-note').textContent = turnNote();
     const location = turn.querySelector('.turn-location');
     location.textContent = ownLocation();
@@ -294,6 +297,13 @@ const cartopolyGame = (() => {
 
   function person(owner, fallback = 'Unowned') {
     return owner === null ? fallback : token(players[owner]) + nameSlot(owner);
+  }
+
+  function syncAudioControls() {
+    const mute = game.querySelector('#sound-mute');
+    mute.setAttribute('aria-pressed', String(cartopolySfx.muted));
+    mute.textContent = cartopolySfx.muted ? 'Unmute' : 'Mute';
+    game.querySelector('#sound-volume').value = Math.round(cartopolySfx.volume * 100);
   }
 
   function visitors(index) {
@@ -588,7 +598,8 @@ const cartopolyGame = (() => {
         owner: asset?.owner ?? null, mortgaged: asset?.mortgaged ?? false, level: asset?.level ?? 0, rentNow: asset?.rent_now,
         sprouts: asset?.level < 5 ? asset.level : 0, tower: asset?.level === 5 };
     });
-    players = state.players.map((player, index) => ({ ...visuals.pieces[index], ...player, index, name: names(index), space: player.bankrupt ? null : player.position }));
+    players = state.players.map((player, index) => ({ ...visuals.pawn(state.seats[index].pawn),
+      ...player, index, name: names(index), space: player.bankrupt ? null : player.position }));
     if (message.type === 'match_start') {
       history = [...message.activity_history].reverse().map(describeEvent);
       cards = { ...message.latest_cards };
@@ -598,9 +609,20 @@ const cartopolyGame = (() => {
       pieces?.dispose();
       scene.innerHTML = `<div class="game">${visuals.stage(spaces, players, board.economy.harvest_payout)}
         <button type="button" class="event-banner" data-action="market" aria-haspopup="dialog"></button>
-        <section class="panel turn" aria-labelledby="turn-title"></section>
+        <section class="panel turn" aria-labelledby="turn-title"><div class="turn-body"></div><div class="sound-controls">
+          <button type="button" class="button" id="sound-mute" aria-label="Mute game sounds">Mute</button>
+          <label>Volume <input type="range" id="sound-volume" min="0" max="100" step="1"></label>
+        </div></section>
         <section class="panel players" aria-labelledby="players-title"><div class="players-head"></div><ul class="players-list"></ul></section></div>`;
       game = scene.firstElementChild;
+      syncAudioControls();
+      game.querySelector('#sound-mute').addEventListener('click', () => {
+        cartopolySfx.setMuted(!cartopolySfx.muted);
+        syncAudioControls();
+      });
+      game.querySelector('#sound-volume').addEventListener('input', (event) => {
+        cartopolySfx.setVolume(event.currentTarget.valueAsNumber / 100);
+      });
       pieces = visuals.boardPieces(game.querySelector('#table-board'));
       squareKeys = [];
       for (const [kind, name] of Object.entries(deckTitles)) {
@@ -614,7 +636,10 @@ const cartopolyGame = (() => {
     updateMarket();
     updateBoard();
     const movement = pieces.update(spaces, players, view.you_seat,
-      state.phase === 'finished' ? null : state.current_seat, events, message.type === 'match_start');
+      state.phase === 'finished' ? null : state.current_seat, events, message.type === 'match_start',
+      (seat, step, delay) => cartopolySfx.play('step', {
+        level: message.automatic ? 'bot' : seat === message.you_seat ? 'self' : 'other', step, delay,
+      }));
     updatePlayers();
     updateTurn();
     refreshDecision(events, movement);

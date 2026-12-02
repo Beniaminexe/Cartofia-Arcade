@@ -7,6 +7,13 @@ const cartopolyClient = (() => {
   const roomKey = 'cartopoly-room';
   const nameKey = 'cartopoly-guest';
   const presets = { quick: 'Quick', classic: 'Classic', party: 'Party', custom: 'Custom' };
+  const soundCues = {
+    rolled: 'roll', purchased: 'purchase', harvest_collected: 'harvest', bid_placed: 'bid',
+    auction_closed: 'gavel', trade_proposed: 'tradeProposed', trade_countered: 'tradeProposed',
+    trade_accepted: 'tradeAccepted', trade_rejected: 'tradeDeclined', trade_expired: 'tradeDeclined',
+    card_drawn: 'card', market_opened: 'market', built: 'build', mortgaged: 'mortgage',
+    unmortgaged: 'mortgage', bankrupt: 'bankrupt', game_over: 'win',
+  };
   const errorCopy = {
     bad_json: 'The server could not read that message. Try again.',
     bad_request: 'The server could not use that request. Check the fields and try again.',
@@ -27,9 +34,15 @@ const cartopolyClient = (() => {
     bad_seat: 'That seat is unavailable. Check the table and choose another seat.',
     seat_occupied: 'That seat is taken. Free any occupied seats outside the new table size before changing it.',
     not_host: 'Only the host can do that.',
-    cannot_start: 'Fill every seat and make sure all players are ready.',
+    not_enough_players: 'Add at least one more player or bot.',
+    players_not_ready: 'Wait for the seated players to mark themselves ready.',
+    players_disconnected: 'Wait for the seated players to reconnect.',
+    host_disconnected: 'Wait for the host to reconnect.',
+    too_many_dealt_titles: 'Reduce titles per player to fit this table.',
     bad_settings: 'These table settings could not be applied.',
-    settings_locked: 'Settings and seats are locked while the match is running.',
+    settings_locked: 'Settings, seats and pawns lock when the match starts.',
+    invalid_pawn: 'Choose one of the six pawns shown in the lobby.',
+    pawn_taken: 'That pawn is taken. Choose a free pawn.',
     stale_action: 'The table changed before your action arrived. Review the current decision and try again.',
     autopilot: 'A bot is playing for you. Reclaim your seat to take over.',
     game_finished: 'The match has finished.',
@@ -70,6 +83,7 @@ const cartopolyClient = (() => {
   let result = null;
   let reviewingBoard = false;
   let currentScreen;
+  let lastClockTick;
 
   function recall(key) {
     try { return JSON.parse(sessionStorage.getItem(key)); }
@@ -97,6 +111,70 @@ const cartopolyClient = (() => {
 
   function online() {
     return welcomed && !awaitingReturn && socket?.readyState === WebSocket.OPEN;
+  }
+
+  function soundLevel(actor, recipient, automatic = false) {
+    const you = (view ?? room)?.you_seat;
+    if (you != null && actor === you && !automatic) return 'self';
+    if (you != null && (actor === you || recipient === you)) return 'involved';
+    return automatic ? 'bot' : 'other';
+  }
+
+  function isOwnTurn(message) {
+    const { you_seat: you, state } = message;
+    return you !== null && state.current_seat === you && state.decision_seat === you
+      && !state.seats[you].autopilot && ['roll', 'buy', 'manage', 'debt'].includes(state.phase);
+  }
+
+  function playTurnCue(previous, delay = 0) {
+    if (isOwnTurn(view) && (view.match_id !== previous?.match_id || view.state.turn !== previous.state.turn)) {
+      cartopolySfx.play('turn', { delay });
+    }
+  }
+
+  function playClockTick() {
+    if (!view || !online() || !isOwnTurn(view) || view.state.deadline_ms == null) return;
+    const seconds = Math.ceil((view.state.deadline_ms - Date.now()) / 1000);
+    if (seconds < 1 || seconds > 10) return;
+    const tick = `${view.match_id}:${view.state.turn}:${seconds}`;
+    if (tick !== lastClockTick) {
+      lastClockTick = tick;
+      cartopolySfx.play('tick');
+    }
+  }
+
+  function playGameCues(events, previous) {
+    const heard = new Set();
+    let quietCues = 0;
+    let delay = 0;
+    for (const event of events) {
+      let cue = soundCues[event.type];
+      let actor = event.seat;
+      let recipient;
+      if (event.type === 'payment' && event.reason === 'rent') {
+        recipient = event.creditor;
+        cue = view.you_seat != null && recipient === view.you_seat ? 'rentReceived' : 'rentPaid';
+      } else if (event.type.startsWith('trade_')) {
+        const makingOffer = event.type === 'trade_proposed' || event.type === 'trade_countered';
+        actor = makingOffer ? event.proposer : event.target;
+        recipient = makingOffer ? event.target : event.proposer;
+      } else if (event.type === 'auction_closed') {
+        actor = previous.state.decision_seat;
+        recipient = event.seat;
+      } else if (event.type === 'game_over' && event.winners.includes(view.you_seat)) {
+        cartopolySfx.play('win', { delay });
+        continue;
+      }
+      if (!cue || heard.has(cue)) continue;
+      const level = soundLevel(actor, recipient, view.automatic);
+      // A single automated roll can trigger several effects. Keep consecutive bot turns quiet.
+      if (level === 'bot' && quietCues++ >= 3 && cue !== 'win') continue;
+      heard.add(cue);
+      if (cartopolySfx.play(cue, { level, delay, lifted: event.type === 'unmortgaged' })) {
+        delay += cue === 'roll' && level !== 'bot' ? .24 : .115;
+      }
+    }
+    return delay;
   }
 
   function updateSocial(table = view ?? room) {
@@ -274,6 +352,8 @@ const cartopolyClient = (() => {
         break;
       }
       case 'match_start': {
+        const previous = view;
+        const openingMarket = !previous && room?.code === message.code && message.seq === 0 && message.state.market;
         const changedTable = (view ?? room)?.code !== message.code;
         if (view?.match_id !== message.match_id) {
           cartopolyGame.reset();
@@ -289,6 +369,8 @@ const cartopolyClient = (() => {
           { code: message.code, spectate: message.you_seat === null });
         connectionStatus('');
         cartopolySocial.setHistory(message.chat_history, changedTable);
+        if (openingMarket) cartopolySfx.play('market', { level: 'other' });
+        playTurnCue(previous, openingMarket ? .25 : 0);
         showMatch();
         break;
       }
@@ -296,7 +378,9 @@ const cartopolyClient = (() => {
         if (view?.match_id !== message.match_id || message.seq < view.seq) break;
         if (pendingAction && message.seq > pendingAction.seq) clearPending();
         const events = message.seq > view.seq ? message.events : [];
+        const previous = view;
         view = message;
+        if (events.length) playTurnCue(previous, playGameCues(events, previous));
         showMatch(events);
         const movement = events.filter(cartopolyVisuals.moving).map(cartopolyGame.describeEvent);
         if (movement.length) byId('announcement').textContent = movement.join(' ');
@@ -308,13 +392,23 @@ const cartopolyClient = (() => {
         showMatch();
         break;
       case 'chat':
-        if (view || room) cartopolySocial.receiveLine(message);
+        if (view || room) {
+          cartopolySocial.receiveLine(message);
+          if (!message.system) cartopolySfx.play('chat', { level: soundLevel(message.seat) });
+        }
         break;
       case 'emote':
-        if (view || room) cartopolySocial.receiveEmote(message.seat, message.emote);
+        if (view || room) {
+          cartopolySocial.receiveEmote(message.seat, message.emote);
+          cartopolySfx.play('emote', { level: soundLevel(message.seat) });
+        }
         break;
       case 'throw':
-        if (view || room) cartopolySocial.receiveThrow(message.from_seat, message.target_seat, message.item);
+        if (view || room) {
+          const flight = cartopolySocial.receiveThrow(message.from_seat, message.target_seat, message.item);
+          cartopolySfx.play('throw', { level: soundLevel(message.from_seat, message.target_seat),
+            item: message.item, flight: (flight ?? 0) / 1000 });
+        }
         break;
       case 'room_closed':
         if (message.reason === 'expired' && result) {
@@ -397,6 +491,7 @@ const cartopolyClient = (() => {
     showHome();
     connectionStatus('Connecting…');
     connect();
+    setInterval(playClockTick, 180);
     setInterval(() => {
       if (!socket || socket.readyState >= WebSocket.CLOSING) return;
       if (Date.now() - lastFrame > 40000) socket.close();

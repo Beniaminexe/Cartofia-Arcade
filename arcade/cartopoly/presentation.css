@@ -231,7 +231,6 @@
   font: 400 clamp(6px, 1.48cqw, 8.5px)/1 var(--font-mono);
 }
 .square-footer:empty { display: none; }
-.square-footer i { margin-left: auto; width: 5px; height: 5px; border-radius: 50%; background: var(--owner); box-shadow: var(--owner-ring, none); }
 .square-lock, .buildings { display: flex; align-items: center; gap: 1px; }
 .square .buildings { color: var(--tile-sprout); }
 .square .buildings.tower { color: var(--tile-tower); }

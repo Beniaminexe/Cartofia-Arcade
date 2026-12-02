@@ -22,13 +22,23 @@ const cartopolyVisuals = (() => {
   };
 
   const pieces = [
-    { token: 'seedling', piece: 'Seedling', color: '#ff9079' },
-    { token: 'rosti', piece: 'Rösti Cake', color: '#ffd276' },
-    { token: 'gnocchi', piece: 'Gnocchi Shell', color: '#82ddff' },
-    { token: 'cone', piece: 'Chip Cone', color: '#75e6b3' },
-    { token: 'wedge', piece: 'Wedge Slice', color: '#ff9bdb' },
-    { token: 'sack', piece: 'Spud Sack', color: '#bfa5ff' },
-  ];
+    { id: 'sprout', piece: 'First Sprout', color: '#26895e', ink: '#92edb3',
+      mark: 'M11 22v-8C4 14 1 10 2 5c6 0 10 2 11 7 1-6 5-9 10-10 0 6-3 11-9 12v8z' },
+    { id: 'wedge', piece: 'Paprika Wedge', color: '#ba4c38', ink: '#ffab92',
+      mark: 'M2 17C6 13 10 7 13 2c5 4 8 9 9 16-5 5-14 6-20-1zm4 1c4 2 10 2 14-1l-1-2c-4 3-8 4-13 3z' },
+    { id: 'fries', piece: 'Fry Carton', color: '#c2389e', ink: '#ffabec',
+      mark: 'm3 9-1-5 4-1 1 7h2V1h4v9h2l2-8 4 1-2 7h2l-3 12H6L3 9z' },
+    { id: 'sack', piece: 'Harvest Sack', color: '#9aa8b7', ink: '#dce6f1',
+      mark: 'M9 7 6 2h12l-3 5c3 3 7 6 7 11 0 4-5 4-10 4S2 22 2 18c0-5 4-8 7-11zm0 2h6V7H9z' },
+    { id: 'tractor', piece: 'Blue Tractor', color: '#3f62db', ink: '#b6c8ff',
+      mark: 'M1 11h3V4h6l3 6h3V5h2v5h4v6h-2a4 4 0 0 0-7 3h-2a5 5 0 0 0-10-1zm5-5v4h5L9 6zM6 15a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm11 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6z' },
+    { id: 'crown', piece: 'Gilded Crown', color: '#ab781c', ink: '#ffde91',
+      mark: 'm1 5 6 5 5-8 5 8 6-5-3 13H4zm3 15h16v3H4z' },
+  ].map((piece) => ({ ...piece, art: new URL(`art/pawns/${piece.id}.svg`, document.currentScript.src).href }));
+  const pawn = (id) => pieces.find((piece) => piece.id === id) ?? null;
+  const pawnArt = (player) => player?.art ? `<img class="pawn-art" src="${player.art}" alt="" draggable="false">` : '';
+  const pawnMark = (player) => player?.mark ? `<svg class="pawn-mark" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${player.mark}"/></svg>` : '';
+  const pawnStyle = (player) => player?.color ? `--player:${player.color};--player-ink:${player.ink ?? player.color}` : '';
   // Display artwork in the Compact board's server order. Board rules come from the snapshot.
   const spaceStyles = [
     {"art": "harvest", "kind": "corner"},
@@ -76,7 +86,7 @@ const cartopolyVisuals = (() => {
     `<button type="button" class="button ${style}" data-action="${action}">${art ? mark(art) : ''}${label}</button>`;
   const badge = (copy, style = '') => `<span class="tag ${style}">${copy}</span>`;
   const readout = (label, value) => `<div class="readout"><span>${label}</span><strong>${value}</strong></div>`;
-  const token = (player) => `<span class="token" style="--player:${player.color}" title="${player.piece}" aria-hidden="true">${mark(player.token)}</span>`;
+  const token = (player) => `<span class="token${player?.id ? ' pawn-token' : ''}" style="${pawnStyle(player)}" ${player?.id ? `data-pawn="${player.id}" title="${player.piece}"` : ''} aria-hidden="true">${pawnArt(player)}</span>`;
   const locateButton = (player) => `<button type="button" class="locate-avatar" data-action="locate" aria-label="Find your piece on the board">${token(player)}</button>`;
   const locationText = (space) => space ? `On: ${space.name}` : '';
   const area = (space) => districts[space.tileGroup ?? space.group] || spaceKinds[space.kind] || spaceKinds.corner;
@@ -104,12 +114,18 @@ const cartopolyVisuals = (() => {
       : index === 0 ? '<span class="square-price">+' + number(payout) + '</span>' : '';
     const label = escapeHtml(space.label || space.name).replaceAll('|', '<br>');
     return `<button class="square ${corner ? 'corner' : ''} ${space.mortgaged ? 'mortgaged' : ''} ${district ? 'district' : ''}"
-      type="button" style="--row:${row};--column:${column};--area:var(--tile-${colourKey}, ${group.color})" data-space="${index}"
+      type="button" style="--row:${row};--column:${column};--area:var(--tile-${colourKey}, ${group.color})${owner ? ';' + pawnStyle(owner) : ''}" data-space="${index}"
+      ${owner ? `data-owner="${space.owner}" data-owner-pawn="${owner.id}"` : ''}
       ${district ? `data-district="${district}"` : ''} aria-haspopup="dialog">
-        <span class="square-visual">${mark(space.art || 'grid', 'square-art')}</span>
-        <span class="square-name">${label}</span>
-        <span class="square-footer">${footer}${owner ? `<i style="--owner:${owner.color}"></i>` : ''}</span>
-        ${space.price || index === 0 ? `<span class="portrait-only portrait-price">${index === 0 ? '+' + number(payout) : number(space.price)}</span>` : ''}
+        <span class="square-visual">${mark(space.art || 'grid', 'square-art')}
+          <span class="tile-pawns" aria-hidden="true"></span>
+        </span>
+        <span class="square-caption">
+          <span class="square-name">${label}</span>
+          <span class="square-footer">${footer}</span>
+          ${space.price || index === 0 ? `<span class="portrait-only portrait-price">${index === 0 ? '+' + number(payout) : number(space.price)}</span>` : ''}
+        </span>
+        ${owner ? `<span class="square-owner" aria-hidden="true">${pawnMark(owner)}</span>` : ''}
       </button>`;
   }
 
@@ -117,13 +133,12 @@ const cartopolyVisuals = (() => {
     const building = space.tower ? 'Spud Tower' : space.sprouts ? space.sprouts + ' Sprouts' : '';
     const visitors = players.filter((player) => !player.bankrupt && player.space === index);
     const names = visitors.map((player) => player.name).join(', ');
+    const owner = players[space.owner];
+    const ownerLabel = owner && 'Owned by ' + owner.name;
     button.setAttribute('aria-label', [space.name, (space.tileGroup ?? space.group) && area(space).name,
-      space.price && gold(space.price), space.mortgaged ? 'mortgaged' : building, names && 'On this space: ' + names]
+      space.price && gold(space.price), ownerLabel, space.mortgaged ? 'mortgaged' : building, names && 'On this space: ' + names]
       .filter(Boolean).join('. '));
-    const ownerMark = button.querySelector('.square-footer > i');
-    if (ownerMark) {
-      ownerMark.title = 'Owned by ' + players[space.owner].name;
-    }
+    if (owner) button.querySelector('.square-owner').title = ownerLabel;
   }
 
   function describeStage(stage, spaces, players) {
@@ -134,26 +149,12 @@ const cartopolyVisuals = (() => {
 
   const moving = (event) => event.type === 'moved' || event.type === 'compost_entered';
   const moveDuration = 86;
-  const fans = [
-    [], [[0, 0]], [[-11, 10], [8, 0]], [[-17, 10], [17, 10], [0, 0]],
-    [[0, 24], [-17, 10], [17, 10], [0, 0]],
-    [[-13, 24], [13, 24], [-17, 10], [17, 10], [0, 0]],
-    [[-17, 24], [0, 31], [17, 24], [-17, 10], [17, 10], [0, 0]],
+  const pawnSlots = [
+    [], [[50, 50]], [[74, 46], [28, 51]], [[0, 0], [100, 0], [50, 100]],
+    [[0, 0], [100, 0], [100, 100], [0, 100]],
+    [[0, 0], [50, 0], [100, 0], [100, 100], [0, 100]],
+    [[0, 0], [50, 0], [100, 0], [0, 100], [100, 100], [50, 100]],
   ];
-
-  function placePiece(node, index, spread = 0, depth = 0) {
-    const [row, column] = boardCoordinates(index);
-    const x = column === 1 ? 1 : column === 9 ? -1 : 0;
-    const y = row === 1 ? 1 : row === 9 ? -1 : 0;
-    const corner = x && y;
-    const inward = corner ? 16 : 13;
-    const offsetX = corner ? spread * .55 : y ? spread : 0;
-    const offsetY = corner ? -x * y * spread * .55 : x ? spread : 0;
-    node.style.gridArea = `${row} / ${column} / span 1 / span 1`;
-    node.style.left = `calc(${50 + x * 50}% + ${x * (inward + depth) + offsetX}px)`;
-    node.style.top = `calc(${50 + y * 50}% + ${y * (inward + depth) + offsetY}px)`;
-    if (node.dataset.pieceSpace !== String(index)) node.dataset.pieceSpace = index;
-  }
 
   function movementPaths(events, size) {
     const paths = new Map();
@@ -192,11 +193,20 @@ const cartopolyVisuals = (() => {
         if (!groups.has(piece.space)) groups.set(piece.space, []);
         groups.get(piece.space).push(piece);
       }
-      for (const [index, group] of groups) {
+      for (const square of table.querySelectorAll('.square')) {
+        const index = Number(square.dataset.space);
+        const group = groups.get(index) || [];
+        if (square.dataset.occupants !== String(group.length)) square.dataset.occupants = group.length;
+        if (!group.length) continue;
+        const layer = square.querySelector('.tile-pawns');
         group.sort((a, b) => Number(a.seat === own) - Number(b.seat === own) ||
           Number(a.seat === turn) - Number(b.seat === turn));
         for (const [order, { node, seat }] of group.entries()) {
-          placePiece(node, index, ...fans[group.length][order]);
+          const [x, y] = pawnSlots[group.length][order];
+          if (node.parentElement !== layer) layer.append(node);
+          node.style.setProperty('--slot-x', x + '%');
+          node.style.setProperty('--slot-y', y + '%');
+          if (node.dataset.pieceSpace !== String(index)) node.dataset.pieceSpace = index;
           node.style.zIndex = seat === own ? 20 : 5 + order;
         }
       }
@@ -213,8 +223,7 @@ const cartopolyVisuals = (() => {
       dot.className = 'piece-trail';
       dot.setAttribute('aria-hidden', 'true');
       dot.style.setProperty('--player', piece.player.color);
-      placePiece(dot, piece.space);
-      table.append(dot);
+      piece.node.parentElement.append(dot);
       trails.add(dot);
       dot.animate([{ opacity: 1 }, { opacity: 0, scale: .7 }], 320).finished.finally(() => {
         dot.remove();
@@ -227,15 +236,12 @@ const cartopolyVisuals = (() => {
       for (const step of track.steps) {
         if (piece.track !== track || !table.isConnected) return;
         if (motion.matches) break;
-        const before = node.getBoundingClientRect();
         if (!step.fade) trail(piece);
         piece.space = step.space;
         layout();
-        const after = node.getBoundingClientRect();
-        piece.animation = node.animate(step.fade ? [{ opacity: .2 }, { opacity: 1 }] : [
-          { transform: `translate(${before.x - after.x}px, ${before.y - after.y}px)` },
-          { transform: 'none' },
-        ], { duration: step.fade ? 150 : track.duration, easing: 'ease-out' });
+        if (!step.fade) step.sound?.();
+        piece.animation = node.animate([{ opacity: step.fade ? .2 : .62 }, { opacity: 1 }],
+          { duration: step.fade ? 150 : track.duration, easing: 'ease-out' });
         try { await piece.animation.finished; } catch { return; }
       }
       if (piece.track !== track) return;
@@ -244,7 +250,7 @@ const cartopolyVisuals = (() => {
       layout();
     }
 
-    function update(spaces, players, you, current, events = [], sync = false) {
+    function update(spaces, players, you, current, events = [], sync = false, onStep) {
       own = you;
       turn = current;
       const paths = movementPaths(events, spaces.length);
@@ -258,16 +264,12 @@ const cartopolyVisuals = (() => {
           continue;
         }
         if (!piece) {
-          const node = document.createElement('button');
-          node.type = 'button';
-          node.tabIndex = -1;
+          const node = document.createElement('span');
           node.className = 'board-piece';
           node.dataset.socialPiece = seat;
-          node.style.setProperty('--player', player.color);
-          node.innerHTML = `<span class="pawn-base"></span><span class="pawn-ring"></span><span class="pawn-body">
-            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2C9 2 6 6 6 11c0 5 4 8 4 11l-5 4v4h22v-4l-5-4c0-3 4-6 4-11 0-5-3-9-10-9Z"/></svg>
-            ${mark(player.token)}</span><span class="pawn-you" aria-hidden="true">You</span><span class="pawn-turn" aria-hidden="true"></span>`;
-          table.append(node);
+          node.dataset.pawn = player.id;
+          node.style.cssText = pawnStyle(player);
+          node.innerHTML = `<span class="pawn-ring"></span>${pawnArt(player)}<span class="pawn-turn"></span>`;
           piece = { seat, player, node, space: destination };
           pieces.set(seat, piece);
         }
@@ -275,25 +277,30 @@ const cartopolyVisuals = (() => {
         const path = paths.get(seat);
         node.classList.toggle('is-you', seat === own);
         node.classList.toggle('is-turn', seat === turn);
-        const label = [seat === own ? 'Your piece' : player.name, spaces[destination].name, seat === turn && 'Current turn']
-          .filter(Boolean).join(' · ');
-        if (node.getAttribute('aria-label') !== label) node.setAttribute('aria-label', label);
         const previousDestination = piece.destination;
         const origin = path?.length && !path[0].fade ? path.shift().space : undefined;
         piece.destination = destination;
         if (sync || motion.matches || (piece.track && (origin === undefined
           ? !path?.length && previousDestination !== destination : origin !== previousDestination))) stop(piece);
         if (path?.length && !sync) {
+          const duration = Math.min(moveDuration, 1300 / path.length);
+          let stepIndex = 0;
+          for (const step of path) {
+            if (step.fade) continue;
+            const index = stepIndex++;
+            step.sound = (delay) => onStep?.(seat, index, delay);
+          }
           if (motion.matches) {
             piece.space = destination;
             node.animate([{ opacity: .45 }, { opacity: 1 }], 135);
+            path.forEach((step, index) => step.sound?.(index * duration / 1000));
           } else {
             if (piece.track) {
               piece.track.steps.push(...path);
               if (seat === own) ownMovement = piece.track.finished;
             } else {
               piece.space = origin ?? piece.space;
-              const track = { steps: path, duration: Math.min(moveDuration, 1300 / path.length) };
+              const track = { steps: path, duration };
               piece.track = track;
               node.dataset.moving = '';
               animations.push([piece, track]);
@@ -329,10 +336,6 @@ const cartopolyVisuals = (() => {
       flash.id = 'locate-piece';
     }
 
-    table.addEventListener('click', (event) => {
-      const piece = event.target.closest('.board-piece');
-      if (piece) table.querySelector(`.square[data-space="${piece.dataset.pieceSpace}"]`).click();
-    });
     return { update, locate, dispose() {
       for (const piece of pieces.values()) stop(piece);
       for (const dot of trails) dot.getAnimations().forEach((animation) => animation.cancel());
@@ -423,7 +426,7 @@ const cartopolyVisuals = (() => {
     showRotationTip();
   }
 
-  return { tofi, districts, spaceKinds, pieces, spaceStyles, number, gold, stateButton, actionButton,
+  return { tofi, districts, spaceKinds, pieces, pawn, pawnArt, pawnMark, pawnStyle, spaceStyles, number, gold, stateButton, actionButton,
     badge, readout, token, locateButton, locationText, area, lot, square, describeSquare, describeStage, boardPieces, moving, bank, stage, diceMarkup,
     sheetHead, sheetFoot, setupRotationTip };
 })();
