@@ -64,6 +64,9 @@
 .square { --caption-surface: var(--tile-bottom); }
 .square.corner { --caption-surface: var(--corner-surface); }
 .square:is(:hover, .selected) { --caption-surface: var(--tile-active-bottom); }
+.square[data-owner], .player .pawn-token {
+  --owner-fill: color-mix(in srgb, var(--player) 85%, #171222);
+}
 .board .square[data-owner] {
   --ownership: var(--player);
   --owner-frame: 2px;
@@ -74,8 +77,7 @@
   grid-template-columns: minmax(0, 1fr);
   padding-inline: var(--owner-frame);
   padding-block-start: calc(var(--owner-frame) + 1px);
-  background: linear-gradient(180deg,
-    color-mix(in srgb, var(--ownership) 85%, #171222), var(--caption-surface));
+  background: linear-gradient(180deg, var(--owner-fill), var(--caption-surface));
 }
 .square[data-owner]:not(:hover, .selected, .is-your-space) { border-color: var(--ownership); }
 .square[data-owner]:is(:hover, .selected) {
@@ -135,7 +137,7 @@
 /* Every piece and movement trail is clipped by its own square. The whole tile is the hit target. */
 .stage { align-content: start; }
 .board {
-  --board-tracks: minmax(0, 1.23fr) repeat(7, minmax(0, 1fr)) minmax(0, 1.23fr);
+  --board-tracks: minmax(29px, 1.43fr) repeat(7, minmax(29px, 1fr)) minmax(29px, 1.43fr);
   position: relative;
   isolation: isolate;
   grid-template: var(--board-tracks) / var(--board-tracks);
@@ -157,11 +159,25 @@
 .tile-pawns {
   position: absolute;
   z-index: 0;
-  inset: 0 0 auto;
-  height: max(20px, 100%);
+  inset: 0;
   clip-path: inset(0);
   pointer-events: none;
 }
+.square[data-owner] .tile-pawns { inset-inline: calc(-1 * var(--owner-frame)); }
+.board .square[data-occupants]:not([data-occupants="0"]) {
+  grid-template-rows: minmax(18px, 1fr) minmax(0, max-content);
+  gap: 0;
+  padding-block-end: 1px;
+}
+.board .square[data-occupants]:not([data-occupants="0"], .district, [data-owner]) { padding-block-start: 1px; }
+.board .square[data-occupants]:not([data-occupants="0"], [data-owner], .corner) { padding-inline: 0; }
+.square[data-occupants]:not([data-occupants="0"]) .square-caption {
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  gap: 0;
+  box-shadow: 0 1px var(--caption-surface);
+}
+.square[data-occupants]:not([data-occupants="0"]) .square-name { overflow: hidden; }
 .square[data-occupants]:not([data-occupants="0"]) .square-art { visibility: hidden; }
 .square[data-occupants]:not([data-occupants="0"]) .square-owner {
   z-index: 3;
@@ -171,31 +187,25 @@
 .square[data-owner][data-occupants]:not([data-occupants="0"]) .square-footer {
   padding-inline-end: 11px;
 }
-.square[data-occupants]:is([data-occupants="3"], [data-occupants="4"], [data-occupants="5"], [data-occupants="6"]) .tile-pawns {
-  height: max(26px, 100%);
-}
 .board .board-piece {
-  --piece-size: clamp(16px, 4.7cqw, 25px);
   position: absolute;
-  width: var(--piece-size);
-  height: var(--piece-size);
-  left: clamp(calc(var(--piece-size) / 2), var(--slot-x), calc(100% - var(--piece-size) / 2));
-  top: clamp(calc(var(--piece-size) / 2), var(--slot-y), calc(100% - var(--piece-size) / 2));
-  translate: -50% -50%;
   color: var(--player);
+}
+.pawn-overflow {
+  position: absolute;
+  z-index: 21;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  background: #20172e;
+  color: #fff8e8;
+  font: 800 8px/1 var(--font-mono);
 }
 .board-piece .pawn-art {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-.board .board-piece.is-you { --piece-size: clamp(20px, 5.6cqw, 30px); }
-.square:is([data-occupants="5"], [data-occupants="6"]) .board-piece {
-  --piece-size: clamp(16px, 4.1cqw, 22px);
-}
-.square:is([data-occupants="5"], [data-occupants="6"]) .board-piece.is-you {
-  --piece-size: clamp(20px, 5cqw, 27px);
 }
 .pawn-ring, .pawn-turn { display: none; position: absolute; }
 .is-you .pawn-ring {
@@ -264,7 +274,7 @@
   cursor: pointer;
 }
 .player.is-you { cursor: pointer; }
-.player.is-you .locate-avatar .token { box-shadow: 0 0 0 1px var(--player); }
+.player .pawn-token { border: 2px solid var(--owner-fill); }
 .player.is-you[data-bankrupt="true"] { cursor: auto; }
 .player .player-location, .turn-location {
   display: block;
@@ -296,6 +306,51 @@
   .board .square-name { display: block; font-size: clamp(6px, 1.75cqw, 8px); line-height: 1.04; overflow-wrap: anywhere; }
   .board .square { gap: 1px; }
   .board .square .square-visual .square-art { width: clamp(10px, 3.7cqw, 16px); max-height: 100%; }
+}
+@media (max-width: 680px), (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .square[data-occupants]:not([data-occupants="0"]) .square-name {
+    font-size: 6px;
+    letter-spacing: -.03em;
+    text-wrap: wrap;
+  }
+  .square.vertical-side[data-occupants]:not([data-occupants="0"]) .square-caption {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+  .square.vertical-side[data-occupants]:not([data-occupants="0"]) .square-name {
+    display: block;
+    width: auto;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .square.vertical-side[data-occupants]:not([data-occupants="0"]) .square-name br { display: none; }
+  .square.vertical-side[data-occupants]:not([data-occupants="0"]) .square-footer:not(:empty) {
+    width: auto;
+    flex: none;
+  }
+  .square.vertical-side[data-occupants]:not([data-occupants="0"]) .portrait-price { flex: none; }
+  .square[data-occupants]:not([data-occupants="0"])[data-space="0"] .square-caption {
+    grid-template-rows: auto;
+    grid-auto-flow: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+  .square[data-occupants]:not([data-occupants="0"])[data-space="0"] .square-footer { padding: 0; }
+}
+@media (orientation: portrait) and (max-width: 680px) {
+  .square[data-owner][data-occupants]:not([data-occupants="0"], .vertical-side) .square-name {
+    display: -webkit-box;
+    width: calc(100% + 2px);
+    padding-inline: 0;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+@media (orientation: portrait) and (max-width: 359px) {
+  .board { min-height: 340px; }
 }
 @media (orientation: portrait) and (max-width: 680px) {
   .board .portrait-price { font-size: clamp(7px, 1.9cqw, 10px); }

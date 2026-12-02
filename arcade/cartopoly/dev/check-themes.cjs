@@ -540,12 +540,9 @@ async function runLive() {
         await tab.wait(`document.querySelectorAll('.board .square').length === 32`, 'real Compact board');
         const view = tab.messages.find(({ type }) => type === 'match_start');
         assert.equal(view.state.seats[view.you_seat].pawn, 'crown');
+        assert.equal(view.state.players.length, 4);
+        assert.ok(view.state.players.every(({ position }) => position === 0), 'four pawns begin on Harvest');
         assert.equal(new Set(Object.values(view.state.properties).map(({ owner }) => owner).filter(owner => owner !== null)).size, 4);
-        const mortgage = view.you.legal_actions.find(({ type }) => type === 'mortgage');
-        assert.ok(mortgage);
-        await tab.evaluate(`cartopolyClient.action(${JSON.stringify(mortgage)})`);
-        await tab.wait(`document.querySelector('.square[data-space="${mortgage.space}"]').matches('.mortgaged')`, 'mortgaged title on live board');
-        const owned = tab.messages.findLast(({ type }) => type === 'events');
         await tab.wait(`[...document.querySelectorAll('.board-piece .pawn-art')].every(image => image.naturalWidth)`,
           'pawn illustrations load');
         await tab.wait(`document.querySelector('.bank-medallion img').naturalWidth > 0`, 'shared Tofi artwork');
@@ -567,11 +564,23 @@ async function runLive() {
           style.textContent = '.square { transition: none; } .bank::before, .board::after, .pawn-ring { animation-play-state: paused; }';
           document.head.append(style);
         })()`);
+        const directory = join(destination, 'pawns');
+        if (!verifyOnly && theme.id === 'midnight-teal') {
+          await assertVisibility(tab, view, 'Four pawns on Harvest at match start');
+          mkdirSync(directory, { recursive: true });
+          writeFileSync(join(directory, 'start-four-midnight-teal-1280x800.png'), await tab.screenshot(), 'base64');
+        }
+        const mortgage = view.you.legal_actions.find(({ type }) => type === 'mortgage');
+        assert.ok(mortgage);
+        await tab.evaluate(`cartopolyClient.action(${JSON.stringify(mortgage)})`);
+        await tab.wait(`document.querySelector('.square[data-space="${mortgage.space}"]').matches('.mortgaged')`, 'mortgaged title on live board');
+        const owned = tab.messages.findLast(({ type }) => type === 'events');
         let themeMinimum = Infinity;
         for (const [width, height] of sizes) {
           await tab.resize(width, height);
           await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
           await assertVisibility(tab, view, `${theme.name} ${width}×${height} corner visibility`);
+          assert.equal(await tab.evaluate(`document.querySelectorAll('.square[data-space="0"] .board-piece:not([hidden])').length`), 4);
           await assertOwnership(tab, owned, `${theme.name} ${width}×${height} owner frames and badges`);
           assert.ok(await tab.evaluate(`(() => {
             const values = [...document.querySelectorAll('.player .cash-value, .player .worth-value')];
@@ -588,7 +597,6 @@ async function runLive() {
             assert.ok(labels.length > 0);
             const foreground = await tab.screenshot();
             if (group === null && captureOwnership && !verifyOnly) {
-              const directory = join(destination, 'pawns');
               mkdirSync(directory, { recursive: true });
               writeFileSync(join(directory, `owned-four-${theme.id}-${width}x${height}.png`), foreground, 'base64');
             }

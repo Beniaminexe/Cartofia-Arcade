@@ -84,7 +84,6 @@ const cartopolyGame = (() => {
         }
         squareKeys[index] = key;
       }
-      visuals.describeSquare(square, space, index, players);
       square.classList.toggle('selected', active?.type === 'property' && active.index === index);
     }
   }

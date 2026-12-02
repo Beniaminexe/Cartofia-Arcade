@@ -1,5 +1,5 @@
 const { tofi, number, gold, stateButton, actionButton, badge, readout, token, area, lot,
-  diceMarkup, sheetHead, sheetFoot, describeSquare, describeStage, stage, boardPieces, locateButton,
+  diceMarkup, sheetHead, sheetFoot, stage, boardPieces, locateButton,
   locationText, setupRotationTip } = cartopolyVisuals;
 const previews = [
   ['board', 'Board'], ['property', 'Property'], ['mortgage', 'Mortgage'], ['trade', 'Trade'],
@@ -98,7 +98,6 @@ function renderBoard() {
     ${stage(spaces, players, 180)}
     ${eventBanner()}${turnPanel()}${playerPanel()}
   </div>`;
-  describeStage(scene, spaces, players);
   for (const name of scene.querySelectorAll('[data-preview-name]')) {
     const player = players[Number(name.dataset.previewName)];
     name.textContent = player.name;
@@ -325,12 +324,6 @@ function rollDice(button) {
       const rollControl = scene.querySelector('[data-action="roll"]');
       rollControl.setAttribute('aria-disabled', 'false');
       rollControl.textContent = 'Roll dice';
-      const tiles = byId('table-board');
-      for (const index of [from, next]) {
-        const selector = `[data-space="${index}"]`;
-        const tile = tiles.querySelector(selector);
-        describeSquare(tile, spaces[index], index, players);
-      }
       piecesOnBoard.update(spaces, players, 0, 0, [{ type: 'moved', seat: 0, origin: from, destination: next }]);
       updateLocation();
       byId('turn-note').textContent = moveMessage;

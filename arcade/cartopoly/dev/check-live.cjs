@@ -507,7 +507,26 @@ async function multiplayer(origin, newPage) {
   console.log('PASS two signed-in browser contexts, lobby refresh, live net worth and rent, trade, chat, emote, throwable, auction, match refresh and both phone layouts');
 }
 
+async function twoPawnStart(origin, newPage) {
+  const page = await newPage();
+  await login(page, origin, 'Two Pawn Tester');
+  await createRoom(page);
+  await addBots(page, [1]);
+  await page.click('#start-match');
+  const start = await waitMessage(page, ({ type }) => type === 'match_start', 'two-player match starts');
+  assert.deepEqual(start.state.players.map(({ position }) => position), [0, 0]);
+  await assertBoard(page);
+  await page.wait(`[...document.querySelectorAll('.board-piece .pawn-art')].every(image => image.naturalWidth)`, 'loaded pawn illustrations');
+  for (const [width, height] of [[1280, 800], [390, 844], [844, 390]]) {
+    await page.resize(width, height, width < 1000);
+    await page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+    await assertVisibility(page, start, `Two pawns on Harvest at ${width}×${height}`);
+    assert.equal(await page.evaluate(`document.querySelectorAll('.square[data-space="0"] .board-piece:not([hidden])').length`), 2);
+  }
+}
+
 async function visibilityGame(origin, newPage) {
+  await twoPawnStart(origin, newPage);
   const stefan = await newPage();
   const bob = await newPage();
   const spectator = await newPage();
@@ -561,16 +580,20 @@ async function visibilityGame(origin, newPage) {
     for (const [width, height] of sizes) {
       await stefan.resize(width, height, width < 1000);
       await stefan.wait(`document.querySelector('.board').getBoundingClientRect().bottom <= innerHeight`, 'full board in the viewport');
+      await stefan.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
       await assertVisibility(stefan, start, `${theme} ${width}×${height}, shared Harvest corner`);
       if (onBothPhones) {
         await bob.resize(width, height);
+        await bob.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
         await assertVisibility(bob, bobView, `${theme} ${width}×${height}, distinct ownership and turn with a static ring`, true);
       }
       if ((theme === 'christmas' && width === 390) || ['chip-shop-neon', 'daylight'].includes(theme)) {
         await save(stefan, `visibility/shared-harvest-${theme}-${width}x${height}`);
       }
       if (theme === 'midnight-teal') {
+        assert.equal(await stefan.evaluate(`document.querySelectorAll('.square[data-space="0"] .board-piece:not([hidden])').length`), 6);
         await save(stefan, `pawns/six-on-harvest-${width}x${height}`);
+        if (width !== 844) await save(stefan, `pawns/start-six-midnight-teal-${width}x${height}`);
         const bounds = await stefan.evaluate(`(() => {
           const { x, y, width, height } = document.querySelector('.square[data-space="0"] .board-piece.is-you').getBoundingClientRect();
           return { x: x + width / 2, y: y + height / 2 };
@@ -635,7 +658,25 @@ async function visibilityGame(origin, newPage) {
   await assertVisibility(bob, { ...final, you_seat: bobView.you_seat }, 'Bob sees Stefan on the landed corner', true);
   const lines = await readActivity(spectator);
   assert.ok(lines.includes(announcement), 'Spectator activity keeps the movement');
-  console.log('PASS piece, space and turn visibility in three Midnight Teal and Christmas layouts, Neon and Daylight corners, fanning, locating, server steps and trails, reduced motion, and spectator activity');
+  // Replay the six-player live roster on a short tile and a narrow tile.
+  for (const position of [1, 25]) {
+    const side = {
+      ...start,
+      state: {
+        ...start.state,
+        current_seat: bobView.you_seat,
+        players: start.state.players.map(player => ({ ...player, position })),
+      },
+    };
+    await stefan.evaluate(`cartopolyGame.render(${JSON.stringify(side)}, ${JSON.stringify(start.board)})`);
+    for (const [width, height] of [[1280, 800], [390, 844], [844, 390]]) {
+      await stefan.resize(width, height, width < 1000);
+      await stefan.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+      await assertVisibility(stefan, side, `Six pawns on side tile ${position} at ${width}×${height}`);
+      if (width === 390) assert.ok(await stefan.evaluate(`document.querySelector('.square[data-space="${position}"] .pawn-overflow')?.textContent`));
+    }
+  }
+  console.log('PASS two- and six-player Harvest starts, crowded side tiles, turn and piece visibility, locating, movement, reduced motion, and spectator activity');
 }
 
 async function main() {
