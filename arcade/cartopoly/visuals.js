@@ -76,7 +76,9 @@ const cartopolyVisuals = (() => {
     `<button type="button" class="button ${style}" data-action="${action}">${art ? mark(art) : ''}${label}</button>`;
   const badge = (copy, style = '') => `<span class="tag ${style}">${copy}</span>`;
   const readout = (label, value) => `<div class="readout"><span>${label}</span><strong>${value}</strong></div>`;
-  const token = (player, seat) => `<span class="token"${seat === undefined ? '' : ` data-social-piece="${seat}"`} style="--player:${player.color}" title="${player.piece}" aria-hidden="true">${mark(player.token)}</span>`;
+  const token = (player) => `<span class="token" style="--player:${player.color}" title="${player.piece}" aria-hidden="true">${mark(player.token)}</span>`;
+  const locateButton = (player) => `<button type="button" class="locate-avatar" data-action="locate" aria-label="Find your piece on the board">${token(player)}</button>`;
+  const locationText = (space) => space ? `On: ${space.name}` : '';
   const area = (space) => districts[space.tileGroup ?? space.group] || spaceKinds[space.kind] || spaceKinds.corner;
   const lot = (space) => `<span class="lot-icon" style="--area:${area(space).color}">${mark(space.art || 'grid')}</span>`;
 
@@ -93,7 +95,6 @@ const cartopolyVisuals = (() => {
     const tileGroup = space.tileGroup ?? space.group;
     const district = Object.hasOwn(districts, tileGroup) ? tileGroup : null;
     const colourKey = space.art === 'thrown' ? 'thrown' : district || space.kind;
-    const people = players.filter((player) => !player.bankrupt && player.space === index);
     const owner = players[space.owner];
     const corner = index % 8 === 0;
     const footer = space.mortgaged ? `<span class="square-lock">${mark('lock')}<span>Loan</span></span>`
@@ -105,27 +106,23 @@ const cartopolyVisuals = (() => {
     return `<button class="square ${corner ? 'corner' : ''} ${space.mortgaged ? 'mortgaged' : ''} ${district ? 'district' : ''}"
       type="button" style="--row:${row};--column:${column};--area:var(--tile-${colourKey}, ${group.color})" data-space="${index}"
       ${district ? `data-district="${district}"` : ''} aria-haspopup="dialog">
-        <span class="square-visual">${mark(space.art || 'grid', 'square-art')}
-          ${people.length ? `<span class="token-stack">${people.map((player) => token(player, players.indexOf(player))).join('')}</span>` : ''}
-        </span>
+        <span class="square-visual">${mark(space.art || 'grid', 'square-art')}</span>
         <span class="square-name">${label}</span>
         <span class="square-footer">${footer}${owner ? `<i style="--owner:${owner.color}"></i>` : ''}</span>
-        ${space.price ? `<span class="portrait-only portrait-price">${number(space.price)}</span>` : ''}
+        ${space.price || index === 0 ? `<span class="portrait-only portrait-price">${index === 0 ? '+' + number(payout) : number(space.price)}</span>` : ''}
       </button>`;
   }
 
   function describeSquare(button, space, index, players) {
     const building = space.tower ? 'Spud Tower' : space.sprouts ? space.sprouts + ' Sprouts' : '';
     const visitors = players.filter((player) => !player.bankrupt && player.space === index);
-    const names = document.createElement('span');
-    names.textContent = visitors.map((player) => player.name).join(', ');
+    const names = visitors.map((player) => player.name).join(', ');
     button.setAttribute('aria-label', [space.name, (space.tileGroup ?? space.group) && area(space).name,
-      space.mortgaged ? 'mortgaged' : building, names.textContent && 'On this space: ' + names.textContent]
+      space.price && gold(space.price), space.mortgaged ? 'mortgaged' : building, names && 'On this space: ' + names]
       .filter(Boolean).join('. '));
     const ownerMark = button.querySelector('.square-footer > i');
     if (ownerMark) {
-      names.textContent = players[space.owner].name;
-      ownerMark.title = 'Owned by ' + names.textContent;
+      ownerMark.title = 'Owned by ' + players[space.owner].name;
     }
   }
 
@@ -133,6 +130,213 @@ const cartopolyVisuals = (() => {
     for (const [index, button] of stage.querySelectorAll('.square').entries()) {
       describeSquare(button, spaces[index], index, players);
     }
+  }
+
+  const moving = (event) => event.type === 'moved' || event.type === 'compost_entered';
+  const moveDuration = 86;
+  const fans = [
+    [], [[0, 0]], [[-11, 10], [8, 0]], [[-17, 10], [17, 10], [0, 0]],
+    [[0, 24], [-17, 10], [17, 10], [0, 0]],
+    [[-13, 24], [13, 24], [-17, 10], [17, 10], [0, 0]],
+    [[-17, 24], [0, 31], [17, 24], [-17, 10], [17, 10], [0, 0]],
+  ];
+
+  function placePiece(node, index, spread = 0, depth = 0) {
+    const [row, column] = boardCoordinates(index);
+    const x = column === 1 ? 1 : column === 9 ? -1 : 0;
+    const y = row === 1 ? 1 : row === 9 ? -1 : 0;
+    const corner = x && y;
+    const inward = corner ? 16 : 13;
+    const offsetX = corner ? spread * .55 : y ? spread : 0;
+    const offsetY = corner ? -x * y * spread * .55 : x ? spread : 0;
+    node.style.gridArea = `${row} / ${column} / span 1 / span 1`;
+    node.style.left = `calc(${50 + x * 50}% + ${x * (inward + depth) + offsetX}px)`;
+    node.style.top = `calc(${50 + y * 50}% + ${y * (inward + depth) + offsetY}px)`;
+    if (node.dataset.pieceSpace !== String(index)) node.dataset.pieceSpace = index;
+  }
+
+  function movementPaths(events, size) {
+    const paths = new Map();
+    const cards = new Map();
+    for (const event of events) {
+      if (event.type === 'card_drawn') cards.set(event.seat, event.card);
+      if (!moving(event)) continue;
+      const { seat, origin, destination, space } = event;
+      const path = paths.get(seat) || [];
+      if (event.type === 'compost_entered') path.push({ space, fade: true });
+      else {
+        // The protocol sends endpoints. Wrong Row is the Compact board's backward move.
+        const direction = cards.get(seat) === 'wrong_row' ? -1 : 1;
+        const count = ((destination - origin) * direction + size) % size;
+        if (!path.length) path.push({ space: origin });
+        for (let step = 1; step <= count; step++) {
+          path.push({ space: (origin + direction * step + size) % size });
+        }
+        cards.delete(seat);
+      }
+      paths.set(seat, path);
+    }
+    return paths;
+  }
+
+  function boardPieces(table) {
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const pieces = new Map();
+    const trails = new Set();
+    let own;
+    let turn;
+
+    function layout() {
+      const groups = new Map();
+      for (const piece of pieces.values()) {
+        if (!groups.has(piece.space)) groups.set(piece.space, []);
+        groups.get(piece.space).push(piece);
+      }
+      for (const [index, group] of groups) {
+        group.sort((a, b) => Number(a.seat === own) - Number(b.seat === own) ||
+          Number(a.seat === turn) - Number(b.seat === turn));
+        for (const [order, { node, seat }] of group.entries()) {
+          placePiece(node, index, ...fans[group.length][order]);
+          node.style.zIndex = seat === own ? 20 : 5 + order;
+        }
+      }
+    }
+
+    function stop(piece) {
+      piece.track = null;
+      piece.animation?.cancel();
+      delete piece.node.dataset.moving;
+    }
+
+    function trail(piece) {
+      const dot = document.createElement('span');
+      dot.className = 'piece-trail';
+      dot.setAttribute('aria-hidden', 'true');
+      dot.style.setProperty('--player', piece.player.color);
+      placePiece(dot, piece.space);
+      table.append(dot);
+      trails.add(dot);
+      dot.animate([{ opacity: 1 }, { opacity: 0, scale: .7 }], 320).finished.finally(() => {
+        dot.remove();
+        trails.delete(dot);
+      }).catch(() => {});
+    }
+
+    async function walk(piece, track) {
+      const { node } = piece;
+      for (const step of track.steps) {
+        if (piece.track !== track || !table.isConnected) return;
+        if (motion.matches) break;
+        const before = node.getBoundingClientRect();
+        if (!step.fade) trail(piece);
+        piece.space = step.space;
+        layout();
+        const after = node.getBoundingClientRect();
+        piece.animation = node.animate(step.fade ? [{ opacity: .2 }, { opacity: 1 }] : [
+          { transform: `translate(${before.x - after.x}px, ${before.y - after.y}px)` },
+          { transform: 'none' },
+        ], { duration: step.fade ? 150 : track.duration, easing: 'ease-out' });
+        try { await piece.animation.finished; } catch { return; }
+      }
+      if (piece.track !== track) return;
+      stop(piece);
+      piece.space = piece.destination;
+      layout();
+    }
+
+    function update(spaces, players, you, current, events = [], sync = false) {
+      own = you;
+      turn = current;
+      const paths = movementPaths(events, spaces.length);
+      const animations = [];
+      let ownMovement;
+      for (const [seat, player] of players.entries()) {
+        let piece = pieces.get(seat);
+        const destination = player.space;
+        if (destination == null) {
+          if (piece) { stop(piece); piece.node.remove(); pieces.delete(seat); }
+          continue;
+        }
+        if (!piece) {
+          const node = document.createElement('button');
+          node.type = 'button';
+          node.tabIndex = -1;
+          node.className = 'board-piece';
+          node.dataset.socialPiece = seat;
+          node.style.setProperty('--player', player.color);
+          node.innerHTML = `<span class="pawn-base"></span><span class="pawn-ring"></span><span class="pawn-body">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2C9 2 6 6 6 11c0 5 4 8 4 11l-5 4v4h22v-4l-5-4c0-3 4-6 4-11 0-5-3-9-10-9Z"/></svg>
+            ${mark(player.token)}</span><span class="pawn-you" aria-hidden="true">You</span><span class="pawn-turn" aria-hidden="true"></span>`;
+          table.append(node);
+          piece = { seat, player, node, space: destination };
+          pieces.set(seat, piece);
+        }
+        const { node } = piece;
+        const path = paths.get(seat);
+        node.classList.toggle('is-you', seat === own);
+        node.classList.toggle('is-turn', seat === turn);
+        const label = [seat === own ? 'Your piece' : player.name, spaces[destination].name, seat === turn && 'Current turn']
+          .filter(Boolean).join(' · ');
+        if (node.getAttribute('aria-label') !== label) node.setAttribute('aria-label', label);
+        const previousDestination = piece.destination;
+        const origin = path?.length && !path[0].fade ? path.shift().space : undefined;
+        piece.destination = destination;
+        if (sync || motion.matches || (piece.track && (origin === undefined
+          ? !path?.length && previousDestination !== destination : origin !== previousDestination))) stop(piece);
+        if (path?.length && !sync) {
+          if (motion.matches) {
+            piece.space = destination;
+            node.animate([{ opacity: .45 }, { opacity: 1 }], 135);
+          } else {
+            if (piece.track) {
+              piece.track.steps.push(...path);
+              if (seat === own) ownMovement = piece.track.finished;
+            } else {
+              piece.space = origin ?? piece.space;
+              const track = { steps: path, duration: Math.min(moveDuration, 1300 / path.length) };
+              piece.track = track;
+              node.dataset.moving = '';
+              animations.push([piece, track]);
+            }
+          }
+        } else if (!piece.track) piece.space = destination;
+      }
+      const location = own == null ? null : players[own]?.space;
+      for (const square of table.querySelectorAll('.square')) {
+        square.classList.toggle('is-your-space', location === Number(square.dataset.space));
+      }
+      layout();
+      for (const [piece, track] of animations) {
+        track.finished = walk(piece, track);
+        if (piece.seat === own) ownMovement = track.finished;
+      }
+      return ownMovement;
+    }
+
+    function locate() {
+      const node = pieces.get(own)?.node;
+      if (!node) return;
+      // Explicit activation can bring the piece into view on a scrolled phone.
+      node.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      const ring = node.querySelector('.pawn-ring');
+      ring.getAnimations().filter((animation) => animation.id === 'locate-piece').forEach((animation) => animation.cancel());
+      const flash = ring.animate([
+        { boxShadow: '0 0 0 3px #fff, 0 0 14px 7px var(--player)' },
+        { boxShadow: '0 0 0 2px #fff, 0 0 8px var(--player)' },
+        { boxShadow: '0 0 0 3px #fff, 0 0 14px 7px var(--player)', offset: .54 },
+        { boxShadow: '0 0 0 2px var(--player), 0 0 5px var(--player)' },
+      ], motion.matches ? 280 : 880);
+      flash.id = 'locate-piece';
+    }
+
+    table.addEventListener('click', (event) => {
+      const piece = event.target.closest('.board-piece');
+      if (piece) table.querySelector(`.square[data-space="${piece.dataset.pieceSpace}"]`).click();
+    });
+    return { update, locate, dispose() {
+      for (const piece of pieces.values()) stop(piece);
+      for (const dot of trails) dot.getAnimations().forEach((animation) => animation.cancel());
+    } };
   }
 
   function bank() {
@@ -220,6 +424,6 @@ const cartopolyVisuals = (() => {
   }
 
   return { tofi, districts, spaceKinds, pieces, spaceStyles, number, gold, stateButton, actionButton,
-    badge, readout, token, area, lot, square, describeSquare, describeStage, bank, stage, diceMarkup,
+    badge, readout, token, locateButton, locationText, area, lot, square, describeSquare, describeStage, boardPieces, moving, bank, stage, diceMarkup,
     sheetHead, sheetFoot, setupRotationTip };
 })();

@@ -1,5 +1,6 @@
 const { tofi, number, gold, stateButton, actionButton, badge, readout, token, area, lot,
-  diceMarkup, sheetHead, sheetFoot, describeSquare, describeStage, stage, setupRotationTip } = cartopolyVisuals;
+  diceMarkup, sheetHead, sheetFoot, describeSquare, describeStage, stage, boardPieces, locateButton,
+  locationText, setupRotationTip } = cartopolyVisuals;
 const previews = [
   ['board', 'Board'], ['property', 'Property'], ['mortgage', 'Mortgage'], ['trade', 'Trade'],
   ['auction', 'Auction'], ['market', 'Market'], ['luck', 'Spud Luck'], ['pick', 'Tofi’s Pick'],
@@ -21,6 +22,7 @@ const presets = {
 let view;
 let lastFocus;
 let sceneName;
+let piecesOnBoard;
 let activeSpace = 14;
 let auctionSpace = 25;
 let settings = { ...presets.Quick, preset: 'Quick' };
@@ -50,7 +52,8 @@ function turnPanel() {
   return `<section class="panel turn" aria-labelledby="turn-title">
     <div class="turn-head">
       ${token(players[0])}
-      <div><div class="eyebrow">Now playing</div><h2 id="turn-title">Your turn</h2></div>
+      <div class="turn-identity"><div class="eyebrow">Now playing</div><h2 id="turn-title">Your turn</h2>
+        <span class="turn-location" id="turn-location"></span></div>
       <div class="turn-clock">${mark('clock')}<span id="turn-time" role="timer">0:28</span></div>
     </div>
     <progress class="turn-timer" id="turn-progress" max="45" value="28" aria-label="Turn time remaining"></progress>
@@ -64,9 +67,10 @@ function turnPanel() {
 }
 
 function playerPanel() {
-  const rows = players.map((player, index) => `<li class="player ${index === 0 ? 'is-active' : ''}" data-social-player="${index}" style="--player:${player.color}">
-    ${index === 0 ? token(player) : `<button type="button" class="social-avatar" data-social-target="${index}" aria-label="Throw at ${player.name}" aria-haspopup="dialog" aria-controls="social-popover" aria-expanded="false">${token(player)}</button>`}
-    <span class="player-name">${player.name}<small>${player.seat}</small></span>
+  const rows = players.map((player, index) => `<li class="player ${index === 0 ? 'is-active is-you' : ''}" data-social-player="${index}" style="--player:${player.color}">
+    ${index === 0 ? locateButton(player) : `<button type="button" class="social-avatar" data-social-target="${index}" aria-haspopup="dialog" aria-controls="social-popover" aria-expanded="false">${token(player)}</button>`}
+    <span class="player-name"><span data-preview-name="${index}"></span><small>${player.seat}</small>
+      ${index === 0 ? '<span class="turn-tag">Turn</span><span class="player-location"></span>' : ''}</span>
     <span class="amount cash"><span class="amount-label">Cash</span>${number(player.cash)}</span>
     <span class="amount worth"><span class="amount-label">Net worth</span>${number(player.worth)}</span>
   </li>`).join('');
@@ -82,12 +86,27 @@ function playerPanel() {
   </section>`;
 }
 
+function updateLocation() {
+  const location = locationText(spaces[players[0].space]);
+  byId('turn-location').textContent = location;
+  scene.querySelector('.player-location').textContent = location;
+}
+
 function renderBoard() {
+  piecesOnBoard?.dispose();
   scene.innerHTML = `<div class="game">
     ${stage(spaces, players, 180)}
     ${eventBanner()}${turnPanel()}${playerPanel()}
   </div>`;
   describeStage(scene, spaces, players);
+  for (const name of scene.querySelectorAll('[data-preview-name]')) {
+    const player = players[Number(name.dataset.previewName)];
+    name.textContent = player.name;
+    name.closest('.player').querySelector('.social-avatar')?.setAttribute('aria-label', `Throw at ${player.name}`);
+  }
+  piecesOnBoard = boardPieces(byId('table-board'));
+  piecesOnBoard.update(spaces, players, 0, 0);
+  updateLocation();
   cartopolySocial.mount(scene.firstElementChild);
   updateClock();
 }
@@ -295,7 +314,7 @@ function rollDice(button) {
     const from = players[0].space;
     const next = (from + first + second) % spaces.length;
     players[0].space = next;
-    moveMessage = `Rolled ${first + second} · ${spaces[next].name}`;
+    moveMessage = `${players[0].name} rolled ${first + second} and moved to ${spaces[next].name}.`;
     timerEnd = Date.now() + 45_000;
     rolling = false;
     const currentDisplay = byId('dice');
@@ -310,12 +329,10 @@ function rollDice(button) {
       for (const index of [from, next]) {
         const selector = `[data-space="${index}"]`;
         const tile = tiles.querySelector(selector);
-        const selected = tile.classList.contains('selected');
-        tile.outerHTML = cartopolyVisuals.square(spaces[index], index, players, 180);
-        const updated = tiles.querySelector(selector);
-        describeSquare(updated, spaces[index], index, players);
-        if (selected) updated.classList.add('selected');
+        describeSquare(tile, spaces[index], index, players);
       }
+      piecesOnBoard.update(spaces, players, 0, 0, [{ type: 'moved', seat: 0, origin: from, destination: next }]);
+      updateLocation();
       byId('turn-note').textContent = moveMessage;
       updateClock();
     }
@@ -434,6 +451,7 @@ scene.addEventListener('change', (event) => {
   if (sceneName === 'lobby') updateLobby(event);
 });
 document.addEventListener('click', (event) => {
+  if (event.target.closest('.player.is-you')) { piecesOnBoard.locate(); return; }
   const target = event.target.closest('button, [data-action="close"]');
   if (!target) return;
   const { view: next, action, space } = target.dataset;

@@ -61,7 +61,6 @@ const cartopolyClient = (() => {
   let awaitingReturn = false;
   let retryTimer;
   let retryCount = 0;
-  let returnRetries = 0;
   let lastFrame = 0;
   let pendingAction;
   let identity = null;
@@ -207,7 +206,6 @@ const cartopolyClient = (() => {
     clearPending();
     room = view = board = result = null;
     awaitingReturn = reviewingBoard = false;
-    returnRetries = 0;
     cartopolyGame.reset();
     cartopolySocial.setHistory([], true);
     connectionStatus(online() ? '' : 'Connecting…');
@@ -238,15 +236,12 @@ const cartopolyClient = (() => {
 
   function handleError({ code, message }) {
     clearPending();
-    if (code === 'resume_failed') resetTable();
-    else if (awaitingReturn && bookmark && !resume) {
-      if (code === 'already_seated' && returnRetries++ < 3) {
-        const connection = socket;
-        setTimeout(() => {
-          if (socket === connection && awaitingReturn && bookmark) rejoinRoom();
-        }, 350);
-        return;
-      }
+    if (code === 'resume_failed' && resume?.room_code && bookmark?.spectate) {
+      storeReturn(null, bookmark);
+      rejoinRoom();
+      return;
+    }
+    if (code === 'resume_failed' || (awaitingReturn && bookmark && !resume)) {
       resetTable();
     }
     if (['stale_action', 'wrong_player', 'game_finished', 'autopilot'].includes(code) && online()) raw({ type: 'sync' });
@@ -270,8 +265,8 @@ const cartopolyClient = (() => {
         const restoreHistory = changedTable || awaitingReturn;
         room = message;
         awaitingReturn = false;
-        returnRetries = 0;
-        storeReturn(null, { code: message.code, spectate: message.you_seat === null });
+        storeReturn(message.seat_token ? { room_code: message.code, seat_token: message.seat_token } : null,
+          { code: message.code, spectate: message.you_seat === null });
         connectionStatus('');
         if (restoreHistory) cartopolySocial.setHistory(message.chat_history, changedTable);
         screen('lobby', 'Cartopoly Lobby', 'Set up your match', [badge(`Room ${message.code}`, 'violet')]);
@@ -289,7 +284,6 @@ const cartopolyClient = (() => {
         board = message.board;
         room = null;
         awaitingReturn = false;
-        returnRetries = 0;
         clearPending();
         storeReturn(message.seat_token ? { match_id: message.match_id, seat_token: message.seat_token } : null,
           { code: message.code, spectate: message.you_seat === null });
@@ -298,12 +292,16 @@ const cartopolyClient = (() => {
         showMatch();
         break;
       }
-      case 'events':
+      case 'events': {
         if (view?.match_id !== message.match_id || message.seq < view.seq) break;
         if (pendingAction && message.seq > pendingAction.seq) clearPending();
+        const events = message.seq > view.seq ? message.events : [];
         view = message;
-        showMatch(message.events);
+        showMatch(events);
+        const movement = events.filter(cartopolyVisuals.moving).map(cartopolyGame.describeEvent);
+        if (movement.length) byId('announcement').textContent = movement.join(' ');
         break;
+      }
       case 'match_end':
         if (view?.match_id !== message.match_id) break;
         result = message;

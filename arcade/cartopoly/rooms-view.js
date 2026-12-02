@@ -101,6 +101,7 @@ const cartopolyRooms = (() => {
     table.querySelector('.room-status').textContent = dirty ? 'Apply your settings before starting the match.'
       : !yourSeat && !room.you_host ? 'You are watching as a spectator.'
       : occupied < room.seats.length ? 'Waiting for players or bots to fill the open seats.'
+      : room.seats.some((seat) => !seat.connected) ? 'Waiting for players to reconnect.'
       : !room.can_start ? 'Waiting for all players to mark themselves ready.'
       : room.you_host ? 'Everyone is ready to play.' : 'Waiting for the host to start the match.';
   }
@@ -192,7 +193,8 @@ const cartopolyRooms = (() => {
     } else {
       status.textContent = [
         room.you_seat === index && 'You',
-        room.host_seat === index ? 'Host' : player.ready ? 'Ready' : 'Getting ready'
+        room.host_seat === index ? 'Host' : player.ready ? 'Ready' : 'Getting ready',
+        !player.connected && 'Reconnecting'
       ].filter(Boolean).join(' · ');
     }
     return row;
@@ -201,7 +203,7 @@ const cartopolyRooms = (() => {
   function updateSeats(list, room) {
     room.seats.forEach((player, index) => {
       const current = list.children[index];
-      const key = JSON.stringify([player?.name, player?.kind, player?.ready,
+      const key = JSON.stringify([player?.name, player?.kind, player?.ready, player?.connected,
         room.you_host, room.host_seat === index, room.you_seat === index]);
       if (seatKeys.get(current) === key) return;
       const row = seatRow(player, index, room);

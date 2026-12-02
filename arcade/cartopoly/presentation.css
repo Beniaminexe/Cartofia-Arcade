@@ -193,7 +193,7 @@
   border-color: var(--tile-active);
   background: linear-gradient(155deg, color-mix(in srgb, var(--area) var(--tile-active-tint), var(--tile-active-top)), var(--tile-active-bottom));
   z-index: 2;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tile-active) var(--tile-active-ring, 54%), transparent),
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tile-active) var(--tile-active-ring, 22%), transparent),
     0 0 9px color-mix(in srgb, var(--tile-active) 32%, transparent);
 }
 .board :focus-visible { outline-color: var(--tile-active); }
@@ -340,15 +340,6 @@
 .token .piece { fill: currentColor; stroke: #190f2a; }
 .token .piece-light { fill: color-mix(in srgb, var(--player) 45%, white); stroke: #190f2a; }
 .token .piece-detail { stroke: #211034; }
-.token-stack {
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
-}
-.token-stack .token { width: clamp(12px, 3.1cqw, 19px); }
-.token-stack .token + .token { margin-left: -5px; }
-.square:has(.token-stack) .square-art { width: clamp(9px, 2.65cqw, 15px); }
-.square:has(.token:nth-child(3)) .square-art { width: clamp(8px, 2.3cqw, 12px); }
 
 .event-banner {
   display: grid;
@@ -906,7 +897,7 @@
   .square.district::before { height: 2px; }
   .square .square-visual .square-art { width: clamp(13px, 5.3cqw, 24px); }
   .square.mortgaged .square-art { color: var(--area); }
-  .square-name, .square-footer, .square .token-stack, .wide-space-name { display: none; }
+  .square-name, .square-footer, .wide-space-name { display: none; }
   .portrait-only { display: inline; }
   .portrait-price { color: var(--tile-detail); font: 500 clamp(7px, 2.45cqw, 11px)/1 var(--font-mono); }
   .bank { padding-bottom: 3%; }
@@ -1187,8 +1178,6 @@
   .square-name { display: none; }
   .square-visual { gap: 0; }
   .square-footer .mark { width: 6px; }
-  .token-stack .token { width: 10px; }
-  .token-stack .token + .token { margin-left: -4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

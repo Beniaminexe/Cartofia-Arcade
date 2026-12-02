@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
 const { join, resolve } = require('node:path');
+const { assertVisibility } = require('./visibility.cjs');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { themes, defaultThemeId } = require('../themes.js');
@@ -502,7 +503,7 @@ async function run() {
 async function runLive() {
   const { startBrowser } = require('./browser.cjs');
   const { startStack } = require('./stack.cjs');
-  const stack = await startStack({ fast: false, seed: 0 });
+  const stack = await startStack({ fast: false, seed: 9 });
   let chromium;
   let checked = 0;
   let minimum = Infinity;
@@ -533,6 +534,7 @@ async function runLive() {
         }
         await tab.click('#start-match');
         await tab.wait(`document.querySelectorAll('.board .square').length === 32`, 'real Compact board');
+        const view = tab.messages.find(({ type }) => type === 'match_start');
         await tab.wait(`document.querySelector('.bank-medallion img').naturalWidth > 0`, 'shared Tofi artwork');
         await tab.evaluate('document.fonts.ready.then(() => true)');
         if (!season) await tab.evaluate(`(${chooseTheme})(${JSON.stringify(theme.id)})`);
@@ -549,12 +551,22 @@ async function runLive() {
         }
         await tab.evaluate(`(() => {
           const style = document.createElement('style');
-          style.textContent = '.square { transition: none; } .bank::before { animation-play-state: paused; }';
+          style.textContent = '.square { transition: none; } .bank::before, .board::after, .pawn-ring { animation-play-state: paused; }';
           document.head.append(style);
         })()`);
         let themeMinimum = Infinity;
         for (const [width, height] of sizes) {
           await tab.resize(width, height);
+          await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+          await assertVisibility(tab, view, `${theme.name} ${width}×${height} corner visibility`);
+          assert.ok(await tab.evaluate(`(() => {
+            const values = [...document.querySelectorAll('.player .cash-value, .player .worth-value')];
+            return values.length === 8 && values.every(value => {
+              const amount = value.getBoundingClientRect();
+              const row = value.closest('.player').getBoundingClientRect();
+              return /\\d/.test(value.textContent) && amount.width > 0 && amount.left >= row.left && amount.right <= row.right;
+            });
+          })()`), `${theme.name} ${width}×${height} shows cash and net worth within every player row`);
           for (const group of [null, 0, 1, 2, 3]) {
             const labels = await tab.evaluate(`(${recordTileLabels})(${group}, ${JSON.stringify(tileLabels)})`);
             assert.ok(labels.length > 0);
@@ -569,12 +581,13 @@ async function runLive() {
               document.head.append(style);
             })()`);
             const background = await tab.screenshot();
-            const measurements = await tab.evaluate(`(${measureTileLabels})(${JSON.stringify(labels)}, '${foreground}', '${background}')`);
+            const measurements = await tab.evaluate(`(${measureTileLabels})(${JSON.stringify(labels)}, '${foreground}', '${background}')`)
+              .catch(error => { throw new Error(`${theme.name} ${width}×${height}, group ${group}: ${error.message}`); });
             await tab.evaluate(`document.getElementById('contrast-audit').remove()`);
             checked += measurements.length;
-            for (const { ratio, text, tile } of measurements) {
+            for (const { ratio, text, tile, point } of measurements) {
               themeMinimum = Math.min(themeMinimum, ratio);
-              if (ratio < aa) failures.push(`${theme.name} ${width}×${height}, space ${tile} "${text}": ${ratio.toFixed(2)}:1`);
+              if (ratio < aa) failures.push(`${theme.name} ${width}×${height}, space ${tile} "${text}": ${ratio.toFixed(2)}:1 at ${point.join(', ')}`);
             }
           }
         }
