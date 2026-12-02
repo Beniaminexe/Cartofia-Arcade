@@ -509,7 +509,7 @@ async function runLive() {
   let minimum = Infinity;
   const failures = [];
   const destination = join(__dirname, 'shots', 'live');
-  const ownershipShots = new Set(['midnight-teal', 'christmas', 'daylight']);
+  const ownershipShots = new Set(['midnight-teal', 'christmas', 'daylight', 'chip-shop-neon']);
   try {
     chromium = await startBrowser();
     if (!verifyOnly) mkdirSync(destination, { recursive: true });
@@ -572,7 +572,7 @@ async function runLive() {
           await tab.resize(width, height);
           await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
           await assertVisibility(tab, view, `${theme.name} ${width}×${height} corner visibility`);
-          await assertOwnership(tab, owned, `${theme.name} ${width}×${height} owner bands and badges`);
+          await assertOwnership(tab, owned, `${theme.name} ${width}×${height} owner frames and badges`);
           assert.ok(await tab.evaluate(`(() => {
             const values = [...document.querySelectorAll('.player .cash-value, .player .worth-value')];
             return values.length === 8 && values.every(value => {
@@ -581,14 +581,16 @@ async function runLive() {
               return /\\d/.test(value.textContent) && amount.width > 0 && amount.left >= row.left && amount.right <= row.right;
             });
           })()`), `${theme.name} ${width}×${height} shows cash and net worth within every player row`);
+          const captureOwnership = width === 1280 && ownershipShots.has(theme.id) ||
+            width === 390 && theme.id === 'midnight-teal';
           for (const group of [null, 0, 1, 2, 3]) {
             const labels = await tab.evaluate(`(${recordTileLabels})(${group}, ${JSON.stringify(tileLabels)})`);
             assert.ok(labels.length > 0);
             const foreground = await tab.screenshot();
-            if (group === null && width === 1280 && ownershipShots.has(theme.id) && !verifyOnly) {
+            if (group === null && captureOwnership && !verifyOnly) {
               const directory = join(destination, 'pawns');
               mkdirSync(directory, { recursive: true });
-              writeFileSync(join(directory, `owned-four-${theme.id}-1280x800.png`), foreground, 'base64');
+              writeFileSync(join(directory, `owned-four-${theme.id}-${width}x${height}.png`), foreground, 'base64');
             }
             if (group === null && theme.id === 'christmas' && !verifyOnly) {
               writeFileSync(join(destination, `theme-christmas-${width}x${height}.png`), foreground, 'base64');

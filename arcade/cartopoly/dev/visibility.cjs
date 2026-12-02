@@ -80,15 +80,24 @@ function inspectOwnership(properties, pawns) {
       continue;
     }
     const pawn = cartopolyVisuals.pawn(pawns[owner]);
-    const band = getComputedStyle(tile, '::after');
+    const style = getComputedStyle(tile);
+    const frame = getComputedStyle(tile, '::after');
+    const pawnColor = `rgb(${pawn.color.slice(1).match(/../g).map(hex => parseInt(hex, 16)).join(', ')})`;
+    const framed = ['Top', 'Right', 'Bottom', 'Left'].every(side =>
+      parseFloat(frame[`${side.toLowerCase()}`]) === 0 &&
+      parseFloat(frame[`border${side}Width`]) >= 2 && frame[`border${side}Style`] === 'solid');
     if (tile.dataset.owner !== String(owner) || tile.dataset.ownerPawn !== pawn.id ||
-        badge?.getAttribute('d') !== pawn.mark || Number.parseInt(band.height, 10) < 2 ||
-        getComputedStyle(tile).getPropertyValue('--player').trim() !== pawn.color ||
-        (getComputedStyle(tile).backgroundImage.startsWith('repeating-linear-gradient') !== mortgaged)) {
-      issues.push(`Space ${index} does not show its owner's pawn, band, or mortgage state`);
+        badge?.getAttribute('d') !== pawn.mark || !framed ||
+        style.getPropertyValue('--player').trim() !== pawn.color ||
+        ((frame.borderTopColor !== pawnColor) !== mortgaged) ||
+        !style.backgroundImage.startsWith(mortgaged ? 'repeating-linear-gradient' : 'linear-gradient')) {
+      issues.push(`Space ${index} does not show its owner's pawn, frame, or mortgage state`);
     }
-    if (tile.matches('.district') && getComputedStyle(tile, '::before').backgroundColor === band.backgroundColor) {
-      issues.push(`Space ${index} uses the same colour for the district stripe and ownership band`);
+    if (tile.matches('.district')) {
+      const stripe = getComputedStyle(tile, '::before');
+      if (parseFloat(stripe.top) <= parseFloat(frame.borderTopWidth) || stripe.backgroundColor === frame.borderTopColor) {
+        issues.push(`Space ${index} does not show a separate district stripe inside the ownership frame`);
+      }
     }
   }
   return issues;

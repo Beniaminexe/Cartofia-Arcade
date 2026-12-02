@@ -61,46 +61,64 @@
 .player-name { min-width: 0; }
 .player-name > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* Keep the district stripe at the top and put ownership along the opposite edge. */
 .square { --caption-surface: var(--tile-bottom); }
 .square.corner { --caption-surface: var(--corner-surface); }
 .square:is(:hover, .selected) { --caption-surface: var(--tile-active-bottom); }
-.square[data-owner] {
+.board .square[data-owner] {
   --ownership: var(--player);
-  --ownership-wash: 13%;
-  --caption-surface: color-mix(in srgb, var(--ownership) 7%, var(--tile-bottom));
-  background: linear-gradient(150deg,
-    color-mix(in srgb, var(--ownership) var(--ownership-wash), var(--tile-top)),
-    color-mix(in srgb, var(--ownership) 7%, var(--tile-bottom)));
+  --owner-frame: 2px;
+  /* The opaque caption keeps labels legible over the wash and mortgage hatching. */
+  --caption-surface: color-mix(in srgb, var(--ownership) 48%, #171222);
+  --tile-label: #fffaf4;
+  --tile-detail: var(--tile-label);
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: var(--owner-frame);
+  padding-block-start: calc(var(--owner-frame) + 1px);
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--ownership) 85%, #171222), var(--caption-surface));
 }
+.square[data-owner]:not(:hover, .selected, .is-your-space) { border-color: var(--ownership); }
 .square[data-owner]:is(:hover, .selected) {
-  --caption-surface: color-mix(in srgb, var(--ownership) 7%, var(--tile-active-bottom));
-  background: linear-gradient(150deg,
-    color-mix(in srgb, var(--ownership) var(--ownership-wash), var(--tile-active-top)),
-    color-mix(in srgb, var(--ownership) 7%, var(--tile-active-bottom)));
+  --caption-surface: color-mix(in srgb, var(--ownership) 54%, #171222);
 }
 .square[data-owner]::after {
   position: absolute;
-  inset: auto 0 0;
-  height: 3px;
-  border-radius: 0 0 3px 3px;
-  background: var(--ownership);
+  inset: 0;
+  border: var(--owner-frame) solid var(--ownership);
+  border-radius: inherit;
   content: '';
   pointer-events: none;
 }
-.square[data-owner].mortgaged {
-  --ownership: color-mix(in srgb, var(--player) 52%, #888);
-  --caption-surface: var(--loan-surface);
-  background: repeating-linear-gradient(135deg,
-    color-mix(in srgb, var(--ownership) 7%, var(--loan-stripe)) 0 4px,
-    var(--loan-surface) 4px 8px);
+.board .square[data-owner].district { padding-block-start: calc(var(--owner-frame) + 4px); }
+.square[data-owner].district::before {
+  inset: calc(var(--owner-frame) + 1px) calc(var(--owner-frame) + 1px) auto;
+  border-radius: 1px;
 }
-.square.mortgaged .square-visual .square-art { color: var(--loan-icon); }
+.square[data-owner].mortgaged {
+  --ownership: color-mix(in srgb, var(--player) 62%, #74747a);
+  background: repeating-linear-gradient(135deg,
+    color-mix(in srgb, var(--ownership) 70%, #171222) 0 4px,
+    var(--caption-surface) 4px 8px);
+}
+.square[data-owner] .square-visual .square-art {
+  max-height: 100%;
+  color: var(--tile-label);
+  filter: drop-shadow(0 1px 1px #171222);
+  transform: translateX(-10%);
+}
+.square[data-owner].mortgaged .square-art { color: #ded9dd; }
+:where(.square[data-owner]) .square-name {
+  padding-inline: 1px;
+  font-size: clamp(7px, 1.6cqw, 10px);
+  letter-spacing: -.02em;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
 .square-owner {
   position: absolute;
   z-index: 1;
-  top: 4px;
-  right: 2px;
+  top: calc(var(--owner-frame) + 1px);
+  right: calc(var(--owner-frame) + 1px);
   display: grid;
   place-items: center;
   width: clamp(10px, 2.5cqw, 15px);
@@ -110,10 +128,9 @@
   color: var(--player-ink);
   background: #181722;
 }
+.district .square-owner { top: calc(var(--owner-frame) + 5px); }
 .square-owner .pawn-mark { width: 89%; height: 89%; }
 .mortgaged .square-owner { color: #ded9dd; }
-.square[data-owner] :is(.square-footer, .portrait-price) { margin-bottom: 2px; }
-.square[data-owner] .square-visual .square-art { transform: translateX(-10%); }
 
 /* Every piece and movement trail is clipped by its own square. The whole tile is the hit target. */
 .stage { align-content: start; }
@@ -124,6 +141,7 @@
   grid-template: var(--board-tracks) / var(--board-tracks);
 }
 .board .square { grid-template-rows: minmax(0, 1fr) auto; padding-block-end: 3px; }
+.board .square[data-owner] { padding-block-end: calc(var(--owner-frame) + 2px); }
 .board .square-visual { position: relative; align-self: stretch; overflow: visible; }
 .square-caption {
   position: relative;
@@ -146,8 +164,9 @@
 }
 .square[data-occupants]:not([data-occupants="0"]) .square-art { visibility: hidden; }
 .square[data-occupants]:not([data-occupants="0"]) .square-owner {
+  z-index: 3;
   top: auto;
-  bottom: 4px;
+  bottom: calc(var(--owner-frame) + 1px);
 }
 .square[data-owner][data-occupants]:not([data-occupants="0"]) .square-footer {
   padding-inline-end: 11px;
@@ -223,7 +242,7 @@
   50% { box-shadow: inset 0 0 0 1px #fff, 0 0 3px 1px var(--player); }
 }
 @media (max-width: 680px) {
-  .square-owner { top: 3px; right: 1px; width: 10px; }
+  .square-owner { width: 10px; }
   .square[data-owner] .portrait-price { font-size: clamp(7px, 2.1cqw, 9px); }
   .square[data-owner][data-occupants]:not([data-occupants="0"]) .portrait-price { padding-right: 8px; }
 }
