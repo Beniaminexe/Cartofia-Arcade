@@ -1,11 +1,6 @@
 const cartopolyVisuals = (() => {
   const tofi = new URL('../../assets/icons/icon-512.png', document.currentScript.src).href;
 
-  const PAWN_SET = 'crew'; // The other set is 'figurines'.
-  const previewPawns = new URLSearchParams(location.search).get('pawns');
-  const pawnSet = ['crew', 'figurines'].includes(previewPawns) ? previewPawns : PAWN_SET;
-  const pawnArt = new URL(`art/pawns-v3/${pawnSet}/`, document.currentScript.src);
-  const pawnRatio = 60 / 72;
 
   const districts = {
     field: { name: 'The Field', color: '#a8d378' },
@@ -34,13 +29,10 @@ const cartopolyVisuals = (() => {
     { id: 'sack', piece: 'Harvest Sack', colourName: 'Orange', color: '#f07a1a' },
     { id: 'tractor', piece: 'Blue Tractor', colourName: 'Blue', color: '#2f6fe4' },
     { id: 'crown', piece: 'Gilded Crown', colourName: 'Gold', color: '#f5b800' },
-  ].map((piece) => ({ ...piece, src: new URL(piece.id + '.svg', pawnArt).href,
-    alt: piece.id[0].toUpperCase() + piece.id.slice(1) + ' pawn',
+  ].map((piece) => ({ ...piece, alt: cartopolyPawnSkins.altText(piece.id),
     ink: `color-mix(in srgb, ${piece.color} 65%, white)` }));
   const pawn = (id) => pieces.find((piece) => piece.id === id) ?? null;
-  const pawnImage = (player, className = '') => player?.src
-    ? `<img class="pawn-image ${className}" src="${player.src}" alt="${player.alt}" width="60" height="72">`
-    : '';
+  const pawnImage = (player, className = '') => player?.id ? cartopolyPawnSkins.markup(player.id, className) : '';
   const pawnStyle = (player) => player?.color ? `--player:${player.color};--player-ink:${player.ink}` : '';
   // Display artwork in the Compact board's server order. Board rules come from the snapshot.
   const spaceStyles = [
@@ -134,7 +126,7 @@ const cartopolyVisuals = (() => {
     const role = spaceRole(space, payout);
     const verticalSide = edge === 'left' || edge === 'right';
     return `<button class="square ${corner ? 'corner' : verticalSide ? 'vertical-side' : ''} ${space.mortgaged ? 'mortgaged' : ''} ${district ? 'district' : ''}"
-      type="button" style="--row:${row};--column:${column};--area:${spaceColor(space)}${owner ? ';' + pawnStyle(owner) : ''}" data-space="${index}" data-edge="${edge}"
+      type="button" style="--row:${row};--column:${column};--area:${spaceColor(space)}${owner ? ';' + pawnStyle(owner) : ''}" data-space="${index}" data-edge="${edge}" data-kind="${space.kind}"
       ${owner ? `data-owner="${space.owner}" data-owner-pawn="${owner.id}"` : ''}
       ${district ? `data-district="${district}"` : ''} aria-haspopup="dialog">
         ${space.price ? '<span class="square-group" aria-hidden="true"></span>' : ''}
@@ -173,7 +165,7 @@ const cartopolyVisuals = (() => {
   const contains = (outer, inner) => inner.left >= outer.left - .5 && inner.right <= outer.right + .5 &&
     inner.top >= outer.top - .5 && inner.bottom <= outer.bottom + .5;
 
-  function pawnSlots(sizes, width, height, columns, allowStagger) {
+  function pawnSlots(sizes, width, height, columns, allowStagger, rowAlignment = 0) {
     const rows = [];
     for (let start = 0; start < sizes.length; start += columns) {
       const items = sizes.slice(start, start + columns);
@@ -190,15 +182,21 @@ const cartopolyVisuals = (() => {
     const stagger = allowStagger && columns === 1 && gap < 0;
     let y = (height - totalHeight) / 2;
     const slots = rows.flatMap((row, index) => {
-      let x = stagger ? (index % 2 ? width - row.width : 0) : (width - row.width) / 2;
-      const slots = row.items.map(item => {
-        const slot = { ...item, x, y: y + (row.height - item.height) / 2 };
+      let x = stagger ? (index % 2 ? width - row.width : 0)
+        : rowAlignment && rows.length > 1 ? (rowAlignment > 0 ? 0 : width - row.width) : (width - row.width) / 2;
+      const slots = row.items.map((item, column) => {
+        const lean = rowAlignment && rows.length === 1;
+        const top = lean ? ((column % 2 === 0) === (rowAlignment > 0) ? height - item.height : 0)
+          : y + (row.height - item.height) / 2;
+        const slot = { ...item, x, y: top };
         x += item.width + row.gap;
         return slot;
       });
       y += row.height + gap;
       return slots;
     });
+    if (slots.some(slot => slot.x < -.01 || slot.y < -.01 || slot.x + slot.width > width + .01 ||
+        slot.y + slot.height > height + .01)) return null;
     const intrusion = Math.max(0, -gap) + Math.max(0, ...rows.map(row => -row.gap));
     return { slots, intrusion };
   }
@@ -214,13 +212,14 @@ const cartopolyVisuals = (() => {
     }));
   }
 
-  function placePawns(group, width, height, preferredSize, minimumSize, fixedSizes) {
+  function placePawns(group, width, height, preferredSize, minimumSize, fixedSizes, evaluateLayout) {
     for (let count = group.length; count > 0; count--) {
       const hidden = count < group.length;
       for (let size = preferredSize; size >= minimumSize; size--) {
         const sizes = Array.from({ length: count }, (_, index) => {
-          const pawnHeight = fixedSizes?.[index] ?? size;
-          return { width: pawnHeight * pawnRatio, height: pawnHeight };
+          const pawnHeight = fixedSizes
+            ? Math.min(fixedSizes[index], Math.max(minimumSize, fixedSizes[index] - (preferredSize - size))) : size;
+          return { width: pawnHeight * cartopolyPawnSkins.ratio, height: pawnHeight };
         });
         let best;
         const options = [{ items: sizes, laneWidth: width }];
@@ -234,14 +233,19 @@ const cartopolyVisuals = (() => {
         const stagger = Boolean(fixedSizes) && count > 1 && count <= 3;
         // Try the larger local pawn on either row, without changing which pawn stacks on top.
         if (stagger) options.push({ items: [...sizes].reverse(), laneWidth: width, reverse: true });
-        for (const { items, laneWidth, badge, reverse } of options) {
+        if (evaluateLayout && count <= 3 && !hidden) {
+          options.push({ items: sizes, laneWidth: width, lean: 1 }, { items: sizes, laneWidth: width, lean: -1 });
+          if (stagger) options.push({ items: [...sizes].reverse(), laneWidth: width, reverse: true, lean: 1 },
+            { items: [...sizes].reverse(), laneWidth: width, reverse: true, lean: -1 });
+        }
+        for (const { items, laneWidth, badge, reverse, lean } of options) {
           for (let columns = items.length; columns >= 1; columns--) {
-            const layout = pawnSlots(items, laneWidth, height, columns, stagger);
+            const layout = pawnSlots(items, laneWidth, height, columns, stagger, lean);
             if (!layout) continue;
             const smallest = Math.min(...sizes.map(item => item.width));
             const slots = layout.slots.slice(0, count);
             if (reverse) slots.reverse();
-            const intrusion = stagger ? pawnCoverage(slots) * smallest : layout.intrusion;
+            const intrusion = stagger || lean ? pawnCoverage(slots) * smallest : layout.intrusion;
             if (intrusion > smallest * .4) continue;
             let counter = badge ?? layout.slots[count];
             if (counter && slots.some(slot => overlap(slot, counter))) continue;
@@ -256,14 +260,43 @@ const cartopolyVisuals = (() => {
                 }));
               if (!counter) continue;
             }
-            const score = intrusion + (counter ? sum(slots.map(slot => overlap(slot, counter))) / 16 : 0);
-            if (!best || score < best.score) best = { slots, counter, score };
+            const fit = evaluateLayout ? evaluateLayout(slots, counter) : {};
+            if (!fit) continue;
+            const score = intrusion + (fit.flag && fit.flag.side !== 'above' ? 2 : 0) +
+              (counter ? sum(slots.map(slot => overlap(slot, counter))) / 16 : 0);
+            if (!best || score < best.score) best = { slots, counter, score, ...fit };
           }
         }
         if (best) return best;
       }
     }
     return { slots: [], counter: { ...counterSize, x: 0, y: 0 } };
+  }
+
+  function flagPlacement(slot, zone, width, height, blockers) {
+    const clamp = (value, start, end) => Math.max(start, Math.min(value, end));
+    const center = slot.x + slot.width / 2;
+    const middle = slot.y + slot.height / 2;
+    const left = zone.x;
+    const top = zone.y;
+    const right = left + zone.width - width;
+    const bottom = top + zone.height - height;
+    const attempts = [];
+    for (const preferred of [center - width / 2, center - width + 4, center - 4]) {
+      const x = clamp(preferred, left, right);
+      attempts.push({ side: 'above', x, y: slot.y - height - 4, pointer: clamp(center - x, 4, width - 4) });
+    }
+    for (const preferred of [middle - height / 2, slot.y - height + 4, slot.y + slot.height - 4]) {
+      const y = clamp(preferred, top, bottom);
+      const pointer = clamp(middle - y, 4, height - 4);
+      attempts.push({ side: 'left', x: slot.x - width - 3.5, y, pointer });
+      attempts.push({ side: 'right', x: slot.x + slot.width + 3.5, y, pointer });
+    }
+    for (const attempt of attempts) {
+      const rect = { ...attempt, width, height };
+      if (overlap(rect, zone) >= width * height - .1 && blockers.every(blocker => overlap(rect, blocker) <= .1)) return attempt;
+    }
+    return null;
   }
 
   function movementPaths(events, size) {
@@ -328,6 +361,7 @@ const cartopolyVisuals = (() => {
       layout();
     };
     document.fonts.addEventListener('loadingdone', refitAfterFonts);
+    document.addEventListener('pawnstylechange', layout);
 
     function position(node, { x, y, width, height }) {
       Object.assign(node.style, { left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px' });
@@ -368,14 +402,15 @@ const cartopolyVisuals = (() => {
       }
       measureAt(size);
       const widest = Math.max(...words.map(word => measure.measureText(word).width));
-      const fitted = widest <= width ? size : Math.max(minimum, Math.floor(size * width / widest * 100) / 100);
+      const textWidth = desktop.matches ? width - 1 : width;
+      const fitted = widest <= textWidth ? size : Math.max(minimum, Math.floor(size * textWidth / widest * 100) / 100);
       const fittedSize = fitted === size ? '' : `${fitted}px`;
       if (name.style.getPropertyValue('--fitted-name-size') !== fittedSize) {
         name.style.setProperty('--fitted-name-size', fittedSize);
       }
       measureAt(fitted);
       // Discretionary hyphens appear only on a line that actually breaks there.
-      const label = words.map(word => measure.measureText(word).width > width && Object.hasOwn(nameBreaks, word)
+      const label = words.map(word => measure.measureText(word).width > textWidth && Object.hasOwn(nameBreaks, word)
         ? nameBreaks[word].replaceAll('|', '\u00ad') : word).join(' ');
       if (name.textContent !== label) name.textContent = label;
     }
@@ -401,6 +436,9 @@ const cartopolyVisuals = (() => {
       const price = square.querySelector('.square-price');
       const tile = square.getBoundingClientRect();
       const available = () => caption.getBoundingClientRect();
+      if (desktop.matches && [name, role, price].some(label => !fitsLabel(label, tile, available()))) {
+        fitName(square, true);
+      }
       if (!fitsLabel(role, tile, available())) square.setAttribute('data-hide-role', '');
       if (!fitsLabel(price, tile, available())) square.setAttribute('data-hide-price', '');
       if (fitsLabel(name, tile, available())) return;
@@ -438,27 +476,30 @@ const cartopolyVisuals = (() => {
         const tile = square.getBoundingClientRect();
         const layer = square.querySelector('.tile-pawns');
         const sizes = desktop.matches ? (group.length >= 3 ? [28, 28] : [40, 36]) : phone.matches ? [20, 18] : null;
-        const fixedSizes = sizes && group.map(({ seat }) => sizes[Number(seat !== own)]);
+        const fixedSizes = sizes && group.map(({ seat }) => {
+          const target = sizes[Number(seat !== own)];
+          return desktop.matches ? Math.ceil(target / cartopolyPawnSkins.heightRatio(players[seat].id)) : target;
+        });
         const available = () => placeOnTile(index, group, layer, tile, fixedSizes, preferredSize, compact);
         let placement = available();
         const name = square.querySelector('.square-name');
-        if (placement.slots.length < group.length && fixedSizes) {
+        if (!desktop.matches && placement.slots.length < group.length && fixedSizes) {
           square.setAttribute('data-pawn-room', '');
           placement = available();
         }
-        if (name.getClientRects().length && (placement.slots.length < group.length ||
+        if (!desktop.matches && name.getClientRects().length && (placement.slots.length < group.length ||
             overlapsPawns(name, group, placement.badge))) {
           square.setAttribute('data-icon-only', '');
           square.removeAttribute('data-hide-price');
           placement = available();
         }
         const price = square.querySelector('.square-price');
-        if (price?.getClientRects().length && (!fitsLabel(price, tile) ||
+        if (!desktop.matches && price?.getClientRects().length && (!fitsLabel(price, tile) ||
             overlapsPawns(price, group, placement.badge, square.querySelector('.square-owner')))) {
           square.setAttribute('data-hide-price', '');
           placement = available();
         }
-        if (name.getClientRects().length && overlapsPawns(name, group, placement.badge)) {
+        if (!desktop.matches && name.getClientRects().length && overlapsPawns(name, group, placement.badge)) {
           square.setAttribute('data-icon-only', '');
           placement = available();
         }
@@ -480,38 +521,79 @@ const cartopolyVisuals = (() => {
       const size = group.length && layer.getBoundingClientRect();
       const [row, column] = boardCoordinates(index);
       let placement = { slots: [] };
+      for (const { node } of group) if (node.parentElement !== layer) layer.append(node);
+      const flag = group[0]?.seat === own ? group[0].node.querySelector('.piece-you') : null;
+      let chooseFlag;
       if (size?.width && size.height) {
         const { width, height } = size;
+        const relative = (rect) => ({ x: rect.left - size.left, y: rect.top - size.top, width: rect.width, height: rect.height });
+        const zone = relative({ left: tile.left + 1, top: tile.top + 1, width: tile.width - 2, height: tile.height - 2 });
+        const square = layer.closest('.square');
+        const owner = square.querySelector('.square-owner');
+        const ownership = owner && relative(owner.getBoundingClientRect());
+        const labels = [...square.querySelectorAll('.square-name, .square-role, .square-footer')].flatMap(label => {
+          if (!label.getClientRects().length) return [];
+          labelRange.selectNodeContents(label);
+          return [...labelRange.getClientRects()].map(relative);
+        });
+        const flagWidth = flag?.offsetWidth || 23;
+        const flagHeight = flag?.offsetHeight || 12;
+        // On the narrowest phones a side flag may extend toward the board centre.
+        const side = square.dataset.edge;
+        const insetFlag = phone.matches && innerWidth < 360 && ['left', 'right'].includes(side);
+        const flagSpace = insetFlag ? { ...zone, width: zone.width + flagWidth,
+          x: zone.x - (side === 'right' ? flagWidth : 0) } : zone;
+        chooseFlag = (slots, counter, strict) => {
+          if (!flag) return null;
+          const blockers = [...slots.slice(1), ...labels, counter, ownership].filter(Boolean);
+          return flagPlacement(slots[0], zone, flagWidth, flagHeight, blockers) ||
+            (insetFlag && flagPlacement(slots[0], flagSpace, flagWidth, flagHeight, blockers)) ||
+            (!strict && flagPlacement(slots[0], flagSpace, flagWidth, flagHeight, []));
+        };
+        const evaluateLayout = desktop.matches || (phone.matches && flag) ? (slots, counter) => {
+          if (desktop.matches && [...slots, counter].filter(Boolean).some(slot => [...labels, ownership].filter(Boolean)
+            .some(blocker => overlap(slot, blocker) > .1))) return null;
+          const flagPos = chooseFlag(slots, counter, true);
+          return !flag || flagPos ? { flag: flagPos } : null;
+        } : undefined;
+        const preferred = fixedSizes && Math.max(...fixedSizes);
+        let minimum = preferred;
+        if (desktop.matches && group.length <= 3) minimum = group.length === 3 ? 18 : 22;
+        if (phone.matches && group.length === 3) minimum = 15;
         placement = fixedSizes
-          ? placePawns(group, width, height, fixedSizes[0], fixedSizes[0], fixedSizes)
+          ? placePawns(group, width, height, preferred, minimum, fixedSizes, evaluateLayout)
           : placePawns(group, width, height, preferredSize, compact ? 12 : 15);
+        const important = group.findIndex(({ seat }) => seat === turn) + 1;
+        if (desktop.matches && group.length > 3 && placement.slots.length < important) {
+          placement = placePawns(group, width, height, preferred, 22, fixedSizes, evaluateLayout);
+        }
+        if (phone.matches && flag && placement.slots.length < group.length) {
+          const compactFit = placePawns(group, width, height, preferred, minimum, fixedSizes);
+          if (compactFit.slots.length > placement.slots.length) placement = compactFit;
+        }
       }
       const { slots, counter } = placement;
-      if (group[0]?.seat === own && slots[0] && slots.every(slot => slot.width === slots[0].width)) {
+      if (!desktop.matches && flag && !placement.flag && slots[0] && slots.every(slot => slot.width === slots[0].width)) {
         // Leave clear space above the local pawn for its flag.
         const highest = slots.reduce((best, slot, order) => slot.y < slots[best].y ? order : best, 0);
         [slots[0], slots[highest]] = [slots[highest], slots[0]];
       }
+      if (flag && slots[0]) {
+        const slot = slots[0];
+        const position = placement.flag || chooseFlag(slots, counter, false) ||
+          { x: slot.x + (slot.width - 23) / 2, y: slot.y - 16, side: 'above', pointer: 11.5 };
+        const ownNode = group[0].node;
+        ownNode.dataset.youSide = position.side;
+        ownNode.style.setProperty('--you-x', `${position.x - slot.x}px`);
+        ownNode.style.setProperty('--you-y', `${position.y - slot.y}px`);
+        ownNode.style.setProperty('--you-pointer', `${position.pointer}px`);
+      }
       for (const [order, { node }] of group.entries()) {
-        if (node.parentElement !== layer) layer.append(node);
         node.hidden = !slots[order];
         const slot = slots[order];
         if (slot) {
           position(node, slot);
           positionName(node, slot, size, tile, row, column);
-          if (order === 0 && group[0].seat === own) {
-            const flag = node.querySelector('.piece-you');
-            const halfWidth = flag.offsetWidth / 2;
-            const center = size.left + slot.x + slot.width / 2;
-            const left = tile.left + halfWidth + 1;
-            const right = tile.right - halfWidth - 1;
-            const shift = Math.max(left, Math.min(center, right)) - center;
-            // Keep the flag text within its tile, including during the turn bounce.
-            const top = tile.top + 7;
-            const overlap = Math.max(0, top + flag.offsetHeight + 1 - size.top - slot.y);
-            flag.style.setProperty('--you-flag-shift', `${shift}px`);
-            flag.style.setProperty('--you-flag-overlap', `${overlap}px`);
-          }
         }
         if (node.dataset.pieceSpace !== String(index)) node.dataset.pieceSpace = index;
         node.style.zIndex = 20 - order;
@@ -672,8 +754,8 @@ const cartopolyVisuals = (() => {
       const brightness = (level, offset) => ({ filter: `${glow} brightness(${level})`, offset });
       face.animate([brightness(1, 0), brightness(1.4, .43), brightness(1, .63), brightness(1.25, .82), brightness(1, 1)],
         { duration: 540, easing: 'ease-in-out' }).id = 'piece-turn-pulse';
-      flag.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-5px)', offset: .43 }, { transform: 'translateY(0)' }],
-        { duration: 540, easing: 'ease-in-out' }).id = 'piece-turn-bounce';
+      flag.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.7)', offset: .43 }, { filter: 'brightness(1)' }],
+        { duration: 540, easing: 'ease-in-out' }).id = 'piece-turn-flag';
     }
 
     function showName(event) {
@@ -689,6 +771,7 @@ const cartopolyVisuals = (() => {
     return { update, locate, cueTurn, dispose() {
       document.removeEventListener('click', showName, true);
       document.fonts.removeEventListener('loadingdone', refitAfterFonts);
+      document.removeEventListener('pawnstylechange', layout);
       resize.disconnect();
       for (const piece of pieces.values()) stop(piece);
       for (const dot of trails) dot.getAnimations().forEach((animation) => animation.cancel());
@@ -727,11 +810,11 @@ const cartopolyVisuals = (() => {
       <span class="spotlight-copy"><span class="spotlight-label">${label}</span>
         <strong class="spotlight-name">${escapeHtml(space.name)}</strong>
         <span class="spotlight-row"><span>Price</span><strong>${space.price ? gold(space.price) : '—'}</strong></span>
-        <span class="spotlight-row"><span>Owner</span><strong>${owner ? escapeHtml(owner.index === own ? 'You' : owner.name) : space.price ? 'Bank' : '—'}</strong></span>
+        <span class="spotlight-row"><span>Owner</span><strong${owner ? ` class="spotlight-owner" style="${pawnStyle(owner)}"` : ''}>${owner ? escapeHtml(owner.index === own ? 'You' : owner.name) : space.price ? 'Bank' : '—'}</strong></span>
         <span class="spotlight-row"><span>Standing here</span><span class="spotlight-pawns">${visitors || '—'}</span></span>
       </span></button>` : '';
     return `${spotlight}
-      <div class="board-turn">${chair ? `${token(chair)}<span><strong>${escapeHtml(chair.name)}</strong>’s turn</span>` : 'Match complete'}</div>
+      <div class="board-turn">${chair ? `${token(chair)}<span><strong style="${pawnStyle(chair)}">${escapeHtml(chair.name)}</strong>’s turn</span>` : 'Match complete'}</div>
       <p class="board-last">${escapeHtml(last)}</p>`;
   }
 

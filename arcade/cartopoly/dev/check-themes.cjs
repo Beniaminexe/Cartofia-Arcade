@@ -14,7 +14,8 @@ const { easterSunday, seasonIncludes } = require('../theme-dates.js');
 const boardViews = ['board', 'trade', 'property', 'results'];
 const socialOnly = process.argv.includes('--social-only');
 const verifyOnly = process.argv.includes('--verify-only');
-const pawnPreview = process.env.CARTOPOLY_PAWN_PREVIEW === 'figurines' ? '?pawns=figurines' : '';
+const pawnPreview = process.env.CARTOPOLY_PAWN_PREVIEW;
+const pawnQuery = pawnPreview ? `?${new URLSearchParams({ pawns: pawnPreview })}` : '';
 const live = process.argv.includes('--live');
 const sizes = [[1280, 800], [390, 844], [844, 390]];
 const liveSizes = [[1280, 800], [1366, 768], [1920, 1080], [1024, 768], [390, 844], [844, 390]];
@@ -23,6 +24,10 @@ const socialOut = join(__dirname, 'shots', 'social');
 const aa = 4.5;
 const previewYear = 2026;
 const tileLabels = '.square-name, .square-price, .square-lock > span, .portrait-price';
+const boardFonts = {
+  tabletop: [['.square-name', 'Nunito'], ['.board-wordmark', 'Lilita One']],
+  'spud-farm': [['.square-name', 'Baloo 2']],
+};
 const browser = process.env.CHROMIUM_PATH || [
   ...[process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean)
     .flatMap((dir) => [join(dir, 'Google', 'Chrome', 'Application', 'chrome.exe'), join(dir, 'Microsoft', 'Edge', 'Application', 'msedge.exe')]),
@@ -104,6 +109,7 @@ async function openTab(send, browserContextId) {
   async function load(date, view = 'board', run) {
     const url = pathToFileURL(join(__dirname, 'mockup.html'));
     url.searchParams.set('date', date);
+    if (pawnPreview) url.searchParams.set('pawns', pawnPreview);
     if (run) url.searchParams.set('check', run);
     url.hash = view;
     const result = await call('Page.navigate', { url: url.href });
@@ -129,6 +135,23 @@ function chooseTheme(id) {
   const picker = document.getElementById('board-palette');
   picker.value = id;
   picker.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+async function assertBoardFonts(tab, theme) {
+  const expected = boardFonts[theme.id] ?? [];
+  const available = await tab.evaluate(`(async () => {
+    const checks = await Promise.all(${JSON.stringify(expected)}.map(async ([selector, family]) => {
+      const { fontFamily, fontSize, fontWeight } = getComputedStyle(document.querySelector(selector));
+      const primary = fontFamily.split(',')[0].replaceAll('"', '').trim();
+      const faces = await document.fonts.load(fontWeight + ' ' + fontSize + ' "' + family + '"');
+      return primary === family && faces.some(face => face.status === 'loaded');
+    }));
+    await document.fonts.ready;
+    return checks;
+  })()`);
+  for (const [index, [selector, family]] of expected.entries()) {
+    assert.ok(available[index], `${theme.name} loads its local ${family} font for ${selector}`);
+  }
 }
 
 function recordTileLabels(highlightGroup, selector) {
@@ -446,6 +469,7 @@ async function run() {
         await tab.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
         await tab.load(date);
         if (!season) await tab.evaluate(`(${chooseTheme})(${JSON.stringify(theme.id)})`);
+        await assertBoardFonts(tab, theme);
         const state = await tab.evaluate(`(${pickerSnapshot})()`);
         assert.equal(state.active, theme.id);
         assert.deepEqual(state.available, themes.filter((entry) => !entry.season || seasonIncludes(entry.season, date))
@@ -565,8 +589,10 @@ async function runLive() {
           };`,
         });
         await tab.resize(...liveSizes[0]);
-        await tab.navigate(`${stack.origin}/arcade/cartopoly/${pawnPreview}`);
+        await tab.navigate(`${stack.origin}/arcade/cartopoly/${pawnQuery}`);
         await tab.wait(`document.querySelector('#room-identity-name')?.textContent`, 'Cartopoly welcome');
+        assert.equal(await tab.evaluate('cartopolyPawnSkins.current'),
+          pawnPreview || await tab.evaluate('cartopolyPawnSkins.defaultSkinId'));
         await tab.click('#create-room');
         await tab.wait(`document.querySelector('#room-lobby')`, 'live lobby');
         await tab.click('[data-pick-pawn="crown"]');
@@ -593,8 +619,8 @@ async function runLive() {
         assert.ok(view.state.players.every(({ position }) => position === 0), 'four pawns begin on Harvest');
         assert.equal(new Set(Object.values(view.state.properties).map(({ owner }) => owner).filter(owner => owner !== null)).size, 4);
         await tab.wait(`document.querySelector('.bank-medallion img').naturalWidth > 0`, 'shared Tofi artwork');
-        await tab.evaluate('document.fonts.ready.then(() => true)');
         if (!season) await tab.evaluate(`(${chooseTheme})(${JSON.stringify(theme.id)})`);
+        await assertBoardFonts(tab, theme);
         const state = await tab.evaluate(`(${pickerSnapshot})()`);
         assert.equal(state.active, theme.id);
         assert.deepEqual(state.available, themes.filter((entry) => !entry.season || seasonIncludes(entry.season, date))

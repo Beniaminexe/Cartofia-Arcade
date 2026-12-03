@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0d0a1c">
   <title>Cartopoly · Cartofia Arcade</title>
   <link rel="icon" href="../../../assets/icons/icon-192.png">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&amp;family=Lilita+One&amp;family=Nunito:wght@700;800&amp;display=swap">
   <link rel="stylesheet" href="../../../assets/site.css">
+  <link rel="stylesheet" href="../fonts.css">
   <link rel="stylesheet" href="../presentation.css">
   <link rel="stylesheet" href="../theme-decorations.css">
   <link rel="stylesheet" href="../social.css">
@@ -17,6 +17,7 @@
   <script src="../theme-dates.js" defer></script>
   <script src="../theme-picker.js" defer></script>
   <script src="../art/marks.js" defer></script>
+  <script src="../pawn-skins.js" defer></script>
   <script src="../visuals.js" defer></script>
   <script src="board-data.js" defer></script>
   <script src="../social.js" defer></script>
@@ -82,6 +83,10 @@
         Board theme
         <select id="board-palette"></select>
       </label>
+      <details class="pawn-style-menu" id="pawn-style-menu">
+        <summary><span>Pawn style</span><span class="pawn-style-current"></span></summary>
+        <div class="pawn-style-menu-options panel" role="group" aria-label="Pawn style"></div>
+      </details>
     </div>
   </nav>
 </body>

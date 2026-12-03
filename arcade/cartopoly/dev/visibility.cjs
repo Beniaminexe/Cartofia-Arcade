@@ -65,6 +65,11 @@ async function inspectVisibility(seat, turn, positions, pawns, names, location, 
         observer.observe(flag);
       });
       check(isIntersecting && inside(box, clipped), `space ${positions[seat]}: the whole YOU flag clears ancestor clipping and the viewport`);
+      const face = part(own, '.piece-face').getBoundingClientRect();
+      check(area(intersection(box, face)) < .1, `space ${positions[seat]}: the YOU flag clears the local pawn art`);
+      const side = own.dataset.youSide;
+      check(side === 'above' ? box.bottom < face.top : side === 'left' ? box.right < face.left :
+        side === 'right' && box.left > face.right, `space ${positions[seat]}: the YOU flag has space above or beside the art`);
       const corners = [box.left + 2, box.right - 2].flatMap(x => [box.top + 2, box.bottom - 2].map(y => [x, y]));
       check(corners.every(([x, y]) => flag.contains(document.elementFromPoint(x, y))),
         `space ${positions[seat]}: all four inner corners hit the YOU flag`);
@@ -94,16 +99,16 @@ async function inspectVisibility(seat, turn, positions, pawns, names, location, 
     const pawn = cartopolyVisuals.pawn(pawns[playerSeat]);
     const face = part(piece, '.piece-face');
     let minimum = fallbackMinimum;
-    if (wideLandscape || phonePortrait) {
-      const [local, other] = wideLandscape ? (count >= 3 ? [28, 28] : [40, 36]) : [20, 18];
-      minimum = piece === own ? local : other;
-    }
+    if (wideLandscape) minimum = count >= 3 ? 18 : 22;
+    if (phonePortrait) minimum = count === 3 ? 15 : piece === own ? 20 : 18;
     const faceBounds = face.getBoundingClientRect();
-    check(faceBounds.height >= minimum - .1 && Math.abs(faceBounds.width - faceBounds.height * 60 / 72) < .1,
-      `piece ${playerSeat} on space ${position} is ${faceBounds.width}×${faceBounds.height}px (minimum height ${minimum}px, 5:6 ratio)`);
+    const ratio = cartopolyPawnSkins.ratio;
+    check(faceBounds.height >= minimum - .1 && Math.abs(faceBounds.width - faceBounds.height * ratio) < .1,
+      `piece ${playerSeat} on space ${position} is ${faceBounds.width.toFixed(2)}×${faceBounds.height.toFixed(2)}px (target height ${minimum}px)`);
     const row = document.querySelector(`.player[data-social-player="${playerSeat}"] .pawn-token`);
-    check(piece.dataset.pawn === pawn.id && face?.src === pawn.src &&
-      part(row, '.pawn-image')?.src === pawn.src &&
+    const { src } = cartopolyPawnSkins.render(pawn.id);
+    check(piece.dataset.pawn === pawn.id && face?.src === src &&
+      part(row, '.pawn-image')?.src === src &&
       getComputedStyle(face).getPropertyValue('--player') === getComputedStyle(row).getPropertyValue('--player'),
       `piece ${playerSeat} matches its player-list counterpart`);
     check(face?.naturalWidth > 0 && face.alt === pawn.alt && part(row, '.pawn-image')?.alt === pawn.alt,
@@ -203,7 +208,7 @@ function inspectOwnership(properties, pawns) {
     const framed = ['Top', 'Right', 'Bottom', 'Left'].every(side => parseFloat(frame[`border${side}Width`]) >= 3 &&
       frame[`border${side}Style`] === 'solid' && frame[`border${side}Color`] === pawnColor);
     if (tile.dataset.owner !== String(owner) || tile.dataset.ownerPawn !== pawn.id ||
-        badge?.src !== pawn.src || badge.alt !== pawn.alt || !badge.getBoundingClientRect().width || !framed ||
+        badge?.src !== cartopolyPawnSkins.render(pawn.id).src || badge.alt !== pawn.alt || !badge.getBoundingClientRect().width || !framed ||
         style.getPropertyValue('--player').trim().toLowerCase() !== pawn.color.toLowerCase() ||
         tile.classList.contains('mortgaged') !== mortgaged ||
         style.backgroundImage.includes('repeating-linear-gradient') !== mortgaged) {
@@ -242,6 +247,7 @@ function inspectBoardLayout() {
   if (!board) return ['Live board is missing'];
   const boardRect = board.getBoundingClientRect();
   const landscape = innerWidth > innerHeight;
+  const wideLandscape = landscape && innerWidth >= 1280;
   const compactPortrait = !landscape && innerWidth <= 680;
   const check = (pass, detail) => { if (!pass) issues.push(detail); };
   const visible = (node) => node?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
@@ -299,15 +305,29 @@ function inspectBoardLayout() {
 
   const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > .5 &&
     Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > .5;
-  const pieceParts = [...board.querySelectorAll('.board-piece:not([hidden]), .board-piece:not([hidden]) .piece-you, .board-piece:not([hidden]) .piece-name')]
+  const pieceParts = [...board.querySelectorAll('.board-piece:not([hidden]), .board-piece:not([hidden]) .piece-you, .board-piece:not([hidden]) .piece-name, .pawn-overflow')]
     .filter(visible).map(node => ({
-      seat: node.closest('.board-piece').dataset.socialPiece,
+      seat: node.closest('.board-piece')?.dataset.socialPiece ?? 'overflow badge',
       rect: node.getBoundingClientRect(),
     }));
   for (const tile of board.querySelectorAll('.square')) {
     const index = tile.dataset.space;
     const lines = names.get(tile) || [];
     check(tile.hasAttribute('data-icon-only') === !lines.length, `space ${index} has a name or uses the icon-only treatment`);
+    if (wideLandscape) {
+      const label = tile.querySelector('.square-name').textContent.replaceAll('\u00ad', '');
+      check(lines.length > 0, `space ${index} (${label}) keeps its name at desktop width`);
+      if (label === 'Tractor' && Number(tile.dataset.occupants) === 2) {
+        for (const caption of ['.square-role', '.square-price']) {
+          const node = tile.querySelector(caption);
+          check(visible(node) && node.getBoundingClientRect().width > 0, `Tractor keeps its ${node.textContent} caption with two pawns`);
+          if (!visible(node)) continue;
+          range.selectNodeContents(node);
+          check([...range.getClientRects()].every(line => pieceParts.every(({ rect }) => !overlap(rect, line))),
+            `pawns clear the Tractor ${node.textContent} caption`);
+        }
+      }
+    }
     if (!lines.length || tile.dataset.occupants === '0') {
       check(visible(tile.querySelector('.square-art')), `space ${index} shows its icon`);
     }

@@ -287,13 +287,20 @@ const cartopolyRooms = (() => {
             <button type="button" class="button primary" id="start-match" hidden>Start match</button>
           </div>
         </section>
-        <section class="panel scene-panel pawn-select" aria-labelledby="pawn-select-title">
-          <h2 id="pawn-select-title">Choose your pawn</h2>
-          <div class="pawn-picker" role="group" aria-labelledby="pawn-select-title"></div>
-        </section>
+        <div class="lobby-pawn-controls">
+          <section class="panel scene-panel pawn-select" aria-labelledby="pawn-select-title">
+            <h2 id="pawn-select-title">Choose your pawn</h2>
+            <div class="pawn-picker" role="group" aria-labelledby="pawn-select-title"></div>
+          </section>
+          <section class="panel scene-panel pawn-select" aria-labelledby="pawn-style-title">
+            <h2 id="pawn-style-title">Pawn style</h2>
+            <div class="pawn-style-options" role="group" aria-labelledby="pawn-style-title"></div>
+          </section>
+        </div>
       </div>`;
       table = scene.querySelector('#room-lobby');
       pawnPicker(table.querySelector('.pawn-picker'));
+      cartopolyPawnSkins.mountPreviews(table.querySelector('.pawn-style-options'), cartopolyVisuals.pieces.map(({ id }) => id));
       table.querySelector('#room-code').textContent = room.code;
       table.querySelector('#copy-invite').addEventListener('click', () => copyInvite(room.code, table.querySelector('#invite-status')));
       table.querySelector('#leave-room').addEventListener('click', () => cartopolyClient.leave());

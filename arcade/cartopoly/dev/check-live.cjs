@@ -9,7 +9,8 @@ const { assertBoardLayout, assertOwnership, assertTextLayout, assertVisibility }
 
 const shots = process.env.CARTOPOLY_SCREENSHOTS_DIR || join(__dirname, 'shots', 'live');
 const verifyOnly = process.argv.includes('--verify-only');
-const pawnPreview = process.env.CARTOPOLY_PAWN_PREVIEW === 'figurines' ? 'figurines' : '';
+const pawnPreview = process.env.CARTOPOLY_PAWN_PREVIEW || 'crew';
+assert.match(pawnPreview, /^[a-z][a-z0-9-]*$/, 'Invalid pawn skin id');
 const gamePath = '/arcade/cartopoly/';
 const action = (type) => `[data-action="${type}"]`;
 const close = `#sheet ${action('close')}`;
@@ -121,7 +122,7 @@ async function withStack(browser, options, run) {
     await run(stack.origin, async () => {
       const page = await browser.newPage();
       pages.push(page);
-      if (pawnPreview) await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `
+      if (pawnPreview !== 'crew') await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `
         if (location.pathname === '${gamePath}') {
           const url = new URL(location.href);
           url.searchParams.set('pawns', '${pawnPreview}');
@@ -745,13 +746,50 @@ async function settleBoard(page, width, height) {
   await page.evaluate('scrollTo(0, 0); new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
 }
 
+async function measurePawnHeights(page, context) {
+  const measurements = await page.evaluate(`(async () => {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    return Promise.all([...document.querySelectorAll('.board-piece:not([hidden]) .piece-face')].map(async img => {
+      await img.decode();
+      const { width, height } = img.getBoundingClientRect();
+      const scale = 4;
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      let first = canvas.height;
+      let last = 0;
+      for (let i = 3; i < data.length; i += 4) {
+        if (data[i] < 180) continue;
+        const y = Math.floor(i / (4 * canvas.width));
+        first = Math.min(first, y);
+        last = Math.max(last, y);
+      }
+      const square = img.closest('.square');
+      const target = Number(square.dataset.occupants) >= 3 ? 28 : img.closest('.is-you') ? 40 : 36;
+      return { pawn: img.dataset.pawnArt, space: Number(square.dataset.space), art: (last - first + 1) / scale, target };
+    }));
+  })()`);
+  assert.ok(measurements.every(({ art }) => art > 0), `${context}: every visible pawn has drawn art`);
+  console.log(`${context} pawn heights (actual / target px): ${measurements.map(({ pawn, space, art, target }) =>
+    `${pawn} on ${space} ${art}/${target}`).join(', ')}`);
+  for (const { pawn, art, target } of measurements) {
+    if (pawnPreview === 'crew' || target === 28) {
+      assert.ok(art >= target - .25, `${context}: ${pawn} measures ${art}px against ${target}px`);
+    }
+  }
+}
+
 async function assertPawns(page, view, context) {
   try {
     await assertVisibility(page, view, context);
   } catch (error) {
     console.error('Pawn zones:', await page.evaluate(`[...document.querySelectorAll('.board-piece')].map(piece => {
       const zone = piece.parentElement.getBoundingClientRect();
-      return [piece.dataset.pieceSpace, piece.hidden, zone.width, zone.height];
+      const art = piece.getBoundingClientRect();
+      return [piece.dataset.pieceSpace, piece.hidden, [zone.x, zone.y, zone.width, zone.height],
+        [art.x, art.y, art.width, art.height]];
     })`));
     throw error;
   }
@@ -843,7 +881,7 @@ async function assertDeed(page, view, index) {
   assert.ok(deed.groupBand && deed.groupBand !== 'rgba(0, 0, 0, 0)', `${space.name} shows a colour band`);
   const owner = view.state.seats[asset.owner];
   assert.equal(deed.owner, owner?.name ?? 'Bank');
-  assert.equal(deed.pawn, owner ? await page.evaluate(`cartopolyVisuals.pawn(${JSON.stringify(owner.pawn)}).src`) : undefined);
+  assert.equal(deed.pawn, owner ? await page.evaluate(`cartopolyPawnSkins.render(${JSON.stringify(owner.pawn)}).src`) : undefined);
   const rentAmount = space.kind === 'utility' ? (amount) => `${amount}× dice` : money;
   assert.equal(deed.values['List price'], money(space.price));
   assert.equal(deed.values['Rent now'], asset.rent_now == null ? undefined : rentAmount(asset.rent_now));
@@ -899,7 +937,7 @@ async function assertBoardContext(page, view) {
   const chair = view.state.seats[view.state.current_seat];
   assert.equal(centre.name, view.board.spaces[ownPosition].name);
   assert.ok(centre.turn.includes(chair.name));
-  assert.equal(centre.pawn, await page.evaluate(`cartopolyVisuals.pawn(${JSON.stringify(chair.pawn)}).src`));
+  assert.equal(centre.pawn, await page.evaluate(`cartopolyPawnSkins.render(${JSON.stringify(chair.pawn)}).src`));
   assert.match(centre.last, /moved|paid|rolled|bought|drew|collected/i);
 }
 
@@ -943,17 +981,27 @@ async function boardV2(origin, newPage) {
     const images = [...document.querySelectorAll('.pawn-picker img')];
     return images.length === 6 && images.every((img, index) => {
       const pawn = cartopolyVisuals.pieces[index];
-      return img.naturalWidth && img.alt === pawn.alt && img.src === pawn.src &&
-        (!'${pawnPreview}' || new URL(img.src).pathname.includes('/pawns-v3/figurines/'));
+      return img.naturalWidth && img.alt === pawn.alt && img.src === cartopolyPawnSkins.render(pawn.id).src &&
+        img.dataset.pawnSkin === '${pawnPreview}';
     });
   })()`, 'six accessible pawn previews in the selected set');
-  await settleBoard(host, 1280, 800);
-  await host.evaluate(`(() => {
-    const picker = document.querySelector('.pawn-select');
-    const dock = document.querySelector('.live-dock');
-    scrollBy({ top: picker.getBoundingClientRect().bottom - dock.getBoundingClientRect().top + 8, behavior: 'instant' });
-  })()`);
-  await save(host, `v3/lobby-picker-1280x800${pawnPreview ? '-figurines' : ''}`);
+  await host.wait(`(() => {
+    const styles = [...document.querySelectorAll('.pawn-style-choice')];
+    return styles.length === Object.keys(cartopolyPawnSkins.skins).length && styles.every(choice => {
+      const art = [...choice.querySelectorAll('img')];
+      return art.length === 6 && new Set(art.map(img => img.dataset.pawnArt)).size === 6 &&
+        art.every(img => img.naturalWidth && img.dataset.pawnSkin === choice.dataset.pawnStyle);
+    });
+  })()`, 'all six pawns previewed in all four skins');
+  if (pawnPreview === 'crew') {
+    await settleBoard(host, 1280, 800);
+    await host.evaluate(`(() => {
+      const previews = [...document.querySelectorAll('.pawn-picker, .pawn-style-options')];
+      const bottom = Math.max(...previews.map(preview => preview.getBoundingClientRect().bottom));
+      scrollBy(0, bottom - document.querySelector('.live-dock').getBoundingClientRect().top + 4);
+    })()`);
+    await save(host, 'v3/lobby-skins-1280x800');
+  }
   await host.click('#start-match');
   const start = await waitMessage(host, ({ type }) => type === 'match_start', 'live board-v2 match');
   assert.deepEqual(start.state.seats.map(({ pawn }) => pawn), pawns);
@@ -968,6 +1016,7 @@ async function boardV2(origin, newPage) {
   const positions = [6, 21, 14, 6];
   const spread = await playUntil(players, host, start, 'the opening positions', state =>
     state.phase === 'roll' && state.players.every((player, seat) => player.position === positions[seat]), 24);
+  assert.match(start.board.spaces[6].name, /Spud Express.*Tractor/);
   const ownership = new Set(Object.values(spread.state.properties).map(({ owner }) => owner).filter(owner => owner !== null));
   assert.equal(ownership.size, 4, 'Every player owns titles in the live capture');
   assert.equal(spread.state.properties[6].owner, spread.you_seat, 'Stefan stands on his own title');
@@ -1004,27 +1053,36 @@ async function boardV2(origin, newPage) {
     }
   }
 
-  const captures = pawnPreview
-    ? [['tabletop', 1280, 800]]
-    : [['tabletop', 1280, 800], ['tabletop', 390, 844], ['tabletop', 844, 390],
-      ['spud-farm', 1280, 800], ['spud-farm', 390, 844]];
+  const captures = [['tabletop', 1280, 800], ['tabletop', 390, 844], ['tabletop', 844, 390], ['spud-farm', 1280, 800]];
   for (const [theme, width, height] of captures) {
     await pickTheme(host, theme);
     await settleBoard(host, width, height);
-    const name = `${theme}-${width}x${height}${pawnPreview ? '-figurines' : ''}`;
+    assert.ok(await host.evaluate(`['#leave-match', '#board-palette', '#pawn-style-menu'].every(selector => {
+      const { left, right } = document.querySelector(selector).getBoundingClientRect();
+      return left >= 0 && right <= innerWidth;
+    })`), 'The live dock fits the leave button and both view pickers');
+    const name = `${theme}-${width}x${height}${pawnPreview === 'crew' ? '' : '-' + pawnPreview}`;
     await assertBoardLayout(host, name);
     await assertTextLayout(host, name);
     await assertPawns(host, spread, name);
     await assertOwnership(host, spread, name);
-    await save(host, `v3/${name}`);
+    if (width === 1280) await measurePawnHeights(host, name);
+    if (pawnPreview === 'crew' || (theme === 'tabletop' && width === 1280)) await save(host, `v3/${name}`);
   }
-  if (!pawnPreview) {
+  if (pawnPreview === 'crew') {
     await pickTheme(host, 'tabletop');
     await settleBoard(host, 1280, 800);
-    await host.click('.board-spotlight');
-    await assertDeed(host, spread, positions[spread.you_seat]);
-    await saveSheet(host, 'v3/tile-card-tabletop-1280x800');
-    await host.click(close);
+    await host.click('#pawn-style-menu > summary');
+    await save(host, 'v3/game-skin-menu-1280x800');
+    const messageCount = host.messages.length;
+    await host.click('#pawn-style-menu [data-pawn-style="classic"]');
+    assert.equal(await host.evaluate(`localStorage.getItem('cartopoly-pawn-style')`), 'classic');
+    assert.equal(await friends[0].evaluate('cartopolyPawnSkins.current'), 'crew');
+    assert.equal(host.messages.length, messageCount, 'Changing style leaves the shared match alone');
+    await host.wait(`[...document.querySelectorAll('[data-pawn-art]')].every(img => img.dataset.pawnSkin === 'classic' && img.naturalWidth)`,
+      'all game pawn instances update immediately');
+    await host.click('#pawn-style-menu > summary');
+    await host.click('#pawn-style-menu [data-pawn-style="crew"]');
   }
 
   await pickTheme(host, 'christmas');
@@ -1080,20 +1138,20 @@ async function boardV2(origin, newPage) {
   await assertBoard(host);
   assert.ok(!await host.evaluate(visible(help)), 'How to play stays dismissed on return');
   assert.equal(latest(host, matchView).match_id, start.match_id);
-  if (!pawnPreview && !verifyOnly) {
-    // Four players cannot occupy two different titles in groups of two and three at once.
-    const tripleSpace = ({ players }) => players.find(({ position }) =>
-      players.filter(player => !player.bankrupt && player.position === position).length === 3)?.position;
-    const crowded = await playUntil(players, host, spread, 'three pawns sharing a live space',
-      state => tripleSpace(state) !== undefined, 160);
-    await pickTheme(host, 'tabletop');
-    await settleBoard(host, 1280, 800);
-    await host.wait(`document.querySelector('.game').dataset.seq === '${crowded.seq}' &&
-      !document.querySelector('.board-piece[data-moving], .piece-trail')`, 'settled live trio');
-    await assertPawns(host, crowded, 'three pawns sharing a live space');
-    await assertOwnership(host, crowded, 'ownership in the live trio capture');
-    await save(host, 'v3/tabletop-three-pawns-1280x800');
-  }
+  // Capture a second turn of the same match for three pawns on another space.
+  const tripleSpace = ({ players }) => players.find(({ position }) =>
+    players.filter(player => !player.bankrupt && player.position === position).length === 3)?.position;
+  const crowded = await playUntil(players, host, spread, 'three pawns sharing a live space',
+    state => tripleSpace(state) !== undefined && tripleSpace(state) !== positions[0], 160);
+  await pickTheme(host, 'tabletop');
+  await settleBoard(host, 1280, 800);
+  await host.wait(`document.querySelector('.game').dataset.seq === '${crowded.seq}' &&
+    !document.querySelector('.board-piece[data-moving], .piece-trail')`, 'settled live trio');
+  await assertPawns(host, crowded, 'three pawns sharing a live space');
+  await assertBoardLayout(host, 'three pawns sharing a live space');
+  await assertOwnership(host, crowded, 'ownership in the live trio capture');
+  await measurePawnHeights(host, `tabletop-trio-${pawnPreview}`);
+  if (pawnPreview === 'crew') await save(host, 'v3/tabletop-three-pawns-1280x800');
   console.log('PASS four-player live board layouts, ownership, title data, keyboard and touch, first-match help and start card');
 }
 
