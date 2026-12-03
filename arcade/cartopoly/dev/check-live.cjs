@@ -9,6 +9,7 @@ const { assertBoardLayout, assertOwnership, assertTextLayout, assertVisibility }
 
 const shots = process.env.CARTOPOLY_SCREENSHOTS_DIR || join(__dirname, 'shots', 'live');
 const verifyOnly = process.argv.includes('--verify-only');
+const pawnPreview = process.env.CARTOPOLY_PAWN_PREVIEW === 'figurines' ? 'figurines' : '';
 const gamePath = '/arcade/cartopoly/';
 const action = (type) => `[data-action="${type}"]`;
 const close = `#sheet ${action('close')}`;
@@ -43,7 +44,7 @@ async function input(page, selector, value) {
 }
 
 async function save(page, name) {
-  if (verifyOnly || (!name.startsWith('board-v2/') && !process.env.CARTOPOLY_SCREENSHOTS_DIR)) return;
+  if (verifyOnly || (!name.startsWith('v3/') && !process.env.CARTOPOLY_SCREENSHOTS_DIR)) return;
   await page.evaluate('document.fonts.ready.then(() => true)');
   const path = join(shots, `${name}.png`);
   mkdirSync(dirname(path), { recursive: true });
@@ -120,6 +121,13 @@ async function withStack(browser, options, run) {
     await run(stack.origin, async () => {
       const page = await browser.newPage();
       pages.push(page);
+      if (pawnPreview) await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `
+        if (location.pathname === '${gamePath}') {
+          const url = new URL(location.href);
+          url.searchParams.set('pawns', '${pawnPreview}');
+          history.replaceState(null, '', url);
+        }
+      ` });
       return page;
     });
     for (const page of pages) {
@@ -458,7 +466,7 @@ async function multiplayer(origin, newPage) {
   assert.deepEqual(joined.seats.filter(Boolean).map(({ pawn }) => pawn), ['sprout', 'wedge']);
   await alice.wait(`document.querySelector('#start-match').disabled &&
     document.querySelector('.room-status').textContent === 'Waiting for Bob to be ready.'`, 'named readiness blocker');
-  await alice.wait(`document.querySelectorAll('.pawn-picker .pawn-preview .pawn-mark path[d]').length === 6`, 'six illustrated lobby choices');
+  await alice.wait(`[...document.querySelectorAll('.pawn-picker .pawn-preview img')].filter(img => img.naturalWidth && img.alt.endsWith(' pawn')).length === 6`, 'six illustrated lobby choices');
   for (const [page, seat, pawn] of [[alice, 0, 'crown'], [bob, 1, 'tractor']]) {
     const change = page.messages.length;
     await page.click(`[data-pick-pawn="${pawn}"]`);
@@ -771,23 +779,22 @@ async function assertThreePawns(page, view) {
   await page.evaluate(`cartopolyGame.render(${JSON.stringify({ ...view, board: undefined })}, ${JSON.stringify(view.board)})`);
 }
 
-async function playOpening(players, host, start) {
-  const positions = [6, 21, 14, 6];
+async function playUntil(players, host, start, description, reached, limit) {
   let view = start;
-  for (let move = 0; move < 24; move++) {
-    if (view.state.phase === 'roll' && view.state.players.every((player, seat) => player.position === positions[seat])) {
-      return { ...view, board: start.board };
-    }
+  for (let move = 0; move < limit; move++) {
+    if (reached(view.state)) return { ...view, board: start.board };
     const page = players[view.state.decision_seat];
     const sequence = view.seq;
-    const decision = await waitMessage(page, (message) => matchView(message) && message.seq === sequence, 'opening decision');
-    const intent = decision.you.legal_actions.find(({ type }) => ['roll', 'buy', 'end_turn'].includes(type));
-    assert.ok(intent, `Expected an opening action during ${view.state.phase}`);
+    const decision = await waitMessage(page, (message) => matchView(message) && message.seq === sequence, 'live decision');
+    const actions = decision.you.legal_actions;
+    const intent = actions.find(({ type }) => ['roll', 'buy', 'end_turn'].includes(type))
+      ?? actions.find(({ type }) => ['decline', 'pass_bid'].includes(type));
+    assert.ok(intent, `Expected an action during ${view.state.phase} while playing to ${description}`);
     const mark = host.messages.length;
     assert.ok(await page.evaluate(`cartopolyClient.action(${JSON.stringify(intent)})`));
-    view = await waitMessage(host, (message) => matchView(message) && message.seq > sequence, 'opening move', mark);
+    view = await waitMessage(host, (message) => matchView(message) && message.seq > sequence, 'live move', mark);
   }
-  throw new Error('The four-player match did not reach the expected live positions.');
+  throw new Error(`The four-player match did not reach ${description}.`);
 }
 
 async function assertDeed(page, view, index) {
@@ -821,7 +828,7 @@ async function assertDeed(page, view, index) {
       role: sheet.querySelector('.sheet-head .eyebrow').textContent,
       groupBand: band && getComputedStyle(band).backgroundColor,
       owner: sheet.querySelector('.sheet-owner strong')?.textContent,
-      pawn: sheet.querySelector('.sheet-owner .pawn-mark path')?.getAttribute('d'),
+      pawn: sheet.querySelector('.sheet-owner .pawn-image')?.src,
       values: Object.fromEntries(rows.map(row => [row.firstElementChild.textContent, row.lastElementChild.textContent])),
       rents: [...sheet.querySelectorAll('.deed-rents tbody tr')].map(row =>
         [row.firstElementChild.textContent.trim(), row.lastElementChild.textContent.trim()]),
@@ -836,7 +843,7 @@ async function assertDeed(page, view, index) {
   assert.ok(deed.groupBand && deed.groupBand !== 'rgba(0, 0, 0, 0)', `${space.name} shows a colour band`);
   const owner = view.state.seats[asset.owner];
   assert.equal(deed.owner, owner?.name ?? 'Bank');
-  assert.equal(deed.pawn, owner ? await page.evaluate(`cartopolyVisuals.pawn(${JSON.stringify(owner.pawn)}).mark`) : undefined);
+  assert.equal(deed.pawn, owner ? await page.evaluate(`cartopolyVisuals.pawn(${JSON.stringify(owner.pawn)}).src`) : undefined);
   const rentAmount = space.kind === 'utility' ? (amount) => `${amount}× dice` : money;
   assert.equal(deed.values['List price'], money(space.price));
   assert.equal(deed.values['Rent now'], asset.rent_now == null ? undefined : rentAmount(asset.rent_now));
@@ -885,14 +892,14 @@ async function assertBoardContext(page, view) {
     return {
       name: spot.querySelector('.spotlight-name').textContent,
       turn: turn.textContent.trim(),
-      pawn: turn.querySelector('.pawn-mark path')?.getAttribute('d'),
+      pawn: turn.querySelector('.pawn-image')?.src,
       last: document.querySelector('.board-last').textContent.trim(),
     };
   })()`);
   const chair = view.state.seats[view.state.current_seat];
   assert.equal(centre.name, view.board.spaces[ownPosition].name);
   assert.ok(centre.turn.includes(chair.name));
-  assert.equal(centre.pawn, await page.evaluate(`cartopolyVisuals.pawn(${JSON.stringify(chair.pawn)}).mark`));
+  assert.equal(centre.pawn, await page.evaluate(`cartopolyVisuals.pawn(${JSON.stringify(chair.pawn)}).src`));
   assert.match(centre.last, /moved|paid|rolled|bought|drew|collected/i);
 }
 
@@ -932,6 +939,21 @@ async function boardV2(origin, newPage) {
     await page.wait(`document.querySelector('${choice}')?.getAttribute('aria-pressed') === 'true'`, `${pawns[seat]} reserved`);
     if (seat) await page.click('[data-ready]');
   }
+  await host.wait(`(() => {
+    const images = [...document.querySelectorAll('.pawn-picker img')];
+    return images.length === 6 && images.every((img, index) => {
+      const pawn = cartopolyVisuals.pieces[index];
+      return img.naturalWidth && img.alt === pawn.alt && img.src === pawn.src &&
+        (!'${pawnPreview}' || new URL(img.src).pathname.includes('/pawns-v3/figurines/'));
+    });
+  })()`, 'six accessible pawn previews in the selected set');
+  await settleBoard(host, 1280, 800);
+  await host.evaluate(`(() => {
+    const picker = document.querySelector('.pawn-select');
+    const dock = document.querySelector('.live-dock');
+    scrollBy({ top: picker.getBoundingClientRect().bottom - dock.getBoundingClientRect().top + 8, behavior: 'instant' });
+  })()`);
+  await save(host, `v3/lobby-picker-1280x800${pawnPreview ? '-figurines' : ''}`);
   await host.click('#start-match');
   const start = await waitMessage(host, ({ type }) => type === 'match_start', 'live board-v2 match');
   assert.deepEqual(start.state.seats.map(({ pawn }) => pawn), pawns);
@@ -943,7 +965,9 @@ async function boardV2(origin, newPage) {
     .some(({ id }) => id === 'piece-turn-pulse')`), 'A local turn opens with a pawn pulse');
   await Promise.all(players.map(dismissOnboarding));
   assert.equal(await host.evaluate(`localStorage.getItem('cartopoly-how-to-play')`), 'seen');
-  const spread = await playOpening(players, host, start);
+  const positions = [6, 21, 14, 6];
+  const spread = await playUntil(players, host, start, 'the opening positions', state =>
+    state.phase === 'roll' && state.players.every((player, seat) => player.position === positions[seat]), 24);
   const ownership = new Set(Object.values(spread.state.properties).map(({ owner }) => owner).filter(owner => owner !== null));
   assert.equal(ownership.size, 4, 'Every player owns titles in the live capture');
   assert.equal(spread.state.properties[6].owner, spread.you_seat, 'Stefan stands on his own title');
@@ -978,6 +1002,29 @@ async function boardV2(origin, newPage) {
       await assertDeed(host, spread, index);
       await host.click(close);
     }
+  }
+
+  const captures = pawnPreview
+    ? [['tabletop', 1280, 800]]
+    : [['tabletop', 1280, 800], ['tabletop', 390, 844], ['tabletop', 844, 390],
+      ['spud-farm', 1280, 800], ['spud-farm', 390, 844]];
+  for (const [theme, width, height] of captures) {
+    await pickTheme(host, theme);
+    await settleBoard(host, width, height);
+    const name = `${theme}-${width}x${height}${pawnPreview ? '-figurines' : ''}`;
+    await assertBoardLayout(host, name);
+    await assertTextLayout(host, name);
+    await assertPawns(host, spread, name);
+    await assertOwnership(host, spread, name);
+    await save(host, `v3/${name}`);
+  }
+  if (!pawnPreview) {
+    await pickTheme(host, 'tabletop');
+    await settleBoard(host, 1280, 800);
+    await host.click('.board-spotlight');
+    await assertDeed(host, spread, positions[spread.you_seat]);
+    await saveSheet(host, 'v3/tile-card-tabletop-1280x800');
+    await host.click(close);
   }
 
   await pickTheme(host, 'christmas');
@@ -1033,6 +1080,20 @@ async function boardV2(origin, newPage) {
   await assertBoard(host);
   assert.ok(!await host.evaluate(visible(help)), 'How to play stays dismissed on return');
   assert.equal(latest(host, matchView).match_id, start.match_id);
+  if (!pawnPreview && !verifyOnly) {
+    // Four players cannot occupy two different titles in groups of two and three at once.
+    const tripleSpace = ({ players }) => players.find(({ position }) =>
+      players.filter(player => !player.bankrupt && player.position === position).length === 3)?.position;
+    const crowded = await playUntil(players, host, spread, 'three pawns sharing a live space',
+      state => tripleSpace(state) !== undefined, 160);
+    await pickTheme(host, 'tabletop');
+    await settleBoard(host, 1280, 800);
+    await host.wait(`document.querySelector('.game').dataset.seq === '${crowded.seq}' &&
+      !document.querySelector('.board-piece[data-moving], .piece-trail')`, 'settled live trio');
+    await assertPawns(host, crowded, 'three pawns sharing a live space');
+    await assertOwnership(host, crowded, 'ownership in the live trio capture');
+    await save(host, 'v3/tabletop-three-pawns-1280x800');
+  }
   console.log('PASS four-player live board layouts, ownership, title data, keyboard and touch, first-match help and start card');
 }
 
@@ -1054,7 +1115,7 @@ async function main() {
     for (const [flag, options, run] of cases) {
       if (!args.length || args.includes(flag)) await withStack(browser, options, run);
     }
-    if (!verifyOnly && (!args.length || args.includes('--board-v2-only'))) console.log(`Screenshots saved in ${join(shots, 'board-v2')}`);
+    if (!verifyOnly && (!args.length || args.includes('--board-v2-only'))) console.log(`Screenshots saved in ${join(shots, 'v3')}`);
   } finally {
     await browser.close();
   }

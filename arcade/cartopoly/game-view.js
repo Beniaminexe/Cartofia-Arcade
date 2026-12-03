@@ -101,7 +101,7 @@ const cartopolyGame = (() => {
     const label = inspecting ? 'Inspecting' : ownSpace != null ? 'Your space' : 'Current space';
     const chair = state.phase === 'finished' ? null : players[state.current_seat];
     paint(focus, visuals.boardFocus(spaces[index], index, label, chair, history[0] || 'The match has started.',
-      board.economy.harvest_payout));
+      board.economy.harvest_payout, players, view.you_seat));
   }
 
   function seatStatus(seat, player) {

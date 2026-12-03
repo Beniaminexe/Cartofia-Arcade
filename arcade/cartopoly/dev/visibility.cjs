@@ -88,30 +88,26 @@ async function inspectVisibility(seat, turn, positions, pawns, names, location, 
     if (!visible(piece)) continue;
     const bounds = piece.getBoundingClientRect();
     const tileBounds = tile.getBoundingClientRect();
-    check(inside(bounds, tileBounds) && inside(bounds, piece.parentElement.getBoundingClientRect()), 'the entire pawn is inside its tile and layer');
+    const layerBounds = piece.parentElement.getBoundingClientRect();
+    check(inside(bounds, tileBounds) && inside(bounds, layerBounds),
+      `pawn ${playerSeat} on space ${position} stays inside its tile and layer`);
     const pawn = cartopolyVisuals.pawn(pawns[playerSeat]);
     const face = part(piece, '.piece-face');
     let minimum = fallbackMinimum;
-    if (regularSize) {
-      const [local, other] = wideLandscape ? [30, 26] : [20, 18];
+    if (wideLandscape || phonePortrait) {
+      const [local, other] = wideLandscape ? (count >= 3 ? [28, 28] : [40, 36]) : [20, 18];
       minimum = piece === own ? local : other;
     }
     const faceBounds = face.getBoundingClientRect();
-    check(faceBounds.width >= minimum && faceBounds.height >= minimum,
-      `piece ${playerSeat} on space ${position} is ${faceBounds.width}×${faceBounds.height}px (minimum ${minimum}px)`);
+    check(faceBounds.height >= minimum - .1 && Math.abs(faceBounds.width - faceBounds.height * 60 / 72) < .1,
+      `piece ${playerSeat} on space ${position} is ${faceBounds.width}×${faceBounds.height}px (minimum height ${minimum}px, 5:6 ratio)`);
     const row = document.querySelector(`.player[data-social-player="${playerSeat}"] .pawn-token`);
-    const mark = part(face, '.pawn-mark path');
-    check(piece.dataset.pawn === pawn.id && mark?.getAttribute('d') === pawn.mark &&
-      part(row, '.pawn-mark path')?.getAttribute('d') === pawn.mark &&
+    check(piece.dataset.pawn === pawn.id && face?.src === pawn.src &&
+      part(row, '.pawn-image')?.src === pawn.src &&
       getComputedStyle(face).getPropertyValue('--player') === getComputedStyle(row).getPropertyValue('--player'),
       `piece ${playerSeat} matches its player-list counterpart`);
-    const disc = getComputedStyle(face, '::before');
-    const darkRing = disc.borderTopColor.match(/\d+/g)?.slice(0, 3).every(value => Number(value) <= 65);
-    const lightInset = [...disc.boxShadow.matchAll(/rgb\((\d+), (\d+), (\d+)\) 0px 0px 0px ([\d.]+)px inset/g)]
-      .some(([, red, green, blue, width]) => Number(width) >= 1 && [red, green, blue].every(value => Number(value) >= 228));
-    const whiteMark = mark && getComputedStyle(mark).fill === 'rgb(255, 255, 255)';
-    check(disc.borderTopStyle === 'solid' && parseFloat(disc.borderTopWidth) >= 1 && darkRing && lightInset &&
-      whiteMark, `piece ${playerSeat} has its white icon and two outlines`);
+    check(face?.naturalWidth > 0 && face.alt === pawn.alt && part(row, '.pawn-image')?.alt === pawn.alt,
+      `piece ${playerSeat} uses loaded SVG artwork with alt text on the board and in the roster`);
     check(part(piece, '.piece-name')?.textContent === names[playerSeat], `piece ${playerSeat} carries its player name`);
     const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     check(hit?.closest('.square') === tile,
@@ -194,7 +190,7 @@ function inspectOwnership(properties, pawns) {
     const tile = document.querySelector(`.square[data-space="${index}"]`);
     if (!tile.querySelector('.square-group')) issues.push(`Purchasable space ${index} has no group bar`);
     const flag = tile.querySelector('.square-owner');
-    const badge = flag?.querySelector('.piece-face .pawn-mark path');
+    const badge = flag?.querySelector('.pawn-image');
     if (owner === null) {
       if (tile.hasAttribute('data-owner') || flag) issues.push(`Unowned space ${index} has an owner flag`);
       continue;
@@ -207,7 +203,7 @@ function inspectOwnership(properties, pawns) {
     const framed = ['Top', 'Right', 'Bottom', 'Left'].every(side => parseFloat(frame[`border${side}Width`]) >= 3 &&
       frame[`border${side}Style`] === 'solid' && frame[`border${side}Color`] === pawnColor);
     if (tile.dataset.owner !== String(owner) || tile.dataset.ownerPawn !== pawn.id ||
-        badge?.getAttribute('d') !== pawn.mark || !badge.getBoundingClientRect().width || !framed ||
+        badge?.src !== pawn.src || badge.alt !== pawn.alt || !badge.getBoundingClientRect().width || !framed ||
         style.getPropertyValue('--player').trim().toLowerCase() !== pawn.color.toLowerCase() ||
         tile.classList.contains('mortgaged') !== mortgaged ||
         style.backgroundImage.includes('repeating-linear-gradient') !== mortgaged) {

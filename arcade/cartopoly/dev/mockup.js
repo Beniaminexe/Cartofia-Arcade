@@ -92,7 +92,8 @@ function updateLocation() {
   const location = locationText(spaces[index]);
   byId('turn-location').textContent = location;
   scene.querySelector('.player-location').textContent = location;
-  scene.querySelector('.board-focus').innerHTML = boardFocus(spaces[index], index, 'Your space', player, moveMessage, 180);
+  const roster = players.map((entry, seat) => ({ ...entry, index: seat }));
+  scene.querySelector('.board-focus').innerHTML = boardFocus(spaces[index], index, 'Your space', roster[0], moveMessage, 180, roster, 0);
 }
 
 function renderBoard() {

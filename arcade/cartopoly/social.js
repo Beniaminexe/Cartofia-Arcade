@@ -98,7 +98,7 @@ const cartopolySocial = (() => {
       const marker = element('span', piece ? 'social-pawn-mark' : 'social-line-dot');
       if (piece) {
         line.dataset.pawn = piece.id;
-        marker.innerHTML = cartopolyVisuals.pawnMark(piece);
+        marker.innerHTML = cartopolyVisuals.pawnImage(piece);
       }
       line.append(marker, element('strong', 'social-line-name', speaker), body);
     }

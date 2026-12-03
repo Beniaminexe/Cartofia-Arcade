@@ -16,6 +16,7 @@
 
   function applyTheme(theme) {
     document.body.dataset.palette = theme.id;
+    document.body.dataset.boardStyle = theme.boardStyle ?? '';
     document.body.dataset.decorations = (theme.decorations ?? []).join(' ');
   }
 

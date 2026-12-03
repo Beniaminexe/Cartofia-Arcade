@@ -14,6 +14,7 @@ const { easterSunday, seasonIncludes } = require('../theme-dates.js');
 const boardViews = ['board', 'trade', 'property', 'results'];
 const socialOnly = process.argv.includes('--social-only');
 const verifyOnly = process.argv.includes('--verify-only');
+const pawnPreview = process.env.CARTOPOLY_PAWN_PREVIEW === 'figurines' ? '?pawns=figurines' : '';
 const live = process.argv.includes('--live');
 const sizes = [[1280, 800], [390, 844], [844, 390]];
 const liveSizes = [[1280, 800], [1366, 768], [1920, 1080], [1024, 768], [390, 844], [844, 390]];
@@ -199,7 +200,8 @@ async function measureTileLabels(labels, foregroundPng, backgroundPng) {
       }
     }
     if (!Number.isFinite(ratio)) throw new Error(`No visible pixels measured for tile ${tile}: ${text}`);
-    return { text, tile, ratio, point };
+    const pixel = ((point[1] * canvas.width) + point[0]) * 4;
+    return { text, tile, ratio, point, backdrop: Array.from(pixels.slice(pixel, pixel + 3)) };
   });
 }
 
@@ -552,6 +554,7 @@ async function runLive() {
     chromium = await startBrowser();
     for (const theme of themes) {
       const tab = await chromium.newPage();
+      const failureStart = failures.length;
       try {
         const { season } = theme;
         const date = season?.anchor === 'easter' ? easterSunday(previewYear)
@@ -562,7 +565,7 @@ async function runLive() {
           };`,
         });
         await tab.resize(...liveSizes[0]);
-        await tab.navigate(`${stack.origin}/arcade/cartopoly/`);
+        await tab.navigate(`${stack.origin}/arcade/cartopoly/${pawnPreview}`);
         await tab.wait(`document.querySelector('#room-identity-name')?.textContent`, 'Cartopoly welcome');
         await tab.click('#create-room');
         await tab.wait(`document.querySelector('#room-lobby')`, 'live lobby');
@@ -650,9 +653,9 @@ async function runLive() {
             await tab.evaluate(`document.getElementById('contrast-audit').remove();
               document.querySelectorAll('[data-contrast-ink]').forEach(node => node.removeAttribute('data-contrast-ink'))`);
             checked += measurements.length;
-            for (const { ratio, text, tile, point } of measurements) {
+            for (const { ratio, text, tile, point, backdrop } of measurements) {
               themeMinimum = Math.min(themeMinimum, ratio);
-              if (ratio < aa) failures.push(`${layout}, space ${tile} "${text}": ${ratio.toFixed(2)}:1 at ${point.join(', ')}`);
+              if (ratio < aa) failures.push(`${layout}, space ${tile} "${text}": ${ratio.toFixed(2)}:1 at ${point.join(', ')} against rgb(${backdrop.join(', ')})`);
             }
           }
         }
@@ -660,6 +663,7 @@ async function runLive() {
         minimum = Math.min(minimum, themeMinimum);
         console.log(`${theme.name}: ${liveSizes.length} live layouts, minimum board contrast ${themeMinimum.toFixed(2)}:1.`);
       } finally {
+        if (failures.length > failureStart) console.error(failures.slice(failureStart).join('\n'));
         await tab.dispose();
       }
     }
@@ -667,7 +671,6 @@ async function runLive() {
     await chromium?.close();
     await stack.close();
   }
-  if (failures.length) console.error(failures.join('\n'));
   console.log(`${checked} live board label checks, ${failures.length} below AA. Minimum: ${minimum.toFixed(2)}:1.`);
   process.exitCode = failures.length ? 1 : 0;
 }

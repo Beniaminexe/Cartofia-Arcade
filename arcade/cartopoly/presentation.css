@@ -275,38 +275,6 @@
   text-align: center;
   white-space: nowrap;
 }
-.deck {
-  --deck: var(--tile-luck, #c7adff);
-  display: grid;
-  justify-items: center;
-  gap: 9px;
-  min-width: 0;
-  margin-top: 13px;
-  background: none;
-  border: 0;
-  border-radius: 7px;
-  font-size: clamp(8px, 2.25cqw, 12px) !important;
-  font-weight: 600 !important;
-  white-space: nowrap;
-}
-.board .deck { color: var(--bank-text); }
-.deck-pick { --deck: var(--tile-pick, #ffd080); }
-.deck-art {
-  display: grid;
-  place-items: center;
-  width: 8.5cqw;
-  aspect-ratio: .75;
-  border: 1px solid color-mix(in srgb, var(--deck) 70%, transparent);
-  border-radius: 6px;
-  background: radial-gradient(circle at 40% 28%, color-mix(in srgb, var(--deck) 35%, var(--deck-top)), var(--deck-bottom));
-  color: var(--deck);
-  box-shadow: 2px 3px 0 var(--deck-edge), 3px 4px 0 var(--deck-rim), 0 7px 15px var(--deck-shade);
-  transform: rotate(-9deg);
-  transition: transform .2s ease;
-}
-.deck-pick .deck-art { transform: rotate(9deg); }
-.deck:hover .deck-art { transform: translateY(-4px) rotate(0); }
-.deck-art .mark { width: 70%; height: auto; }
 .district-key {
   display: grid;
   grid-template-columns: repeat(3, auto);

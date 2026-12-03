@@ -590,100 +590,292 @@
   .board .square:has(.square-group)[data-edge="top"] { padding-bottom: 1px; }
   .board .square:has(.square-group)[data-edge="bottom"] { padding-top: 1px; }
 }
+.board .square[data-pawn-room] .square-visual { position: static; }
+.board .square[data-pawn-room] .tile-pawns { inset: 2px; }
+.board .square[data-pawn-room][data-owner][data-edge="left"] .tile-pawns { right: clamp(17px, 3.4cqw, 26px); }
+.board .square[data-pawn-room][data-owner][data-edge="right"] .tile-pawns { left: clamp(17px, 3.4cqw, 26px); }
+.board .square[data-pawn-room][data-owner]:is([data-edge="top"], [data-edge="bottom"]) .tile-pawns {
+  right: clamp(17px, 3.4cqw, 26px);
+}
+@container (max-width: 460px) {
+  .board .square[data-pawn-room][data-owner]:is([data-occupants="4"], [data-occupants="5"], [data-occupants="6"]) {
+    &[data-edge="bottom"] .tile-pawns { top: 19px; right: 2px; }
+    &[data-edge="top"] .tile-pawns { bottom: 19px; right: 2px; }
+  }
+}
+@container (max-width: 340px) {
+  .board .square[data-pawn-room][data-owner]:is([data-edge="top"], [data-edge="bottom"]) .tile-pawns { right: 2px; }
+  .board .square[data-pawn-room][data-owner][data-edge="left"] .tile-pawns { inset-inline: 0 12px; }
+  .board .square[data-pawn-room][data-owner][data-edge="right"] .tile-pawns { inset-inline: 12px 0; }
+  .board .square[data-pawn-room][data-edge="left"] .square-owner { right: 2px; }
+  .board .square[data-pawn-room][data-edge="right"] .square-owner { left: 2px; }
+}
 
 /* The table centre keeps the current location and recent play in view. */
 .board .bank {
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: clamp(4px, 1.7cqw, 16px);
-  align-items: center;
+  grid-template-rows: auto auto;
+  align-content: center;
+  gap: clamp(6px, 2.1cqw, 20px);
   min-height: 0;
-  padding: clamp(7px, 2.1cqw, 18px);
+  padding: clamp(6px, 2.1cqw, 18px);
 }
 .bank .bank-content {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: "luck banker pick";
   justify-items: center;
   gap: 6px;
-  min-height: 0;
   padding: 0;
 }
-.bank .bank-medallion { width: clamp(45px, 13.5cqw, 125px); }
-.bank .bank-name,
-.board .deck > span:last-child {
-  width: max-content;
-  padding: 2px 5px;
+.bank .banker { grid-area: banker; }
+.bank .bank-medallion { width: clamp(33px, 12cqw, 105px); }
+.bank .bank-name {
+  padding: 2px 4px;
   border-radius: 4px;
   background: var(--tile-bottom);
   color: var(--tile-label);
+  font-size: clamp(10px, 2cqw, 16px);
 }
-.bank .bank-name { margin: 0; font-size: clamp(12px, 2.1cqw, 19px); }
+.board-wordmark { display: none; }
 .board .deck {
-  align-content: start;
-  margin-top: 0;
-  gap: 6px;
-  padding: 3px;
-  font-size: clamp(10px, 1.65cqw, 13px) !important;
+  --deck-fill: var(--deck-luck-fill);
+  --deck-angle: -6deg;
+  grid-area: luck;
+  display: grid;
+  position: relative;
+  isolation: isolate;
+  align-content: center;
+  justify-items: center;
+  width: min(100%, 132px);
+  min-height: 0;
+  height: clamp(32px, 12cqw, 86px);
+  margin: 0;
+  gap: 4px;
+  padding: 2px 3px;
+  border: 0;
+  background: transparent;
+  color: var(--deck-ink);
+  font: 800 clamp(10px, 2.15cqw, 15px)/1.1 var(--font-body);
+  text-align: center;
+  white-space: normal;
 }
-.bank .deck-art { width: clamp(20px, 6cqw, 54px); }
+.board .deck::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 2px solid var(--deck-edge);
+  border-radius: clamp(5px, 1.5cqw, 10px);
+  background: var(--deck-fill);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, .22);
+  rotate: var(--deck-angle);
+  content: '';
+}
+.board .deck-pick {
+  --deck-fill: var(--deck-pick-fill);
+  --deck-angle: 5deg;
+  grid-area: pick;
+}
+.board .deck:hover::before { box-shadow: 0 6px 0 rgba(0, 0, 0, .35); }
+.board .deck > span:last-child { font-size: clamp(10px, 1.7cqw, 11px); }
+.board .deck-art { display: none; }
+.deck-art .mark { width: 70%; height: auto; }
+[data-palette="christmas"] .board .deck-art {
+  display: grid;
+  place-items: center;
+  width: clamp(13px, 3.2cqw, 23px);
+  aspect-ratio: .75;
+  border: 1px solid var(--deck-rim);
+  border-radius: 5px;
+  transform: none;
+}
+[data-palette="christmas"] .board .deck { gap: 4px; }
 .board-focus {
   z-index: 1;
   display: grid;
-  gap: clamp(3px, .85cqw, 8px);
-  width: min(100%, 410px);
+  gap: clamp(3px, 1cqw, 9px);
+  width: min(100%, 330px);
   justify-self: center;
   min-width: 0;
-  color: var(--tile-label);
-  font-size: clamp(10px, 1.8cqw, 15px);
-}
-.board .board-spotlight,
-.board-turn,
-.board-last {
-  min-width: 0;
-  padding: clamp(4px, 1.1cqw, 11px) clamp(5px, 1.5cqw, 14px);
-  border: 1px solid color-mix(in srgb, var(--tile-label) 23%, transparent);
-  border-radius: 7px;
-  background: var(--tile-bottom);
+  color: var(--bank-text);
+  text-align: center;
 }
 .board .board-spotlight {
-  display: flex;
-  align-items: center;
-  gap: clamp(4px, 1.4cqw, 12px);
+  display: grid;
   width: 100%;
-  color: var(--tile-label);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: clamp(6px, 2cqw, 12px);
+  overflow: hidden;
+  background: var(--spotlight-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
+  color: var(--spotlight-text);
   text-align: start;
 }
-.board-spotlight:hover { border-color: var(--tile-active); }
-.spotlight-icon {
+.board-spotlight:hover { outline: 1px solid var(--tile-active); }
+.spotlight-band {
+  padding: clamp(2px, .8cqw, 6px) clamp(6px, 2cqw, 14px);
+  background: color-mix(in srgb, var(--spotlight-band, #e4d8bf) var(--spotlight-band-strength, 55%), #fff4dc);
+  color: #2a1d05;
+  font-size: clamp(10px, 1.7cqw, 12px);
+  font-weight: 800;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+  line-height: 1.15;
+}
+[data-board-style="table"] .spotlight-band[data-district="chip"],
+[data-palette="spud-farm"] .spotlight-band[data-district="mash"] { color: #160e03; }
+[data-palette="tabletop"] .spotlight-band[data-district="mash"] { color: #fff; }
+.spotlight-copy {
   display: grid;
-  flex: none;
-  place-items: center;
-  width: clamp(25px, 7cqw, 55px);
-  aspect-ratio: 1;
-  border: 1px solid color-mix(in srgb, var(--area, var(--tile-active)) 50%, transparent);
-  border-radius: 7px;
-  background: var(--tile-top);
-  color: var(--area, var(--tile-active));
+  gap: clamp(1px, .6cqw, 4px);
+  min-width: 0;
+  padding: clamp(3px, 1.35cqw, 10px) clamp(6px, 2cqw, 14px);
 }
-.spotlight-icon .mark { width: 69%; height: 69%; }
-.spotlight-copy { display: grid; min-width: 0; gap: 2px; }
-.spotlight-label, .board-focus .eyebrow {
-  color: var(--tile-detail);
-  font-size: clamp(10px, 1.45cqw, 12px);
-  font-weight: 600;
+.spotlight-label {
+  color: var(--spotlight-detail);
+  font-size: clamp(10px, 1.6cqw, 11px);
+  font-weight: 700;
+  line-height: 1.15;
 }
-.spotlight-name { font-size: clamp(13px, 2.8cqw, 24px); line-height: 1.2; }
-.spotlight-role { color: var(--tile-detail); }
-.board-turn { display: flex; align-items: center; gap: 7px; }
-.board-turn .token { width: clamp(15px, 4cqw, 33px); }
-.board-turn > div { min-width: 0; }
-.board-turn strong, .board-last { overflow-wrap: anywhere; }
-.board-last { line-height: 1.2; }
-@container (max-width: 500px) {
-  .board .bank { gap: 3px; }
-  .bank .bank-content { gap: 4px; }
-  .bank .bank-medallion { width: clamp(31px, 10.5cqw, 52px); }
+.spotlight-name {
+  font-size: clamp(13px, 3.5cqw, 24px);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.spotlight-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: clamp(10px, 1.9cqw, 13px);
+  font-weight: 700;
+  line-height: 1.15;
+}
+.spotlight-row > :last-child { min-width: 0; overflow-wrap: anywhere; text-align: end; }
+.spotlight-pawns { display: flex; align-items: end; flex-wrap: wrap; justify-content: end; gap: 2px; }
+.spotlight-pawn {
+  position: relative;
+  width: clamp(12px, 3.15cqw, 22px);
+}
+.spotlight-you {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  top: 2px;
+  padding: 1px 2px;
+  border-radius: 3px;
+  color: #fff7e7;
+  background: #111625;
+  box-shadow: 0 0 0 1px var(--player);
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.board-turn, .board-last {
+  min-width: 0;
+  margin: 0;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--bank-edge);
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+.board-turn {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  font-size: clamp(11px, 2.15cqw, 15px);
+  font-weight: 800;
+}
+.board-turn .token { width: clamp(13px, 3.4cqw, 23px); }
+.board-last { font-size: clamp(10px, 1.55cqw, 11px); }
+@container (max-width: 460px) {
+  .board .bank { gap: 4px; }
+  .bank .bank-content { gap: 3px; }
   .bank .banker { gap: 3px; }
-  .board .deck { gap: 3px; }
-  .board-focus { gap: 3px; }
+  .board .deck::before { box-shadow: 0 3px 0 rgba(0, 0, 0, .22); }
+  .board .deck { --deck-angle: -3deg; padding-inline: 3px; }
+  .board .deck-pick { --deck-angle: 3deg; }
+}
+@container (max-width: 390px) {
+  .board .bank { padding: 3px 6px; }
+  .board .deck { height: clamp(40px, 11.5cqw, 44px); gap: 3px; }
+  .board-last { display: none; }
+  .board .spotlight-copy { padding-block: 3px; }
+  .board .bank .bank-name { margin-top: 0; }
+}
+
+/* The two boards share the same tracks, pawn placement and tile controls. */
+.cartopoly[data-board-style="table"] {
+  --font-body: var(--table-font);
+  --font-display: var(--table-font);
+  font-family: var(--table-font);
+  background: var(--table-page);
+}
+.cartopoly[data-board-style="table"]::before { display: none; }
+[data-board-style="table"] .board {
+  --spotlight-band-strength: 100%;
+  gap: min(var(--table-gap), 1cqw);
+  padding: 0;
+  border: clamp(4px, 1.7vw, var(--table-frame-width)) solid var(--table-frame);
+  border-radius: var(--table-frame-radius);
+  background: var(--table-lines);
+  box-shadow: 0 16px 30px #25190e50;
+}
+[data-board-style="table"] .board .square {
+  border-color: transparent;
+  border-radius: var(--table-tile-radius);
+}
+[data-board-style="table"] .board .square:not(.mortgaged) { background: var(--tile-top); }
+[data-board-style="table"] .board .square:is(:hover, .selected) { border-color: var(--tile-active); }
+[data-board-style="table"] .board .square-group { border-radius: var(--table-bar-radius); }
+[data-board-style="table"] .square-group::before { display: none; }
+[data-board-style="table"] .board .square-art { color: var(--tile-label); }
+[data-board-style="table"] .board .square-footer { font-family: var(--font-body); font-weight: 700; }
+[data-board-style="table"] .board .square.mortgaged :is(.square-role, .square-footer) { color: var(--tile-label); }
+[data-board-style="table"] .board .square .buildings { color: var(--tile-label); }
+[data-board-style="table"] .board .bank {
+  border: 0;
+  border-radius: var(--table-tile-radius);
+  background: var(--table-centre);
+  box-shadow: none;
+}
+[data-palette="spud-farm"] .board .bank { gap: clamp(4px, 1.5cqw, 12px); }
+[data-board-style="table"] .bank-content {
+  grid-template-columns: repeat(2, minmax(0, 132px));
+  grid-template-areas: "wordmark wordmark" "luck pick";
+  justify-content: center;
+  gap: clamp(4px, 2.6cqw, 18px) clamp(9px, 4.2cqw, 28px);
+}
+[data-palette="spud-farm"] .bank-content { row-gap: clamp(4px, 1.5cqw, 11px); }
+[data-board-style="table"] .banker { display: none; }
+[data-board-style="table"] .board-wordmark {
+  display: block;
+  grid-area: wordmark;
+  color: var(--wordmark-ink);
+  font: var(--wordmark-font);
+  text-shadow: var(--wordmark-shadow, none);
+  padding-inline: 2px;
+}
+[data-palette="spud-farm"] .board-wordmark { translate: 0 4px; }
+@container (max-width: 390px) {
+  [data-board-style="table"] .board .board-wordmark { font-size: clamp(20px, 8.8cqw, 34px); }
+  [data-palette="spud-farm"] .board .board-wordmark { translate: none; }
+}
+[data-board-style="table"] :is(.board-turn, .board-last) { background: transparent; }
+[data-board-style="table"] .game .players {
+  background: color-mix(in srgb, var(--table-player) 78%, #17100d);
+  color: var(--table-paper);
+}
+[data-board-style="table"] .player { background: var(--table-player); }
+[data-board-style="table"] .player :is(.amount, .player-location) { color: var(--table-paper); }
+[data-board-style="table"] .player :is(.amount-label, .player-name small) { color: var(--table-muted); }
+[data-board-style="table"] .player .pawn-name {
+  color: color-mix(in srgb, var(--player) 45%, white);
+}
+[data-palette="spud-farm"] .player .pawn-name {
+  color: color-mix(in srgb, var(--player) 25%, white);
 }
 
 /* Match help and deed share the accessible sheet. */
