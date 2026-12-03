@@ -240,7 +240,7 @@
 
 @media (max-width: 1079px) {
   .social-chat {
-    position: fixed;
+    position: fixed;  z-index: 40;
     inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) auto;
     width: min(390px, 86vw);
     height: auto;
