@@ -72,14 +72,21 @@ const cartopolySocial = (() => {
 
   const ownSeat = () => preview ? 0 : live.seat;
   const seatInfo = (seat) => preview ? players[seat] : live.seats[seat];
-  const showLine = ({ system, text }) => !system || /^Trade(?::| accepted:)/.test(text);
+  function eventKind(text) {
+    if (/^Trade(?::| accepted:)/.test(text)) return 'accepted';
+    if (text.endsWith(' resigned.')) return 'resigned';
+    return '';
+  }
+
+  const showLine = ({ system, text }) => !system || eventKind(text);
 
   function chatLine({ seat, text, name, system, pawn }) {
     const line = element('li', 'social-line');
     const body = element('span', 'social-line-text', text);
     if (system) {
-      line.dataset.event = 'accepted';
-      line.append(symbol('✓', 'social-event-icon'), element('strong', 'social-line-name', name), body);
+      line.dataset.event = eventKind(text);
+      line.append(symbol(line.dataset.event === 'resigned' ? '•' : '✓', 'social-event-icon'),
+        element('strong', 'social-line-name', name), body);
     } else {
       const piece = preview ? players[seat] : cartopolyVisuals.pawn(pawn);
       line.style.setProperty('--speaker', piece?.ink ?? 'var(--social-accent)');

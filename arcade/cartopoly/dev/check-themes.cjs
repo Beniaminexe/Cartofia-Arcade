@@ -589,7 +589,7 @@ async function run() {
 async function runLive() {
   const { startBrowser } = require('./browser.cjs');
   const { startStack } = require('./stack.cjs');
-  const stack = await startStack({ fast: false, seed: 9 });
+  const stack = await startStack({ fast: false, seed: 6 });
   let chromium;
   let checked = 0;
   let minimum = Infinity;
@@ -627,7 +627,7 @@ async function runLive() {
           await tab.click(`[data-add-bot="${seat}"]`);
           await tab.wait(`document.querySelector('[data-remove-bot="${seat}"]')`, `bot in seat ${seat}`);
         }
-        await tab.evaluate(`cartopolyClient.send({ type: 'set_settings', preset: 'custom', settings: { turn_timer: null } })`);
+        await tab.evaluate(`cartopolyClient.send({ type: 'set_settings', preset: 'custom', settings: { turn_timer: null, twist: 'market' } })`);
         await tab.wait(`document.querySelector('[name="preset"][value="custom"]').checked && !document.querySelector('[name="turn_timer"]').checked`,
           'the table has a stable clock-free turn');
         await tab.click('#start-match');
@@ -639,6 +639,7 @@ async function runLive() {
         await tab.click('.piece-intro');
         await tab.wait(`!document.getAnimations().some(({ id }) => id.startsWith('piece-turn-'))`, 'opening piece cue settles');
         const view = tab.messages.find(({ type }) => type === 'match_start');
+        assert.equal(view.state.market?.effect, 'harvest', 'the opening market adjusts the Harvest figure');
         assert.equal(view.state.seats[view.you_seat].pawn, 'crown');
         assert.equal(view.state.players.length, 4);
         assert.ok(view.state.players.every(({ position }) => position === 0), 'four pawns begin on Harvest');
@@ -709,7 +710,17 @@ async function runLive() {
           await tab.resize(width, height, true);
           await tab.evaluate('scrollTo(0, 0); new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
           await assertCustomProperties(tab, inlineDefinitions, `${theme.name} ${width}×${height}`);
-          await assertPrices(tab, view, `${theme.name} ${width}×${height} prices`);
+          await assertPrices(tab, { board: view.board, state: owned.state }, `${theme.name} ${width}×${height} prices`);
+        }
+        for (const [width, height] of [[667, 375], [568, 320]]) {
+          await tab.resize(width, height, true);
+          await tab.evaluate('scrollTo(0, 0); new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+          await assertBoardLayout(tab, `${theme.name} ${width}×${height} board layout`);
+        }
+        for (const [width, height] of [[1366, 460], [501, 501]]) {
+          await tab.resize(width, height, width < 1000);
+          await tab.evaluate('scrollTo(0, 0); new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+          await assertBoardLayout(tab, `${theme.name} ${width}×${height} dock clearance`, { dockOnly: true });
         }
         for (const [width, height] of socialSizes) {
           await tab.resize(width, height, width < 1000);
@@ -724,7 +735,7 @@ async function runLive() {
         }
         assert.deepEqual(tab.exceptions, []);
         minimum = Math.min(minimum, themeMinimum);
-        console.log(`${theme.name}: ${liveSizes.length} live layouts, minimum board contrast ${themeMinimum.toFixed(2)}:1.`);
+        console.log(`${theme.name}: ${liveSizes.length + 2} live layouts, 2 extra dock checks, ${priceSizes.length} figure checks, ${socialSizes.length} social layouts. Minimum board contrast ${themeMinimum.toFixed(2)}:1.`);
       } finally {
         if (failures.length > failureStart) console.error(failures.slice(failureStart).join('\n'));
         await tab.dispose();

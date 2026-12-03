@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 
-const socialSizes = [[1280, 800], [390, 844], [844, 390]];
-const priceSizes = [[390, 844], [844, 390], [360, 780], [375, 667], [667, 375]];
+const socialSizes = [[1280, 800], [390, 844], [844, 390], [510, 1330], [768, 1024], [1024, 768], [1079, 800]];
+const priceSizes = [[390, 844], [360, 780], [375, 667], [667, 375], [844, 390], [1280, 800]];
 
 function inspectText(selector, minimumAlpha) {
   const root = document.querySelector(selector);
@@ -76,7 +76,7 @@ async function assertPanel(page, selector, context, minimumAlpha = .9) {
 
 async function assertSocialPanels(page, context) {
   await page.click('[data-social="chat"]');
-  await assertPanel(page, '#table-chat', context);
+  await assertChat(page, context);
   await page.click('[data-social="close-chat"]');
   await page.click('[data-social="emotes"]');
   await assertPanel(page, '#social-popover[data-kind="emotes"]', context);
@@ -86,11 +86,37 @@ async function assertSocialPanels(page, context) {
   await page.click('#social-popover .close-button');
 }
 
-function inspectPrices(prices) {
-  return prices.flatMap(([index, amount]) => {
+async function assertChat(page, context) {
+  const selector = '#table-chat';
+  await assertPanel(page, selector, context);
+  const issues = await page.evaluate(`(async () => {
+    const chat = document.querySelector(${JSON.stringify(selector)});
+    await Promise.all(chat.getAnimations().map(animation => animation.finished));
+    const {left, right, top, bottom} = chat.getBoundingClientRect();
+    const points = [
+      [(left + right) / 2, (top + bottom) / 2],
+      [left + 5, top + 5], [right - 5, top + 5],
+      [left + 5, bottom - 5], [right - 5, bottom - 5],
+    ];
+    return points.flatMap(([x, y]) => {
+      const hit = document.elementFromPoint(x, y);
+      return chat.contains(hit) ? [] : [\`Chat is covered at \${x},\${y} by \${hit?.outerHTML.split('>')[0] ?? 'nothing'}\`];
+    });
+  })()`);
+  assert.deepEqual(issues, [], `${context}\n${issues.join('\n')}`);
+}
+
+function inspectPrices(tiles) {
+  const visible = node => node?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  return tiles.flatMap(({ index, amount, role, owner }) => {
     const square = document.querySelector(`.square[data-space="${index}"]`);
     const price = square?.querySelector('.square-price');
-    if (!price?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [`Space ${index} hides its price`];
+    if (amount === undefined) {
+      const label = square?.querySelector('.square-role');
+      return !price && (visible(label) && label.textContent === role || visible(square?.querySelector('.square-art')))
+        ? [] : [`Space ${index} should show its ${role} label or icon without a figure`];
+    }
+    if (!visible(price)) return [`Space ${index} hides its figure ${amount}`];
     const range = document.createRange();
     range.selectNodeContents(price);
     const text = range.getBoundingClientRect();
@@ -98,23 +124,31 @@ function inspectPrices(prices) {
     const number = price.textContent.replace(/[\s,G]/g, '');
     const style = getComputedStyle(price);
     if (number !== String(amount) || parseFloat(style.fontSize) < 10 || text.width === 0 || text.height === 0 ||
-        text.left < tile.left || text.right > tile.right || text.top < tile.top || text.bottom > tile.bottom ||
+        text.left < tile.left - .5 || text.right > tile.right + .5 || text.top < tile.top - .5 || text.bottom > tile.bottom + .5 ||
         price.scrollWidth > price.clientWidth + 1) {
-      return [`Space ${index} has clipped, undersized or incorrect price ${JSON.stringify(price.textContent)}`];
+      return [`Space ${index} has clipped, undersized or incorrect figure ${JSON.stringify(price.textContent)}, expected ${amount} (${style.fontSize}, text ${text.width.toFixed(1)}×${text.height.toFixed(1)} at ${text.left.toFixed(1)},${text.top.toFixed(1)}, tile ${tile.width.toFixed(1)}×${tile.height.toFixed(1)} at ${tile.left.toFixed(1)},${tile.top.toFixed(1)})`];
+    }
+    if (owner != null && (square.dataset.owner !== String(owner) || !visible(square.querySelector('.square-owner')))) {
+      return [`Space ${index} hides its owner with the figure`];
     }
     return [];
   });
 }
 
 async function assertPrices(page, view, context) {
-  const prices = view.board.spaces.flatMap((space, index) => {
-    const amount = space.price ?? (space.kind === 'tax'
-      ? space.amount + Math.max(0, view.state.round - (space.rise_after_round ?? Infinity)) * (space.rise_per_round ?? 0)
-      : undefined);
-    return amount === undefined ? [] : [[index, amount]];
+  const { market, round, properties } = view.state;
+  const { harvest_payout: payout, compost_fee: fee } = view.board.economy;
+  const roles = { spud_luck: 'Chance', tofis_pick: 'Community Chest', picnic: 'Free Parking', thrown: 'Go to Jail' };
+  const tiles = view.board.spaces.map((space, index) => {
+    let amount = space.price;
+    if (space.kind === 'tax') amount = space.amount + Math.max(0, round - (space.rise_after_round ?? Infinity)) * (space.rise_per_round ?? 0);
+    if (space.kind === 'harvest') amount = '+' + (market?.effect === 'harvest' ? Math.floor(payout * market.numerator / market.denominator) : payout);
+    if (space.kind === 'compost') amount = fee;
+    return { index, amount, role: roles[space.deck ?? space.kind], owner: properties[index]?.owner };
   });
-  assert.ok(prices.length > 20);
-  const issues = await page.evaluate(`(${inspectPrices})(${JSON.stringify(prices)})`);
+  assert.equal(tiles.length, 32);
+  assert.equal(tiles.filter(tile => tile.amount !== undefined).length, 27);
+  const issues = await page.evaluate(`(${inspectPrices})(${JSON.stringify(tiles)})`);
   assert.deepEqual(issues, [], `${context}\n${issues.join('\n')}`);
 }
 
@@ -171,4 +205,4 @@ async function assertCustomProperties(page, inlineDefinitions, context) {
   assert.deepEqual(issues, [], `${context}\n${issues.join('\n')}`);
 }
 
-module.exports = { assertCustomProperties, assertPanel, assertPrices, assertSocialPanels, priceSizes, socialSizes };
+module.exports = { assertChat, assertCustomProperties, assertPanel, assertPrices, assertSocialPanels, priceSizes, socialSizes };

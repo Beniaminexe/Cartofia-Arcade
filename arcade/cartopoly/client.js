@@ -12,7 +12,7 @@ const cartopolyClient = (() => {
     auction_closed: 'gavel', trade_proposed: 'tradeProposed', trade_countered: 'tradeProposed',
     trade_accepted: 'tradeAccepted', trade_rejected: 'tradeDeclined', trade_expired: 'tradeDeclined',
     market_opened: 'market', built: 'build', mortgaged: 'mortgage',
-    unmortgaged: 'mortgage', bankrupt: 'bankrupt', game_over: 'win',
+    unmortgaged: 'mortgage', bankrupt: 'bankrupt', resigned: 'bankrupt', game_over: 'win',
   };
   const errorCopy = {
     bad_json: 'The server could not read that message. Try again.',
@@ -46,6 +46,7 @@ const cartopolyClient = (() => {
     stale_action: 'The table changed before your action arrived. Review the current decision and try again.',
     autopilot: 'A bot is playing for you. Reclaim your seat to take over.',
     game_finished: 'The match has finished.',
+    resign_pending: 'Your resignation will take effect after the auction.',
     wrong_player: 'Wait until the decision is yours.',
     wrong_phase: 'That action is unavailable at this stage of the turn.',
     invalid_intent: 'That action is incomplete or invalid. Check your choices.',
@@ -76,6 +77,8 @@ const cartopolyClient = (() => {
   let retryCount = 0;
   let lastFrame = 0;
   let pendingAction;
+  let latestSeq;
+  let rematchUnavailable = false;
   let identity = null;
   let room = null;
   let view = null;
@@ -194,6 +197,9 @@ const cartopolyClient = (() => {
     node.hidden = !message;
     updateSocial();
     cartopolyGame.setOnline?.(online());
+    byId('resign-match').disabled = !online();
+    const playAgain = byId('play-again');
+    if (playAgain) playAgain.disabled = !online();
   }
 
   function badge(text, tone) {
@@ -221,6 +227,23 @@ const cartopolyClient = (() => {
     }
     byId('return-results').hidden = !(name === 'board' && result);
     byId('leave-match').hidden = name !== 'board' || Boolean(result);
+    const menu = byId('game-menu');
+    menu.hidden = name !== 'board' || !supports('resign') || !view || view.you_seat === null
+      || view.state.phase === 'finished' || view.state.players[view.you_seat]?.bankrupt
+      || view.state.pending_resignations?.includes(view.you_seat);
+    if (menu.hidden) {
+      menu.open = false;
+      if (byId('resign-dialog').open) byId('resign-dialog').close('cancel');
+    }
+  }
+
+  const supports = (feature) => identity?.capabilities?.[feature] === true;
+
+  function updatePlayAgain() {
+    const button = byId('play-again');
+    if (!button) return;
+    button.hidden = !supports('play_again') || rematchUnavailable || view?.you_seat == null;
+    byId('new-table').classList.toggle('primary', button.hidden);
   }
 
   function showHome(prefill = invite) {
@@ -240,10 +263,15 @@ const cartopolyClient = (() => {
         result.reason === 'round_limit' ? 'Round limit reached' : 'Last player standing',
         [badge(`${presets[view.preset]} preset`, 'violet'), badge(elapsed)], view.code);
       cartopolyRooms.results(view, result);
+      updatePlayAgain();
+      byId('play-again').disabled = !online();
       return;
     }
     const round = `Round ${view.state.round}${view.settings.round_limit ? ` / ${view.settings.round_limit}` : ''}`;
-    screen('board', 'Cartopoly', 'Property trading', [badge(`${presets[view.preset]} preset`, 'violet'), badge(round)], view.code);
+    const tags = [badge(`${presets[view.preset]} preset`, 'violet'), badge(round)];
+    if (view.state.players[view.you_seat]?.resigned) tags.push(badge('You resigned', 'resigned-status'));
+    else if (view.state.pending_resignations?.includes(view.you_seat)) tags.push(badge('Resignation queued'));
+    screen('board', 'Cartopoly', 'Property trading', tags, view.code);
     cartopolyGame.render(view, board, events, starting, caughtUp);
   }
 
@@ -272,9 +300,11 @@ const cartopolyClient = (() => {
   }
 
   function action(intent) {
-    if (!view || pendingAction || playback) return false;
-    if (!send({ type: 'action', seq: view.seq, action: intent })) return false;
-    pendingAction = { seq: view.seq, timer: setTimeout(() => {
+    const resigning = intent.type === 'resign';
+    if (!view || pendingAction || (playback && !resigning)) return false;
+    const seq = resigning ? latestSeq : view.seq;
+    if (!send({ type: 'action', seq, action: intent })) return false;
+    pendingAction = { seq, timer: setTimeout(() => {
       clearPending();
       if (online()) raw({ type: 'sync' });
     }, 3500) };
@@ -294,6 +324,7 @@ const cartopolyClient = (() => {
     clearPending();
     stopPlayback();
     room = view = board = result = null;
+    rematchUnavailable = false;
     awaitingReturn = reviewingBoard = false;
     cartopolyGame.reset();
     cartopolySocial.setHistory([], true);
@@ -325,6 +356,10 @@ const cartopolyClient = (() => {
 
   function handleError({ code, message }) {
     clearPending();
+    if (code === 'rematch_expired') {
+      rematchUnavailable = true;
+      updatePlayAgain();
+    }
     if (code === 'resume_failed' && resume?.room_code && bookmark?.spectate) {
       storeReturn(null, bookmark);
       rejoinRoom();
@@ -438,8 +473,15 @@ const cartopolyClient = (() => {
         if (!awaitingReturn && !view && !room) showHome();
         break;
       case 'room_update': {
-        const changedTable = room?.code !== message.code;
-        const restoreHistory = changedTable || awaitingReturn;
+        const changedTable = (room ?? view)?.code !== message.code;
+        const restoreHistory = changedTable || awaitingReturn || Boolean(view);
+        if (view) {
+          clearPending();
+          stopPlayback();
+          cartopolyGame.reset();
+          view = board = result = null;
+          reviewingBoard = rematchUnavailable = false;
+        }
         room = message;
         awaitingReturn = false;
         storeReturn(message.seat_token ? { room_code: message.code, seat_token: message.seat_token } : null,
@@ -469,6 +511,7 @@ const cartopolyClient = (() => {
           reviewingBoard = false;
         }
         view = message;
+        latestSeq = message.seq;
         board = message.board;
         room = null;
         awaitingReturn = false;
@@ -484,6 +527,7 @@ const cartopolyClient = (() => {
       }
       case 'events': {
         if (view?.match_id !== message.match_id || message.seq < view.seq) break;
+        latestSeq = Math.max(latestSeq, message.seq);
         if (pendingAction && message.seq > pendingAction.seq) clearPending();
         queueFrame(message);
         break;
@@ -496,6 +540,12 @@ const cartopolyClient = (() => {
         }
         result = message;
         showMatch();
+        break;
+      case 'rematch_closed':
+        if (view?.match_id === message.match_id) {
+          rematchUnavailable = true;
+          updatePlayAgain();
+        }
         break;
       case 'chat':
         if (view || room) {
@@ -519,6 +569,8 @@ const cartopolyClient = (() => {
       case 'room_closed':
         if (message.reason === 'expired' && result) {
           storeReturn(null, null);
+          rematchUnavailable = true;
+          updatePlayAgain();
           updateSocial(null);
           break;
         }
@@ -593,6 +645,19 @@ const cartopolyClient = (() => {
       showMatch();
     });
     byId('leave-match').addEventListener('click', leave);
+    const menu = byId('game-menu');
+    const resign = byId('resign-dialog');
+    byId('resign-match').addEventListener('click', () => {
+      menu.open = false;
+      resign.returnValue = '';
+      resign.showModal();
+    });
+    resign.addEventListener('close', () => {
+      if (resign.returnValue === 'resign' && !menu.hidden && !action({ type: 'resign' }) && online()) {
+        alertPlayer('Wait for your last action to finish, then try again.');
+      }
+      if (!menu.hidden) menu.querySelector('summary').focus({ preventScroll: true });
+    });
     showHome();
     connectionStatus('Connecting…');
     connect();

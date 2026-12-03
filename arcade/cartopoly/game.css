@@ -149,6 +149,17 @@
 .room-code-label { order: -1; font-size: 11px; }
 #header-room-code .room-code-label { min-width: 3.5em; }
 #copy-invite .room-code-label { order: 0; min-width: 6.6em; text-align: start; }
+.header-table-tools { display: flex; align-items: center; gap: 5px; }
+.game-menu { position: relative; z-index: 3; }
+.game-menu > summary { list-style: none; cursor: pointer; min-height: 34px; padding: 4px 8px; }
+.game-menu > summary::-webkit-details-marker { display: none; }
+.game-menu-options { position: absolute; inset: calc(100% + 4px) 0 auto auto; padding: 6px; }
+.resign-dialog { width: min(390px, calc(100% - 32px)); margin: auto; padding: 18px; color: var(--paper); }
+.resign-dialog::backdrop { background: #100b20b3; }
+.resign-dialog h2 { margin: 0 0 8px; }
+.resign-dialog p { margin: 0 0 16px; }
+.resign-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.cartopoly .resign-confirm { background: #a72940; color: #fff; border-color: #ef899c; }
 @media (max-width: 480px), (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
   .page-head:has(#header-room-code:not(:empty)) {
     display: grid;
@@ -157,9 +168,8 @@
   }
   .cartopoly .page-head > .match-meta:has(#header-room-code:not(:empty)) { display: contents; }
   .cartopoly[data-live] .page-head #match-meta { justify-content: flex-start; }
-  #header-room-code:not(:empty) { grid-area: 1 / 2 / span 2; }
+  .header-table-tools:has(#header-room-code:not(:empty)) { grid-area: 1 / 2 / span 2; }
 }
-
 @media (min-width: 1080px) {
   .cartopoly[data-live] :is(.lobby, .results):has(.social-chat[open]) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(238px, .72fr);
@@ -178,7 +188,19 @@
   .cartopoly[data-live] { --dock: 39px; }
   .game.without-market .stage { grid-row: 1 / -1; }
   .turn-extra { grid-column: 1 / -1; margin-top: 3px; }
-  .live-dock .preview-inner { gap: 4px; }
+  .cartopoly[data-live][data-scene="board"] .live-dock .preview-inner {
+    width: calc(100% - 12px);
+    gap: 4px;
+    justify-content: safe flex-end;
+  }
+  .live-dock .button { flex: none; white-space: nowrap; }
+  .live-dock .palette-picker { flex: 0 1 auto; min-width: 0; margin-left: 0; }
+  .live-dock #board-palette { min-width: 0; max-width: 100%; }
+}
+
+@media (orientation: landscape) and (max-width: 760px) and (max-height: 500px) {
+  .live-dock .pawn-style-menu summary > span:first-child,
+  .live-dock .palette-picker > span { display: none; }
 }
 
 @media (max-width: 680px), (orientation: landscape) and (max-width: 820px) and (max-height: 500px) {
@@ -219,7 +241,7 @@
 .cartopoly[data-live][data-scene="board"] .page-head h1 { margin: 0; font-size: 24px; }
 .cartopoly[data-live][data-scene="board"] .match-meta .tag { font-size: 10px; }
 
-@media (min-width: 900px) and (min-height: 501px) {
+@media (min-width: 900px) and (min-height: 501px), (width > 1000px) and (orientation: landscape) {
   .cartopoly[data-live][data-scene="board"] {
     --board-size: calc(100dvh - var(--dock) - 55px);
     --wrap: min(1540px, calc(var(--board-size) + 382px));
@@ -263,6 +285,11 @@
   .cartopoly[data-live][data-scene="board"] .players-list { grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); }
   .cartopoly[data-live] .player { row-gap: 2px; }
   .cartopoly[data-live] .amount-label { overflow: visible; line-height: 1.2; }
+}
+@media (max-width: 680px) and (orientation: portrait) and (height < calc(100vw + 128px)) {
+  /* Let nearly square viewports scroll to the dock below the board. */
+  .cartopoly[data-live][data-scene="board"] { padding-bottom: 0; }
+  .cartopoly[data-live][data-scene="board"] .live-dock { position: static; margin-top: 8px; }
 }
 @media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
   .board {
@@ -1098,3 +1125,98 @@
   color: var(--paper);
 }
 .sheet .district-key i { height: 8px; mask-image: none; }
+
+.cartopoly .button.build-trigger {
+  border-color: #ffe49e;
+  background: #ffdc80;
+  color: #30200b;
+}
+.cartopoly .button.build-trigger:hover:enabled { background: #ffebb0; }
+.turn-actions.can-build { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.turn-actions.can-build .button { padding-inline: clamp(6px, 1vw, 12px); }
+
+.board[data-build-mode] .square:not([data-buildable]) { filter: brightness(.7) saturate(.65); }
+.board[data-build-mode] .square:not([data-buildable]):is(:hover, :focus-visible) { filter: brightness(.9); }
+.board[data-build-mode] .square[data-buildable] {
+  z-index: 3;
+  outline: 2px solid #ffe28a;
+  outline-offset: -2px;
+  box-shadow: 0 0 10px #ffdb727a, inset 0 0 12px #ffdc805a;
+}
+.board[data-build-mode] .board-focus { max-width: calc(100% - 56px); }
+/* Pin build costs to the inner rim to keep the list price and owner flag visible. */
+.build-price {
+  position: absolute;
+  z-index: 5;
+  padding: 2px clamp(2px, .85cqw, 6px);
+  border: 1px solid #fff1b6;
+  border-radius: 4px;
+  background: #ffdc80;
+  color: #30200b;
+  font: 800 clamp(8px, 2.3cqw, 14px)/1.1 var(--font-body);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.square.vertical-side .build-price { top: 50%; translate: 0 -50%; }
+.square[data-edge="left"] .build-price { left: calc(100% - 1px); }
+.square[data-edge="right"] .build-price { right: calc(100% - 1px); }
+.square:is([data-edge="top"], [data-edge="bottom"]) .build-price { left: 50%; translate: -50%; }
+.square[data-edge="top"] .build-price { top: calc(100% - 1px); }
+.square[data-edge="bottom"] .build-price { bottom: calc(100% - 1px); }
+.build-guide {
+  display: grid;
+  gap: clamp(3px, 1.1cqw, 9px);
+  width: 100%;
+  min-width: 0;
+  padding: clamp(5px, 1.75cqw, 13px);
+  border: 1px solid #ffdc80;
+  border-radius: clamp(6px, 2cqw, 12px);
+  background: var(--spotlight-surface);
+  color: var(--spotlight-text);
+  font-size: clamp(11px, 2.55cqw, 15px);
+  line-height: 1.25;
+  text-align: start;
+}
+.build-guide p { margin: 0; }
+.build-guide-head,
+.build-guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.build-guide-head strong { font-size: clamp(14px, 3cqw, 20px); }
+.build-guide .button { min-height: clamp(22px, 6.5cqw, 35px); padding: 3px 8px; font-size: inherit; }
+.build-levels { display: flex; gap: 4px; }
+.build-level {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  align-content: space-between;
+  gap: 2px;
+  padding: 3px 2px;
+  border-top: 3px solid var(--group-colour);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--spotlight-text) 10%, var(--spotlight-surface));
+  font-size: clamp(9px, 2.35cqw, 13px);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.build-level strong { font-size: clamp(13px, 2.9cqw, 20px); }
+.build-level[data-next] { background: #ffdc80; color: #30200b; }
+.build-hint { font-weight: 750; }
+.group-complete-notice p strong { display: block; }
+@container (max-width: 430px) {
+  .board:has(.build-guide) .bank { grid-template-rows: auto; }
+  .board:has(.build-guide) .bank-content { display: none; }
+}
+@container (max-width: 340px) {
+  .build-guide { font-size: 10px; line-height: 1.2; }
+  .build-guide-head strong { font-size: 12px; }
+  .build-guide .button { padding-inline: 5px; }
+}
+.deed-building-controls { display: flex; flex-wrap: wrap; gap: 7px; }
+.deed-building-controls p { flex-basis: 100%; margin: 0; }
+.deed-rents [aria-current="true"] { background: #ffdc80; }
+.deed-rents [aria-current="true"] :is(th, td) { padding-inline: 6px; color: #30200b; font-weight: 800; }

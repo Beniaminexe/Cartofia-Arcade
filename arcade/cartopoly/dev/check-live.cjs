@@ -7,7 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { startBrowser, waitFor } = require('./browser.cjs');
 const { startStack } = require('./stack.cjs');
 const { assertBoardLayout, assertOwnership, assertTextLayout, assertVisibility } = require('./visibility.cjs');
-const { assertPanel, assertPrices } = require('./interface.cjs');
+const { assertPanel, assertPrices, priceSizes } = require('./interface.cjs');
 
 const shots = process.env.CARTOPOLY_SCREENSHOTS_DIR || join(__dirname, 'shots', 'live');
 const verifyOnly = process.argv.includes('--verify-only');
@@ -642,10 +642,10 @@ async function multiplayer(origin, newPage) {
   await assertPlayerAmounts(alice, start);
   await assertTurnOrder(alice, start);
   await assertRoomCode(alice, room.code);
-  for (const [width, height] of [[360, 780], [667, 375]]) {
+  for (const [width, height] of priceSizes) {
     await settleBoard(alice, width, height);
     await assertPrices(alice, start, `Live prices ${width}×${height}`);
-    await save(alice, `v3/prices-${width}x${height}`);
+    if (width === 360) await save(alice, 'v3/all-figures-360x780');
   }
   await settleBoard(alice, 1280, 800);
   assert.equal(start.settings_locked, true);
@@ -667,6 +667,209 @@ async function multiplayer(origin, newPage) {
   await phoneLayouts(alice);
   await auction(origin, initiator, responder);
   console.log('PASS two signed-in browser contexts, lobby refresh, live net worth and rent, trade, chat, emote, throwable, auction, match refresh and both phone layouts');
+}
+
+async function joinTable(page, code) {
+  const mark = page.messages.length;
+  await input(page, '#join-room [name="code"]', code);
+  await page.click('#join-room button[type="submit"]');
+  return waitMessage(page, message => message.type === 'room_update' && message.code === code, 'joined table', mark);
+}
+
+function emulateLegacyWelcome(page) {
+  return page.call('Page.addScriptToEvaluateOnNewDocument', {
+    source: `const originalParse = JSON.parse;
+      JSON.parse = function (...args) {
+        const message = originalParse.apply(this, args);
+        if (message?.type === 'welcome') delete message.capabilities;
+        return message;
+      };`,
+  });
+}
+
+async function openTwoPlayerTable(origin, newPage, { legacyFriend = false } = {}) {
+  const host = await newPage();
+  const friend = await newPage();
+  if (legacyFriend) await emulateLegacyWelcome(friend);
+  await Promise.all([login(host, origin, 'Alice'), login(friend, origin, 'Bob')]);
+  const room = await createRoom(host);
+  await joinTable(friend, room.code);
+  await host.click('[data-pick-pawn="crown"]');
+  await friend.click('[data-pick-pawn="tractor"]');
+  await friend.click('[data-ready="true"]');
+  return { host, friend, room };
+}
+
+async function startTable(host, friend) {
+  const marks = [host.messages.length, friend.messages.length];
+  await host.click('#start-match');
+  const starts = await Promise.all([host, friend].map((page, index) =>
+    waitMessage(page, message => message.type === 'match_start', 'match starts', marks[index])));
+  await Promise.all([host, friend].map(async page => {
+    await assertBoard(page);
+    await dismissOnboarding(page);
+  }));
+  return starts;
+}
+
+async function building(origin, newPage) {
+  const { host, friend } = await openTwoPlayerTable(origin, newPage, { legacyFriend: true });
+  const [start] = await startTable(host, friend);
+  assert.equal(await friend.evaluate(visible('#game-menu')), false, 'legacy welcome keeps Resign hidden');
+  const group = 'Mash Quarter';
+  const [first, second, last] = start.board.spaces.flatMap((space, index) => space.group === group ? [index] : []);
+  assert.equal(start.state.current_seat, start.you_seat);
+  assert.deepEqual([first, second, last].map(index => start.state.properties[index].owner), [0, 0, 1]);
+  assert.ok(await host.evaluate(`cartopolyClient.action(${JSON.stringify({
+    type: 'propose_trade', target: 1, offer: { cash: 40, properties: [] }, request: { cash: 0, properties: [last] },
+  })})`));
+  await friend.click(action('accept_trade'));
+  const completed = await waitMessage(host, event('trade_accepted'), 'trade completes a colour group');
+  assert.equal(completed.state.properties[first].rent_now, 2 * start.state.properties[first].rent_now);
+  await host.wait(`document.querySelector('.group-complete-notice')?.textContent.includes(
+    'You can now build. Rent is already doubled.')`, 'colour group completion notice');
+  assert.match(await host.evaluate("document.querySelector('.group-complete-notice').textContent"), /You own all of Mash Quarter/);
+  await settleBoard(host, 1280, 800);
+  await save(host, 'v3/group-complete-notice-1280x800');
+  await host.click(action('build_now'));
+  for (const [width, height] of [[1280, 800], [390, 844]]) {
+    await settleBoard(host, width, height);
+    assert.equal(await host.evaluate(`document.querySelector('${square(first)}[data-buildable] .build-price')?.textContent`), '+80 G');
+    assert.ok(await host.evaluate(`getComputedStyle(document.querySelector('${square(second)}')).filter.includes('brightness')`));
+    assert.equal(await host.evaluate("document.querySelectorAll('.build-levels [data-next]').length"), 1);
+    assert.ok(await host.evaluate(`[...document.querySelectorAll('.square[data-buildable]')].every(tile => {
+      const badge = tile.querySelector('.build-price').getBoundingClientRect();
+      return ['.square-price', '.square-owner'].every(selector => {
+        const figure = tile.querySelector(selector).getBoundingClientRect();
+        return badge.right <= figure.left || figure.right <= badge.left ||
+          badge.bottom <= figure.top || figure.bottom <= badge.top;
+      });
+    })`), 'build badges leave the prices and owner flags clear');
+    // Badges ignore pointer events, which hit-testing honours, so enable them just for this probe.
+    assert.equal(await host.evaluate(`(() => {
+      const badges = [...document.querySelectorAll('.square[data-buildable] .build-price')];
+      const hidden = badges.filter(badge => {
+        badge.style.pointerEvents = 'auto';
+        const box = badge.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        badge.style.pointerEvents = '';
+        return !badge.contains(hit);
+      }).map(badge => badge.closest('.square').dataset.space);
+      return (badges.length ? 'badges' : 'no badges') + '; hidden: ' + hidden.join(',');
+    })()`), 'badges; hidden: ', `every build badge is on top at ${width}x${height}`);
+    await save(host, `v3/build-mode-${width}x${height}`);
+  }
+  await tap(host, ...await tilePoint(host, second));
+  await host.wait(`document.querySelector('.build-hint').textContent.includes('Gravy Lane comes first in board order')`,
+    'explanation of which title builds first');
+  await tap(host, ...await tilePoint(host, first));
+  await host.click(close);
+  assert.equal(latest(host, matchView).seq, completed.seq, 'Cancelling does not send a build');
+  await tap(host, ...await tilePoint(host, first));
+  await host.click(action('confirm_building'));
+  const built = await waitMessage(host, event('built'), 'server accepted the building');
+  assert.equal(built.state.properties[first].level, 1);
+  await host.wait(visible(`${square(second)}[data-buildable]`), 'next even build is marked');
+  await tap(host, ...await tilePoint(host, first));
+  await host.wait(`document.querySelector('.build-hint').textContent.includes('Build evenly: put a building on Butter Bridge first')`,
+    'even-building explanation');
+  await host.click(action('exit_build'));
+  await host.click(action('build_mode'));
+  await host.wait(visible(`${square(second)}[data-buildable]`), 'next even build is marked');
+  await host.click(action('exit_build'));
+  await host.click(square(first));
+  assert.match(await host.evaluate("document.querySelector('.deed-rents [aria-current=true]').textContent"), /1 Sprout/);
+  assert.equal(await host.evaluate(`document.querySelector('${action('build_confirm')}').textContent`), 'Build (80 G)');
+  await host.click(action('sell_building_confirm'));
+  await host.click(action('confirm_building'));
+  const sold = await waitMessage(host, event('building_sold'), 'server accepted the building sale');
+  assert.equal(sold.state.properties[first].level, 0);
+  console.log('PASS group completion, desktop and phone build mode, even building, cancel, confirmation and deed sale');
+}
+
+async function resignAndRematch(origin, newPage) {
+  const { host, friend, room } = await openTwoPlayerTable(origin, newPage);
+  await addBots(host, [2]);
+  await host.evaluate(`cartopolyClient.send({ type: 'set_settings', preset: 'custom',
+    settings: { round_limit: 20, turn_timer: null, twist: 'market', dealt_properties: 2 } })`);
+  await host.wait(`document.querySelector('[name="preset"][value="custom"]').checked`, 'custom rematch settings');
+  await friend.click('[data-ready="true"]');
+  const [start] = await startTable(host, friend);
+  for (const page of [host, friend]) {
+    assert.deepEqual(latest(page, message => message.type === 'welcome').capabilities, { play_again: true, resign: true });
+  }
+  const confirm = '#resign-dialog';
+  async function openResign(page) {
+    await page.click('#game-menu > summary');
+    await page.click('#resign-match');
+    await page.wait(visible(`${confirm}[open]`), 'resignation confirmation dialog');
+  }
+  await settleBoard(friend, 1280, 800);
+  await openResign(friend);
+  assert.equal(await friend.evaluate("document.querySelector('#resign-description').textContent"),
+    'Your titles go back to the bank and you can keep watching.');
+  await save(friend, 'v3/resign-confirm-1280x800');
+  await friend.click(`${confirm} [value="cancel"]`);
+  assert.equal(latest(friend, matchView).seq, start.seq);
+  await openResign(friend);
+  await friend.click(`${confirm} [value="resign"]`);
+  const resigned = await waitMessage(friend, event('resigned'), 'Bob resigns');
+  assert.equal(resigned.state.players[resigned.you_seat].resigned, true);
+  assert.equal(resigned.state.players[resigned.you_seat].cash, 0);
+  assert.equal(resigned.state.seats[resigned.you_seat].autopilot, false);
+  await friend.wait(`document.querySelector('#match-meta').textContent.includes('You resigned') &&
+    !${visible('#game-menu')} && !document.querySelector('.board-piece.is-you:not([hidden])')`, 'resigned spectator state');
+  await settleBoard(friend, 390, 844);
+  await save(friend, 'v3/resigned-spectator-390x844');
+  await friend.click('[data-social="chat"]');
+  await friend.wait(`[...document.querySelectorAll('.social-line-text')].filter(line => line.textContent === 'Bob resigned.').length === 1`,
+    'one resignation line in chat');
+  await input(friend, '#table-chat [name="message"]', 'Still watching!');
+  await friend.click('#table-chat button[type="submit"]');
+  await waitMessage(host, message => message.type === 'chat' && message.text === 'Still watching!', 'resigned player can chat');
+  await friend.click('[data-social="close-chat"]');
+  await friend.click('[data-social="emotes"]');
+  await friend.click('.social-choice[aria-label="Celebrate"]');
+  await waitMessage(host, message => message.type === 'emote' && message.seat === resigned.you_seat, 'resigned player can emote');
+  assert.equal((await readActivity(host)).filter(line => line === 'Bob resigned.').length, 1);
+  await host.click(close);
+  await openResign(host);
+  await host.click(`${confirm} [value="resign"]`);
+  const finished = await waitMessage(host, message => message.type === 'match_end', 'last opponent resignation ends the match');
+  assert.deepEqual(finished.winners, [2]);
+  for (const page of [host, friend]) await page.wait(visible('#play-again'), 'Play again on results');
+  const legacyWelcome = await emulateLegacyWelcome(friend);
+  await friend.call('Page.reload');
+  await friend.wait(`${visible('#match-results')} && !${visible('#play-again')}`, 'legacy welcome keeps Play again hidden');
+  await friend.call('Page.removeScriptToEvaluateOnNewDocument', legacyWelcome);
+  await friend.call('Page.reload');
+  await friend.wait(visible('#play-again'), 'capabilities restored on the finished match');
+  await save(host, 'v3/end-screen-play-again-1280x800');
+  await host.click('#play-again');
+  await host.wait(`document.querySelector('#rematch-progress')?.textContent === '1 of 2 back' &&
+    document.querySelector('#start-match').disabled`, 'host waits for the returning player and ready marks');
+  await friend.click('#play-again');
+  await host.wait(`document.querySelector('#rematch-progress')?.textContent === '2 of 2 back'`, 'both humans returned');
+  const returned = latest(host, message => message.type === 'room_update');
+  assert.equal(returned.code, room.code);
+  assert.equal(returned.preset, start.preset);
+  assert.deepEqual(returned.settings, start.settings);
+  assert.deepEqual(returned.seats.map(seat => seat?.pawn).slice(0, 3), start.state.seats.map(seat => seat.pawn));
+  assert.equal(latest(friend, message => message.type === 'room_update').you_seat, resigned.you_seat);
+  assert.equal(returned.seats[2].kind, 'bot');
+  await save(host, 'v3/lobby-rematch-1280x800');
+  const mark = friend.messages.length;
+  await friend.call('Page.reload');
+  await waitMessage(friend, message => message.type === 'room_update' && message.code === room.code,
+    'resume rematch lobby with the same seat token', mark);
+  await Promise.all([host, friend].map(page => page.click('[data-ready="true"]')));
+  await host.wait("!document.querySelector('#start-match').disabled", 'host can start after everyone is ready');
+  assert.equal(latest(host, matchView).match_id, start.match_id);
+  const [rematch] = await startTable(host, friend);
+  assert.notEqual(rematch.match_id, start.match_id);
+  assert.equal(rematch.code, start.code);
+  assert.deepEqual(rematch.state.seats, start.state.seats);
+  console.log('PASS resign confirmation, spectator chat and emotes, same-room rematch, lobby refresh and manual start');
 }
 
 async function harvest(origin, newPage, fixture) {
@@ -1144,6 +1347,7 @@ async function assertHowToPlay(page) {
   assert.equal(steps.length, 3);
   assert.match(steps[0], /roll.+(move|clockwise)/is);
   assert.match(steps[1], /buy.+rent.+(group|build)/is);
+  assert.ok(steps[1].includes('Own a whole colour group to build. Tap Build.'));
   assert.match(steps[2], /net worth/i);
   assert.match(steps[2], /last.+standing|one player remains/is);
 }
@@ -1151,7 +1355,7 @@ async function assertHowToPlay(page) {
 async function assertBoardContext(page, view) {
   const ownPosition = view.state.players[view.you_seat].position;
   const roles = {
-    harvest: `GO +${view.board.economy.harvest_payout}`, compost: 'Jail', thrown: 'Go to Jail',
+    harvest: 'GO', compost: 'Jail', thrown: 'Go to Jail',
     picnic: 'Free Parking', tax: 'Tax', transport: 'Station', utility: 'Utility',
   };
   const captions = await page.evaluate(`[...document.querySelectorAll('.board .square')].map(tile =>
@@ -1414,6 +1618,8 @@ async function main() {
     ['--three-player-only', { fast: true, animationScale: 0 }, (origin, newPage) => quickGame(origin, newPage, 3)],
     ['--classic-only', { fast: true, animationScale: 0 }, classicGame],
     ['--multiplayer-only', {}, multiplayer],
+    ['--building-only', { seed: 446, animationScale: 0 }, building],
+    ['--rematch-only', { seed: 1, animationScale: 0 }, resignAndRematch],
     ...['pass', 'land', 'card'].map(fixture => [`--harvest-${fixture}`,
       { seed: 9, animationScale: fixture === 'pass' ? 1 : 0.4, harvestFixture: fixture },
       (origin, newPage) => harvest(origin, newPage, fixture)]),

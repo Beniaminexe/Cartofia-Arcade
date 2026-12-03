@@ -41,7 +41,15 @@
       </div>
       <div class="match-meta">
         <div class="match-meta" id="match-meta"></div>
-        <div id="header-room-code"></div>
+        <div class="header-table-tools">
+          <div id="header-room-code"></div>
+          <details class="game-menu" id="game-menu" hidden>
+            <summary class="button" aria-label="Game menu">Menu</summary>
+            <div class="panel game-menu-options">
+              <button type="button" class="button" id="resign-match">Resign</button>
+            </div>
+          </details>
+        </div>
       </div>
     </header>
     <div id="scene"></div>
@@ -60,6 +68,15 @@
     <section class="sheet" id="sheet" role="dialog" aria-labelledby="sheet-title" tabindex="-1"></section>
   </div>
   <p class="sr-only" id="announcement" role="status"></p>
+
+  <dialog class="panel resign-dialog" id="resign-dialog" aria-labelledby="resign-title" aria-describedby="resign-description">
+    <h2 id="resign-title">Resign from this game?</h2>
+    <p id="resign-description">Your titles go back to the bank and you can keep watching.</p>
+    <form method="dialog" class="resign-actions">
+      <button class="button" value="cancel" autofocus>Keep playing</button>
+      <button class="button resign-confirm" value="resign">Resign</button>
+    </form>
+  </dialog>
 
   <template id="social-chat-template">
     <dialog class="social-chat panel" id="table-chat" aria-labelledby="chat-title">
@@ -88,8 +105,8 @@
       <button type="button" class="button" id="leave-match" hidden>Leave table</button>
       <button type="button" class="button" id="return-results" hidden>Final standings</button>
       <label class="palette-picker">
-        Board theme
-        <select id="board-palette"></select>
+        <span>Board theme</span>
+        <select id="board-palette" aria-label="Board theme"></select>
       </label>
       <details class="pawn-style-menu" id="pawn-style-menu">
         <summary><span>Pawn style</span><span class="pawn-style-current"></span></summary>

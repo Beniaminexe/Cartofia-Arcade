@@ -89,9 +89,9 @@ const cartopolyVisuals = (() => {
   const spaceColor = (space) => `var(--tile-${space.rulesKind === 'thrown' ? 'thrown' : space.tileGroup ?? space.group ?? space.kind}, ${area(space).color})`;
   const lot = (space) => `<span class="lot-icon" style="--area:${spaceColor(space)}">${mark(space.art || 'grid')}</span>`;
 
-  function spaceRole(space, payout) {
+  function spaceRole(space) {
     switch (space.rulesKind ?? space.kind) {
-      case 'harvest': case 'corner': return `GO +${number(payout)}`;
+      case 'harvest': case 'corner': return 'GO';
       case 'compost': return 'Jail';
       case 'thrown': return 'Go to Jail';
       case 'picnic': return 'Free Parking';
@@ -105,6 +105,12 @@ const cartopolyVisuals = (() => {
     }
   }
 
+  function spaceFigure(space) {
+    const amount = space.price ?? space.amount;
+    if (amount === undefined) return '';
+    return ((space.rulesKind ?? space.kind) === 'harvest' || space.kind === 'corner' ? '+' : '') + number(amount);
+  }
+
   function boardCoordinates(index) {
     if (index < 8) return [9 - index, 1];
     if (index < 16) return [1, index - 7];
@@ -112,7 +118,7 @@ const cartopolyVisuals = (() => {
     return [9, 33 - index];
   }
 
-  function square(space, index, players, payout) {
+  function square(space, index, players) {
     const [row, column] = boardCoordinates(index);
     const tileGroup = space.tileGroup ?? space.group;
     const district = Object.hasOwn(districts, tileGroup) ? tileGroup : null;
@@ -123,8 +129,8 @@ const cartopolyVisuals = (() => {
       : space.tower ? `<span class="buildings tower" aria-hidden="true">${mark('tower')}</span>`
       : space.sprouts ? `<span class="buildings" aria-hidden="true">${mark('sprout').repeat(space.sprouts)}</span>` : '';
     const name = space.kind === 'transport' ? space.name.split(/\s[–—·]\s/).at(-1) : space.name;
-    const role = spaceRole(space, payout);
-    const price = space.price ?? (space.kind === 'tax' ? space.amount : undefined);
+    const role = spaceRole(space);
+    const figure = spaceFigure(space);
     const verticalSide = edge === 'left' || edge === 'right';
     return `<button class="square ${corner ? 'corner' : verticalSide ? 'vertical-side' : ''} ${space.mortgaged ? 'mortgaged' : ''} ${district ? 'district' : ''}"
       type="button" style="--row:${row};--column:${column};--area:${spaceColor(space)}${owner ? ';' + pawnStyle(owner) : ''}" data-space="${index}" data-edge="${edge}" data-kind="${space.kind}"
@@ -138,7 +144,7 @@ const cartopolyVisuals = (() => {
         <span class="square-caption">
           <span class="square-name">${escapeHtml(name)}</span>
           ${role ? `<span class="square-role">${role}</span>` : ''}
-          ${price !== undefined ? `<span class="square-footer"><span class="square-price">${number(price)}</span>${status}</span>` : ''}
+          ${figure ? `<span class="square-footer"><span class="square-price">${figure}</span>${status}</span>` : ''}
         </span>
         ${owner ? `<span class="square-owner" aria-hidden="true">${pieceFace(owner)}</span>` : ''}
       </button>`;
@@ -150,8 +156,8 @@ const cartopolyVisuals = (() => {
     const overflow = hidden.length ? 'Hidden pawns: ' + hidden.map(({ seat }) => players[seat].name).join(', ') : '';
     const owner = players[space.owner];
     const ownerLabel = owner && 'Owned by ' + owner.name;
-    const price = space.price ?? (space.kind === 'tax' ? space.amount : undefined);
-    const label = [space.name, button.querySelector('.square-role')?.textContent, space.rulesGroup || space.group && area(space).name, price !== undefined && gold(price),
+    const figure = spaceFigure(space);
+    const label = [space.name, button.querySelector('.square-role')?.textContent, space.rulesGroup || space.group && area(space).name, figure && `${figure} G`,
       ownerLabel, space.mortgaged ? 'mortgaged' : building, names && 'On this space: ' + names, overflow].filter(Boolean).join('. ');
     if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
     const tooltip = overflow ? space.name + '. ' + overflow : space.name;
@@ -797,10 +803,11 @@ const cartopolyVisuals = (() => {
     </div>`;
   }
 
-  function boardFocus(space, index, label, chair, last, payout, players, own) {
+  function boardFocus(space, index, label, chair, last, players, own) {
     const group = space?.tileGroup ?? space?.group;
     const district = districts[group];
-    const band = district ? (space.rulesGroup || district.name) : space && spaceRole(space, payout);
+    const role = space && spaceRole(space);
+    const band = district ? (space.rulesGroup || district.name) : role === 'GO' ? `${role} ${spaceFigure(space)}` : role;
     const owner = players[space?.owner];
     const visitors = players.filter((player) => player.space === index).map((player) =>
       `<span class="spotlight-pawn${player === chair ? ' is-turn' : ''}" style="${pawnStyle(player)}" title="${escapeHtml(player.name)}">
@@ -825,10 +832,10 @@ const cartopolyVisuals = (() => {
       `<span data-district="${key}" style="--area:var(--tile-${key}, ${group.color})"><i aria-hidden="true"></i>${group.name}</span>`).join('')}</div>`;
   }
 
-  function stage(spaces, players, payout) {
+  function stage(spaces, players) {
     return `<section class="stage" aria-labelledby="board-label">
         <h2 class="sr-only" id="board-label">Compact board</h2>
-        <div class="board" id="table-board">${bank()}${spaces.map((space, index) => square(space, index, players, payout)).join('')}</div>
+        <div class="board" id="table-board">${bank()}${spaces.map((space, index) => square(space, index, players)).join('')}</div>
       </section>`;
   }
 

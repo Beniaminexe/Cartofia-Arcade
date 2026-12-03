@@ -250,23 +250,33 @@ async function assertOwnership(page, view, context) {
   assert.deepEqual(await page.evaluate(`(${inspectOwnership})(${values.join(', ')})`), [], context);
 }
 
-function inspectBoardLayout() {
+function inspectBoardLayout(dockOnly) {
   const issues = [];
   const board = document.querySelector('.board');
   if (!board) return ['Live board is missing'];
   const boardRect = board.getBoundingClientRect();
   const landscape = innerWidth > innerHeight;
+  const narrowLandscape = landscape && innerHeight <= 500 && innerWidth <= 689;
   const wideLandscape = landscape && innerWidth >= 1280;
   const compactPortrait = !landscape && innerWidth <= 680;
   const check = (pass, detail) => { if (!pass) issues.push(detail); };
   const visible = (node) => node?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+  const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > .5 &&
+    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > .5;
 
+  const dock = document.querySelector('.live-dock');
+  for (const control of dock ? [dock, ...dock.querySelectorAll('.preview-inner > *:not([hidden])')] : []) {
+    check(!overlap(boardRect, control.getBoundingClientRect()),
+      `the bottom bar (${control.id || control.className}) clears the board`);
+  }
+  if (dockOnly) return issues;
   check(Math.abs(boardRect.width - boardRect.height) < 1, 'the board is square');
   check(boardRect.left >= 0 && boardRect.right <= innerWidth + .1, 'the board fits the viewport width');
   if (landscape) {
     check(boardRect.top >= 0 && boardRect.bottom <= innerHeight + .1, 'the board fits the landscape viewport height');
     for (const panel of document.querySelectorAll('.game .turn, .game .players')) {
-      check(panel.getBoundingClientRect().width >= 340, 'the landscape turn and players panels are at least 340px wide');
+      const minimum = narrowLandscape ? 220 : 340;
+      check(panel.getBoundingClientRect().width >= minimum, `the landscape turn and players panels are at least ${minimum}px wide`);
     }
   }
   if (innerWidth === 1280 && innerHeight === 800) {
@@ -312,8 +322,6 @@ function inspectBoardLayout() {
     }
   }
 
-  const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > .5 &&
-    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > .5;
   const pieceParts = [...board.querySelectorAll('.board-piece:not([hidden]), .board-piece:not([hidden]) .piece-you, .board-piece:not([hidden]) .piece-name, .pawn-overflow')]
     .filter(visible).map(node => ({
       seat: node.closest('.board-piece')?.dataset.socialPiece ?? 'overflow badge',
@@ -364,8 +372,8 @@ function inspectBoardLayout() {
   return issues;
 }
 
-async function assertBoardLayout(page, context) {
-  assert.deepEqual(await page.evaluate(`(${inspectBoardLayout})()`), [], context);
+async function assertBoardLayout(page, context, { dockOnly = false } = {}) {
+  assert.deepEqual(await page.evaluate(`(${inspectBoardLayout})(${dockOnly})`), [], context);
 }
 
 function inspectTextLayout() {

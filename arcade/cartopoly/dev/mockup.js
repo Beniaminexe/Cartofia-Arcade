@@ -93,13 +93,13 @@ function updateLocation() {
   byId('turn-location').textContent = location;
   scene.querySelector('.player-location').textContent = location;
   const roster = players.map((entry, seat) => ({ ...entry, index: seat }));
-  scene.querySelector('.board-focus').innerHTML = boardFocus(spaces[index], index, 'Your space', roster[0], moveMessage, 180, roster, 0);
+  scene.querySelector('.board-focus').innerHTML = boardFocus(spaces[index], index, 'Your space', roster[0], moveMessage, roster, 0);
 }
 
 function renderBoard() {
   piecesOnBoard?.dispose();
   scene.innerHTML = `<div class="game">
-    ${stage(spaces, players, 180)}
+    ${stage(spaces, players)}
     ${eventBanner()}${turnPanel()}${playerPanel()}
   </div>`;
   for (const name of scene.querySelectorAll('[data-preview-name]')) {

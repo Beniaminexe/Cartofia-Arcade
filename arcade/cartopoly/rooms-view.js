@@ -97,7 +97,7 @@ const cartopolyRooms = (() => {
     start.disabled = !room.can_start || dirty;
     table.querySelector('#apply-settings').disabled = !dirty;
     const yourSeat = room.seats[room.you_seat];
-    table.querySelector('.room-status').textContent = dirty ? 'Apply your settings before starting the match.'
+    table.querySelector('#room-start-status').textContent = dirty ? 'Apply your settings before starting the match.'
       : !yourSeat && !room.you_host ? 'You are watching as a spectator.'
       : room.start_blocker?.message
         ?? (room.you_host ? 'Everyone is ready to play.' : 'Waiting for the host to start the match.');
@@ -296,7 +296,8 @@ const cartopolyRooms = (() => {
             <div id="lobby-social-tools"></div>
           </div>
           <ul id="room-seats"></ul>
-          <p class="room-status" role="status"></p>
+          <p id="rematch-progress" role="status" hidden></p>
+          <p class="room-status" id="room-start-status" role="status"></p>
           <div class="room-actions">
             <button type="button" class="button" id="leave-room">Leave table</button>
             <button type="button" class="button" id="watch-table" hidden>Switch to spectator</button>
@@ -342,6 +343,9 @@ const cartopolyRooms = (() => {
     form.oninput = () => updateStart(table, room);
     const occupied = room.seats.filter(Boolean).length;
     table.querySelector('#seat-count').textContent = `${occupied} / ${room.seats.length} players`;
+    const progress = table.querySelector('#rematch-progress');
+    progress.hidden = !room.rematch || !room.you_host;
+    progress.textContent = room.rematch ? `${room.rematch.back} of ${room.rematch.total} back` : '';
     updateSeats(table.querySelector('#room-seats'), room);
     updatePawns(table.querySelector('.pawn-picker'), room);
     table.querySelector('#pawn-select-title').textContent = room.you_seat === null ? 'Table pawns' : 'Choose your pawn';
@@ -354,7 +358,7 @@ const cartopolyRooms = (() => {
     }
     table.querySelector('#watch-table').hidden = !yourSeat;
     const ready = table.querySelector('[data-ready]');
-    ready.hidden = !yourSeat || room.you_host;
+    ready.hidden = !yourSeat || room.you_host && !room.rematch;
     ready.dataset.ready = String(!yourSeat?.ready);
     ready.textContent = yourSeat?.ready ? 'Mark not ready' : 'Ready to play';
     table.querySelector('#start-match').hidden = !room.you_host;
@@ -392,6 +396,7 @@ const cartopolyRooms = (() => {
           ${cartopolySocial.tools({ seated: view.you_seat !== null, emotes: false })}
           <button type="button" class="button" id="finished-board">Back to board</button>
           <button type="button" class="button primary" id="new-table">New table</button>
+          <button type="button" class="button primary" id="play-again" hidden>Play again</button>
         </div>
       </section>
     </div>`;
@@ -424,7 +429,7 @@ const cartopolyRooms = (() => {
       if (player.bankrupt) {
         const tag = document.createElement('small');
         tag.className = 'result-bankrupt';
-        tag.textContent = 'Bankrupt';
+        tag.textContent = player.resigned ? 'Resigned' : 'Bankrupt';
         row.querySelector('th > span').append(tag);
       }
       return row;
@@ -432,6 +437,9 @@ const cartopolyRooms = (() => {
     scene.querySelector('tbody').replaceChildren(...rows);
     scene.querySelector('#finished-board').addEventListener('click', () => cartopolyClient.showBoard());
     scene.querySelector('#new-table').addEventListener('click', () => cartopolyClient.leave());
+    scene.querySelector('#play-again').addEventListener('click', ({ currentTarget }) => {
+      if (cartopolyClient.send({ type: 'play_again' })) currentTarget.disabled = true;
+    });
     cartopolySocial.mount(resultsPanel);
   }
 

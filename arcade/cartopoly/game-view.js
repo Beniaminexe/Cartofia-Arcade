@@ -37,6 +37,9 @@ const cartopolyGame = (() => {
   let helpSeen = false;
   let playback = false;
   let noticeTimer;
+  let propertyGroups = new Map();
+  let groupNotices = [];
+  let buildMode;
 
   const html = (value) => String(value ?? '').replace(/[&<>"']/g, (char) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -76,8 +79,107 @@ const cartopolyGame = (() => {
     }
   }
 
+  function buildingTile(group, type) {
+    let next;
+    // The server breaks ties in board order for its group-based build and sell intents.
+    for (const space of propertyGroups.get(group)) {
+      if (type === 'build' && space.level < space.rents.length - 1 && (!next || space.level < next.level)) next = space;
+      if (type === 'sell' && space.level > 0 && (!next || space.level > next.level)) next = space;
+    }
+    return next;
+  }
+
+  function buildingAction(space, type) {
+    const action = view.you.legal_actions.find((legal) => legal.type === type && legal.group === space.rulesGroup);
+    return action && buildingTile(action.group, type)?.index === space.index ? action : null;
+  }
+
+  function buildingBlocker(space) {
+    const group = propertyGroups.get(space.rulesGroup);
+    if (!space.build_cost || !group) return 'Buildings go on colour-group properties.';
+    if (view.you_seat === null || group.some((title) => title.owner !== view.you_seat)) {
+      return `Own all ${group.length} ${space.rulesGroup} titles first.`;
+    }
+    const mortgaged = group.find((title) => title.mortgaged);
+    if (mortgaged) return mortgaged === space ? 'Lift the mortgage first.' : `Lift the mortgage on ${mortgaged.name} first.`;
+    if (space.level === space.rents.length - 1) return 'This title already has a Spud Tower.';
+    const first = buildingTile(space.rulesGroup, 'build');
+    if (first !== space) {
+      return space.level > first.level
+        ? `Build evenly: put a building on ${first.name} first.`
+        : `${first.name} comes first in board order at this level.`;
+    }
+    if (players[view.you_seat].cash < space.build_cost) return `Not enough cash (need ${gold(space.build_cost)}).`;
+    if (!online) return 'Reconnecting…';
+    if (state.current_seat !== view.you_seat) return 'You can build on your turn.';
+    return 'Finish the current decision before building.';
+  }
+
+  function renderBuildGuide() {
+    const selected = spaces[buildMode.index];
+    const groupName = selected?.rulesGroup || buildMode.group;
+    const group = propertyGroups.get(groupName);
+    const tiles = group?.map((space) => `<span class="build-level"${buildingAction(space, 'build') ? ' data-next' : ''}
+      style="--group-colour:${visuals.spaceColor(space)}">
+      <span>${html(space.name)}</span><strong>${space.level}<span class="sr-only"> building levels</span></strong>
+    </span>`).join('') || '';
+    const inspected = selected || buildingTile(buildMode.group, 'build');
+    const showBlocker = inspected && (!online || !buildingAction(inspected, 'build')) && (selected || !has('build'));
+    const hint = showBlocker ? buildingBlocker(inspected)
+      : !online ? 'Reconnecting…' : 'Tap a glowing tile to build.';
+    return `<section class="build-guide" aria-label="Build mode">
+      <div class="build-guide-head"><strong>Build evenly</strong>${button('exit_build', 'Done')}</div>
+      <p>Keep each title within one level of the others.</p>
+      ${tiles ? `<div class="build-levels">${tiles}</div>` : ''}
+      <p class="build-hint" role="status">${html(hint)}</p>
+    </section>`;
+  }
+
+  function renderGroupNotice() {
+    const name = groupNotices[0];
+    const mortgaged = propertyGroups.get(name).some((space) => space.mortgaged);
+    return `<section class="build-guide group-complete-notice" aria-label="Colour group complete">
+      <p role="status"><strong>You own all of ${html(name)}.</strong>
+        ${mortgaged ? 'Lift any mortgages in this group to build and unlock double rent.' : 'You can now build. Rent is already doubled.'}</p>
+      <div class="build-guide-actions">${button('build_now', 'Build now', 'primary')}${button('dismiss_group_notice', 'Dismiss')}</div>
+    </section>`;
+  }
+
+  function setBuildMode(group) {
+    buildMode = group ? { group, turn: state.turn } : undefined;
+    updateBoard();
+    if (buildMode) {
+      const boardNode = game.querySelector('#table-board');
+      boardNode.scrollIntoView({ block: 'nearest' });
+      (boardNode.querySelector('.square[data-buildable]') || boardNode.querySelector('[data-action="exit_build"]'))
+        ?.focus({ preventScroll: true });
+    } else {
+      (game.querySelector('[data-action="build_mode"]') || game.querySelector('.board-help'))?.focus({ preventScroll: true });
+    }
+  }
+
+  function updatePropertyGroups(previousSeat, starting) {
+    const owns = (group, seat) => seat != null && group.every((space) => space.owner === seat);
+    const previous = propertyGroups;
+    propertyGroups = new Map();
+    for (const space of spaces) {
+      if (!space.build_cost) continue;
+      if (!propertyGroups.has(space.rulesGroup)) propertyGroups.set(space.rulesGroup, []);
+      propertyGroups.get(space.rulesGroup).push(space);
+    }
+    if (buildMode && (buildMode.turn !== state.turn || state.phase === 'finished' || players[view.you_seat]?.resigned)) {
+      buildMode = undefined;
+    }
+    groupNotices = state.phase === 'finished' ? [] : [...propertyGroups.keys()].filter((name) => {
+      if (!owns(propertyGroups.get(name), view.you_seat)) return false;
+      return starting || groupNotices.includes(name) || previousSeat === view.you_seat && previous.has(name) &&
+        !owns(previous.get(name), previousSeat);
+    });
+  }
+
   function updateBoard() {
     const table = game.querySelector('#table-board');
+    table.toggleAttribute('data-build-mode', Boolean(buildMode));
     for (const [index, space] of spaces.entries()) {
       const key = JSON.stringify([space.owner, space.level, space.mortgaged, space.amount]);
       let square = table.querySelector(`.square[data-space="${index}"]`);
@@ -85,7 +187,7 @@ const cartopolyGame = (() => {
         if (squareKeys[index] !== undefined) {
           const focused = square === document.activeElement;
           const pawnLayer = square.querySelector('.tile-pawns');
-          square.outerHTML = visuals.square(space, index, players, board.economy.harvest_payout);
+          square.outerHTML = visuals.square(space, index, players);
           square = table.querySelector(`.square[data-space="${index}"]`);
           square.querySelector('.tile-pawns').replaceWith(pawnLayer);
           if (focused) square.focus({ preventScroll: true });
@@ -93,25 +195,43 @@ const cartopolyGame = (() => {
         squareKeys[index] = key;
       }
       square.classList.toggle('selected', active?.type === 'property' && active.index === index);
+      const buildable = Boolean(buildMode && online && !playback && buildingAction(space, 'build'));
+      square.toggleAttribute('data-buildable', buildable);
+      if (buildable) square.setAttribute('aria-description', `Build for ${gold(space.build_cost)}`);
+      else square.removeAttribute('aria-description');
+      const badge = square.querySelector('.build-price');
+      if (!buildable) badge?.remove();
+      else if (!badge) {
+        square.insertAdjacentHTML('beforeend', `<span class="build-price">+${gold(space.build_cost)}</span>`);
+      }
     }
     updateBoardFocus();
   }
 
   function updateBoardFocus() {
     const focus = game.querySelector('.board-focus');
+    if (buildMode) {
+      paint(focus, renderBuildGuide());
+      return;
+    }
+    if (groupNotices.length) {
+      paint(focus, renderGroupNotice());
+      return;
+    }
     const ownSpace = players[view.you_seat]?.space;
     const inspecting = active?.type === 'property';
     const index = inspecting ? active.index : ownSpace ?? players[state.current_seat]?.space;
     const label = inspecting ? 'Inspecting' : ownSpace != null ? 'Your space' : 'Current space';
     const chair = state.phase === 'finished' ? null : players[state.current_seat];
     paint(focus, visuals.boardFocus(spaces[index], index, label, chair, history[0] || 'The match has started.',
-      board.economy.harvest_payout, players, view.you_seat));
+      players, view.you_seat));
   }
 
   function seatStatus(seat, player) {
     const parts = [];
     if (seat.seat === view.you_seat) parts.push('You');
-    if (player.bankrupt) parts.push('Bankrupt');
+    if (player.resigned) parts.push('Resigned');
+    else if (player.bankrupt) parts.push('Bankrupt');
     else if (seat.kind === 'bot') parts.push('Bot');
     else if (seat.autopilot) parts.push(seat.connected ? 'Bot takeover' : 'Away · bot takeover');
     else if (player.compost !== null) parts.push('In Compost');
@@ -248,7 +368,7 @@ const cartopolyGame = (() => {
       <div class="turn-clock"${state.deadline_ms === null ? ' hidden' : ''}>${mark('clock')}<span id="turn-time" role="timer"></span></div>
       <button type="button" class="board-help" data-action="help" aria-label="How to play and title groups" aria-haspopup="dialog">?</button></div>
       <progress class="turn-timer" id="turn-progress" max="45" value="0" aria-label="Decision time remaining"${state.deadline_ms === null ? ' hidden' : ''}></progress>
-      <div class="turn-actions">${dice}${mainAction()}${view.you.trade_targets.length ? button('trade', 'Trade', 'secondary turn-trade', 'trade', !online) : ''}</div>
+      <div class="turn-actions${has('build') ? ' can-build' : ''}">${dice}${mainAction()}${has('build') ? button('build_mode', 'Build', 'build-trigger', '', !online) : ''}${view.you.trade_targets.length ? button('trade', 'Trade', 'secondary turn-trade', 'trade', !online) : ''}</div>
       <p class="turn-note" id="turn-note"></p>${controls.length ? `<div class="turn-extra">${controls.join('')}</div>` : ''}`);
     const heading = turn.querySelector('#turn-title');
     heading.textContent = turnTitle();
@@ -341,6 +461,7 @@ const cartopolyGame = (() => {
       case 'trade_rejected': return `${names(event.target)} declined ${names(event.proposer)}’s trade.`;
       case 'trade_expired': return `The trade between ${names(event.proposer)} and ${names(event.target)} expired.`;
       case 'bankrupt': return `${player} went bankrupt.`;
+      case 'resigned': return `${player} resigned.`;
       case 'market_opened': return event.text;
       case 'turn_started': return event.bonus ? `${player} earned another roll.` : '';
       case 'game_over': return 'The match is complete.';
@@ -394,8 +515,7 @@ const cartopolyGame = (() => {
       case 'picnic': return 'Take a break at Tofi’s Picnic.';
       case 'tax': {
         if (!space.rise_per_round) return `Pay ${gold(space.amount)}.`;
-        const amount = space.amount + Math.max(0, state.round - space.rise_after_round) * space.rise_per_round;
-        return `Pay ${gold(amount)}. The levy rises by ${gold(space.rise_per_round)} each round after round ${space.rise_after_round}.`;
+        return `Pay ${gold(space.amount)}. The levy rises by ${gold(space.rise_per_round)} each round after round ${space.rise_after_round}.`;
       }
       case 'card': return `Landing here draws a ${deckTitles[space.kind]} card.`;
       default: return '';
@@ -405,8 +525,15 @@ const cartopolyGame = (() => {
   function renderProperty(index) {
     const space = spaces[index];
     const district = area(space);
-    const actions = view.you.legal_actions.filter((action) => assets.has(action.type) &&
-      (action.space !== undefined ? action.space === index : action.group === space.rulesGroup));
+    const actions = view.you.legal_actions.filter((action) => assets.has(action.type) && action.space === index);
+    const ownTitle = view.you_seat !== null && space.owner === view.you_seat && space.build_cost;
+    const canBuild = ownTitle && Boolean(buildingAction(space, 'build'));
+    const canSell = ownTitle && Boolean(buildingAction(space, 'sell'));
+    const buildingControls = ownTitle ? `<div class="deed-building-controls">
+      ${button('build_confirm', `Build (${gold(space.build_cost)})`, 'build-trigger', '', !online || !canBuild)}
+      ${button('sell_building_confirm', 'Sell building', 'secondary', '', !online || !canSell)}
+      ${canBuild ? '' : `<p>${html(buildingBlocker(space))}</p>`}
+    </div>` : '';
     const improvement = space.tower ? `${mark('tower')} Spud Tower` : space.sprouts ?
       `${mark('sprout').repeat(space.sprouts)} ${space.sprouts} ${space.sprouts === 1 ? 'Sprout' : 'Sprouts'}` : 'Unbuilt';
     const utility = space.rulesKind === 'utility';
@@ -416,13 +543,13 @@ const cartopolyGame = (() => {
     const market = state.market?.group === space.rulesGroup && state.market ?
       `<p class="detail-note event">${mark('festival')} <span>${html(state.market.text)}</span></p>` : '';
     const group = space.rulesGroup || district.name;
-    const role = visuals.spaceRole(space, board.economy.harvest_payout) || group;
+    const role = visuals.spaceRole(space) || group;
     const details = space.price ? `<div class="deed-band" style="--area:${visuals.spaceColor(space)}"><span>${html(group)}</span></div>
       <div class="sheet-owner"><span>Owner</span><strong>${person(space.owner)}</strong></div>
       <div class="readouts property-values">${readout('List price', gold(space.price))}
         ${readout('Build cost', space.build_cost ? gold(space.build_cost) + ' per level' : 'No buildings')}
         ${readout('Mortgage value', gold(space.mortgage))}${rentNow}</div>
-      ${renderRentTable(space)}${space.rulesKind === 'property' ? `<div class="improvement">${improvement}</div>` : ''}${mortgage}${market}` :
+      ${buildingControls}${renderRentTable(space)}${space.rulesKind === 'property' ? `<div class="improvement">${improvement}</div>` : ''}${mortgage}${market}` :
       `<p class="space-note">${html(nonPropertyNote(space))}</p>`;
     const assetControls = actions.map(assetForm).join('');
     let related = '';
@@ -439,11 +566,27 @@ const cartopolyGame = (() => {
     const label = (index) => property
       ? ['Empty lot', '1 Sprout', '2 Sprouts', '3 Sprouts', '4 Sprouts', 'Spud Tower'][index]
       : `${index + 1} clear ${utility ? (index ? 'utilities' : 'utility') : (index ? 'stations' : 'station')}`;
-    const rows = space.rents.map((rent, index) => [label(index), utility ? `${number(rent)}× dice` : gold(rent)]);
+    const fullClearGroup = property && space.owner !== null &&
+      propertyGroups.get(space.rulesGroup).every((title) => title.owner === space.owner && !title.mortgaged);
+    const rows = space.rents.map((rent, index) => [label(index), utility ? `${number(rent)}× dice` : gold(rent),
+      property && space.owner !== null && index === space.level && (index > 0 || !fullClearGroup)]);
     if (property) rows.splice(1, 0, ['Empty lot, full clear group',
-      gold(space.rents[0] * board.economy.bare_group_rent_multiplier)]);
-    return `<table class="deed-rents"><caption>Rent schedule</caption><tbody>${rows.map(([name, amount]) =>
-      `<tr><th scope="row">${name}</th><td>${amount}</td></tr>`).join('')}</tbody></table>`;
+      gold(space.rents[0] * board.economy.bare_group_rent_multiplier), fullClearGroup && space.level === 0]);
+    return `<table class="deed-rents"><caption>Rent schedule</caption><tbody>${rows.map(([name, amount, current]) =>
+      `<tr${current ? ' aria-current="true"' : ''}><th scope="row">${name}</th><td>${amount}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  function renderBuildingConfirm(index, type) {
+    const space = spaces[index];
+    const building = type === 'build';
+    const verb = building ? 'Build' : 'Sell building';
+    const cost = gold(building ? space.build_cost : Math.floor(space.build_cost / 2));
+    const action = buildingAction(space, type);
+    return sheetHead(verb, html(space.name), lot(space), area(space).color) +
+      `<div class="sheet-body"><p>${action
+        ? building ? `Add one building level for ${cost}?` : `Sell one building level for ${cost}?`
+        : 'This action is no longer available.'}</p></div>` +
+      sheetFoot(button('close', 'Cancel'), button('confirm_building', `Confirm ${verb.toLowerCase()}`, 'primary', '', !action || !online));
   }
 
   function renderHelp() {
@@ -451,7 +594,7 @@ const cartopolyGame = (() => {
       `<div class="sheet-body">
         <ol class="help-steps">
           <li><strong>Roll and move</strong><p>Roll two dice and move clockwise by the total. Reach or pass Harvest to collect ${gold(board.economy.harvest_payout)} at the standard rate. Doubles usually give you another roll.</p></li>
-          <li><strong>Buy, collect rent and build</strong><p>Buy an available title when you land on it, or decline to send it to auction. Pay rent if another player owns the title and it’s clear. Own a full clear group to build Sprouts and Spud Towers.</p></li>
+          <li><strong>Buy, collect rent and build</strong><p>Buy an available title when you land on it, or decline to send it to auction. Pay rent if another player owns the title and it’s clear.</p><p>Own a whole colour group to build. Tap Build.</p></li>
           <li><strong>Win the match</strong><p>The last player standing wins. At the round limit, remaining players compare cash, title values after mortgage costs, and building resale value. The highest net worth wins. Tied leaders share the win.</p></li>
         </ol>
         <h3 class="help-groups-title">Title groups</h3>${visuals.groupKey()}
@@ -625,6 +768,8 @@ const cartopolyGame = (() => {
     const { type, index } = active;
     const renderers = {
       property: () => renderProperty(index), buy: renderBuy, auction: renderAuction, trade: renderTrade,
+      'build-confirm': () => renderBuildingConfirm(index, 'build'),
+      'sell-building-confirm': () => renderBuildingConfirm(index, 'sell'),
       'trade-editor': renderTradeEditor, assets: renderAssets, debt: () => renderAssets(true),
       bankruptcy: renderBankruptcy, market: renderMarket, luck: () => renderCard('luck'),
       pick: () => renderCard('pick'), history: renderHistory, help: renderHelp
@@ -705,6 +850,7 @@ const cartopolyGame = (() => {
     const phaseSheets = { buy: 'buy', auction: 'auction', trade: 'trade', debt: 'debt', bankruptcy: 'debt' };
     const mode = phaseSheets[active?.type];
     if (mode && state.phase !== mode) closeSheet();
+    if (players[view.you_seat]?.resigned && ['assets', 'build-confirm', 'sell-building-confirm'].includes(active?.type)) closeSheet();
     if (active?.type === 'trade-editor' && (!draft || (draft.counter ? !view.you.can_counter_trade || draft.key !== decisionKey : !view.you.trade_targets.includes(draft.target)))) {
       draft = undefined;
       closeSheet();
@@ -724,6 +870,7 @@ const cartopolyGame = (() => {
     if (!game?.isConnected) return;
     game.toggleAttribute('data-playing', value);
     updateTurn();
+    if (buildMode || groupNotices.length) updateBoard();
     drawSheet();
     updateClock();
   }
@@ -824,20 +971,33 @@ const cartopolyGame = (() => {
 
   function render(message, publicBoard, events = [], starting = false, caughtUp = false) {
     if (view && view.match_id !== message.match_id) reset();
+    const previousSeat = view?.you_seat;
     board = publicBoard;
     view = message;
     state = view.state;
+    const economy = board.economy;
+    const market = state.market;
+    const harvest = market?.effect === 'harvest'
+      ? Math.floor(economy.harvest_payout * market.numerator / market.denominator)
+      : economy.harvest_payout;
     spaces = board.spaces.map((space, index) => {
       const style = visuals.spaceStyles[index];
       const asset = state.properties[index];
-      const amount = space.rise_after_round === undefined ? space.amount
-        : space.amount + Math.max(0, state.round - space.rise_after_round) * space.rise_per_round;
+      let amount = space.amount;
+      if (space.rise_after_round !== undefined) {
+        amount += Math.max(0, state.round - space.rise_after_round) * space.rise_per_round;
+      } else if (space.kind === 'harvest') {
+        amount = harvest;
+      } else if (space.kind === 'compost') {
+        amount = economy.compost_fee;
+      }
       return { ...space, ...style, amount, group: style.group, index, rulesKind: space.kind, rulesGroup: space.group,
         owner: asset?.owner ?? null, mortgaged: asset?.mortgaged ?? false, level: asset?.level ?? 0, rentNow: asset?.rent_now,
         sprouts: asset?.level < 5 ? asset.level : 0, tower: asset?.level === 5 };
     });
     players = state.players.map((player, index) => ({ ...visuals.pawn(state.seats[index].pawn),
       ...player, index, name: names(index), space: player.bankrupt ? null : player.position }));
+    updatePropertyGroups(previousSeat, starting);
     if (message.type === 'match_start') {
       history = [...message.activity_history].reverse().map(describeEvent);
       cards = { ...message.latest_cards };
@@ -846,7 +1006,7 @@ const cartopolyGame = (() => {
     absorb(events);
     if (!game?.isConnected) {
       pieces?.dispose();
-      scene.innerHTML = `<div class="game">${visuals.stage(spaces, players, board.economy.harvest_payout)}
+      scene.innerHTML = `<div class="game">${visuals.stage(spaces, players)}
         <button type="button" class="event-banner" data-action="market" aria-haspopup="dialog"></button>
         <section class="panel turn" aria-labelledby="turn-title"><div class="turn-body"></div><p class="move-notice" role="status" hidden></p><div class="sound-controls">
           <button type="button" class="button" id="sound-mute" aria-label="Mute game sounds">Mute</button>
@@ -884,7 +1044,8 @@ const cartopolyGame = (() => {
     pieces.update(spaces, players, view.you_seat, state.phase === 'finished' ? null : state.current_seat);
     updatePlayers();
     updateTurn();
-    if (view.you_seat !== null && !showFirstHelp(starting)) {
+    if (players[view.you_seat]?.resigned) hidePieceCard();
+    else if (view.you_seat !== null && !showFirstHelp(starting)) {
       if (starting) showPieceCard();
       if ((starting && view.you_seat === state.current_seat) ||
           !caughtUp && events.some(({ type, seat, bonus }) => type === 'turn_started' && seat === view.you_seat && !bonus)) pieces.cueTurn();
@@ -902,6 +1063,7 @@ const cartopolyGame = (() => {
     if (!game?.isConnected || playback) return;
     updatePlayers();
     updateTurn();
+    if (buildMode) updateBoard();
     drawSheet();
     updateClock();
   }
@@ -925,6 +1087,9 @@ const cartopolyGame = (() => {
     cards = {};
     history = [];
     squareKeys = [];
+    propertyGroups = new Map();
+    groupNotices = [];
+    buildMode = undefined;
   }
 
   document.addEventListener('click', (event) => {
@@ -937,10 +1102,39 @@ const cartopolyGame = (() => {
     const target = event.target.closest('button, .scrim');
     if (!target || target.disabled || (!game.contains(target) && !overlay.contains(target))) return;
     const { action, space, view: deck } = target.dataset;
-    if (space !== undefined) { setSheet('property', Number(space), target); return; }
+    if (space !== undefined) {
+      const index = Number(space);
+      if (!buildMode) setSheet('property', index, target);
+      else if (!playback) {
+        buildMode.index = index;
+        if (buildingAction(spaces[index], 'build') && online) setSheet('build-confirm', index, target);
+        else updateBoardFocus();
+      }
+      return;
+    }
     if (deck === 'luck' || deck === 'pick') { setSheet(deck, undefined, target); return; }
     switch (action) {
       case 'inspect': setSheet('property', Number(target.dataset.inspect), target); break;
+      case 'build_mode': setBuildMode(view.you.legal_actions.find((legal) => legal.type === 'build')?.group); break;
+      case 'build_now': {
+        const group = groupNotices.shift();
+        setBuildMode(group);
+        break;
+      }
+      case 'dismiss_group_notice':
+        groupNotices.shift();
+        updateBoardFocus();
+        game.querySelector('.board-focus button')?.focus({ preventScroll: true });
+        break;
+      case 'exit_build': setBuildMode(); break;
+      case 'build_confirm': setSheet('build-confirm', active.index); break;
+      case 'sell_building_confirm': setSheet('sell-building-confirm', active.index); break;
+      case 'confirm_building': {
+        const type = active.type === 'build-confirm' ? 'build' : 'sell';
+        const intent = buildingAction(spaces[active.index], type);
+        if (intent && cartopolyClient.action(intent)) closeSheet();
+        break;
+      }
       case 'locate': pieces.locate(); showPieceCard(); break;
       case 'dismiss_piece_intro': hidePieceCard(); break;
       case 'close': closeSheet(); break;
@@ -1003,7 +1197,11 @@ const cartopolyGame = (() => {
 
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') hidePieceCard();
-    if (!active || !game?.isConnected) return;
+    if (!game?.isConnected) return;
+    if (!active) {
+      if (event.key === 'Escape' && buildMode) setBuildMode();
+      return;
+    }
     if (event.key === 'Escape') { event.preventDefault(); closeSheet(); }
     if (event.key !== 'Tab') return;
     const controls = [...sheet.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled)')];
