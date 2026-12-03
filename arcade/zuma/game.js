@@ -76,7 +76,7 @@
   let chain = [];
   let shots = [];
   let spawned = 0;
-  let spawnTimer = 0;
+  let chainSpeed = 0;
   let shotId = 0;
 
   let currentColor = null;
@@ -591,10 +591,16 @@
     }
   }
 
+  function feedSpeed() {
+    // While marbles are still coming out of the hole, the chain moves at the pace the hole feeds it:
+    // one ball-width per spawnInterval. Same average pace as the old timer-based spawning, minus the lurch.
+    return Math.min(currentLevel().speed, BALL_SPACING / currentLevel().spawnInterval);
+  }
+
   function spawnBallAtStart() {
-    // Always anchor spawns to the start hole; only shift slightly behind it if needed for spacing.
-    const headOffset = chain.length ? chain[0].offset : Number.POSITIVE_INFINITY;
-    const offset = Math.min(SPAWN_HOLE_OFFSET, headOffset - BALL_SPACING);
+    // The new marble goes exactly one ball-width behind the rearmost one, so there is never a gap to close.
+    // (The old timer-based spawn left a gap that compactChain closed by pulling the whole chain backwards.)
+    const offset = chain.length ? Math.max(SPAWN_HOLE_OFFSET, chain[0].offset - BALL_SPACING) : SPAWN_HOLE_OFFSET;
     chain.unshift({
       id: ++shotId,
       offset: offset,
@@ -611,7 +617,7 @@
     shots = [];
     resetFx();
     spawned = 0;
-    spawnTimer = 0;
+    chainSpeed = feedSpeed();
     currentColor = null;
     nextColor = null;
     aimAngle = -Math.PI / 2;
@@ -713,26 +719,25 @@
     fxShoot();
   }
 
-  function updateSpawn(dt) {
-    if (spawned >= currentLevel().marbles) {
-      return;
-    }
-
-    if (!chain.length) {
+  function updateSpawn() {
+    // Feed by distance, not by timer: the next marble comes out as soon as the rearmost one
+    // has moved a full ball-width clear of the hole.
+    let guard = 8;
+    while (spawned < currentLevel().marbles && guard > 0) {
+      if (chain.length && chain[0].offset < SPAWN_HOLE_OFFSET + BALL_SPACING) {
+        break;
+      }
       spawnBallAtStart();
-      spawnTimer = 0;
-      return;
-    }
-
-    spawnTimer += dt;
-    if (spawnTimer >= currentLevel().spawnInterval) {
-      spawnBallAtStart();
-      spawnTimer = 0;
+      guard -= 1;
     }
   }
 
   function updateChain(dt) {
-    const move = currentLevel().speed * dt;
+    const level = currentLevel();
+    const target = spawned < level.marbles ? feedSpeed() : level.speed;
+    // Ease up to full speed once the last marble is out instead of jumping to it.
+    chainSpeed += (target - chainSpeed) * Math.min(1, dt * 2);
+    const move = chainSpeed * dt;
     for (let i = 0; i < chain.length; i += 1) {
       chain[i].offset += move;
     }
@@ -832,7 +837,7 @@
     if (gameState !== "running") {
       return;
     }
-    updateSpawn(dt);
+    updateSpawn();
     updateChain(dt);
     if (gameState !== "running") {
       return;
