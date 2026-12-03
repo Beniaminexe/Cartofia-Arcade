@@ -79,7 +79,7 @@ const cartopolyGame = (() => {
   function updateBoard() {
     const table = game.querySelector('#table-board');
     for (const [index, space] of spaces.entries()) {
-      const key = JSON.stringify([space.owner, space.level, space.mortgaged]);
+      const key = JSON.stringify([space.owner, space.level, space.mortgaged, space.amount]);
       let square = table.querySelector(`.square[data-space="${index}"]`);
       if (squareKeys[index] !== key) {
         if (squareKeys[index] !== undefined) {
@@ -130,21 +130,37 @@ const cartopolyGame = (() => {
           ? `<button type="button" class="social-avatar" data-social-target="${index}" aria-haspopup="dialog" aria-controls="social-popover" aria-expanded="false">${piece}</button>`
           : piece;
         return `<li class="player" data-social-player="${index}" data-pawn="${player.id}" style="${visuals.pawnStyle(player)}">${avatar}
-          <span class="player-name">${nameSlot(index)}<small></small><span class="turn-tag" hidden>Turn</span>
+          <span class="player-name">${nameSlot(index)}<small></small><span class="turn-tag" hidden></span>
             <span class="player-location" hidden></span></span>
           <span class="amount cash"><span class="amount-label">Cash</span><span class="cash-value"></span></span>
           <span class="amount worth"><span class="amount-label">Net worth</span><span class="worth-value"></span></span></li>`;
       }).join('');
     }
+    const order = players.map((_, offset) => (state.current_seat + offset) % players.length);
+    const activeOrder = order.filter(index => !players[index].bankrupt);
+    const next = activeOrder.find(index => index !== state.current_seat);
+    const rows = new Map(Array.from(list.children, row => [Number(row.dataset.socialPlayer), row]));
+    const displayOrder = state.phase === 'finished' ? players.map(({ index }) => index)
+      : [...activeOrder, ...order.filter(index => players[index].bankrupt)];
+    for (const [position, index] of displayOrder.entries()) {
+      const row = rows.get(index);
+      const previous = list.children[position];
+      if (row !== previous) {
+        if (list.moveBefore) list.moveBefore(row, previous);
+        else list.insertBefore(row, previous);
+      }
+    }
     fillNames(panel);
-    for (const [index, row] of Array.from(list.children).entries()) {
+    for (const [index, row] of rows) {
       const seat = state.seats[index];
       const player = players[index];
       const isTurn = index === state.current_seat && state.phase !== 'finished';
       const isYou = index === view.you_seat;
       row.classList.toggle('is-active', isTurn);
       row.classList.toggle('is-you', isYou);
-      row.querySelector('.turn-tag').hidden = !isTurn;
+      const tag = row.querySelector('.turn-tag');
+      tag.hidden = !isTurn && (index !== next || state.phase === 'finished');
+      tag.textContent = isTurn ? 'Turn' : 'Next';
       const location = row.querySelector('.player-location');
       location.textContent = isYou ? ownLocation() : '';
       location.hidden = !location.textContent;
@@ -511,44 +527,69 @@ const cartopolyGame = (() => {
           canBid ? `<button class="button primary" type="submit"${online ? '' : ' disabled'}>${mark('auction')} Place bid</button>` : '')}</form>`;
   }
 
-  function availableTitles(seat) {
-    const developed = new Set(spaces.filter((space) => space.level > 0).map((space) => space.rulesGroup));
-    return spaces.filter((space) => space.owner === seat && !developed.has(space.rulesGroup));
+  function tradeTitle(space) {
+    const lift = space.mortgage + Math.ceil(space.mortgage * board.economy.mortgage_interest_percent / 100);
+    const improvements = space.tower ? '1 Spud Tower' : `${space.sprouts} ${space.sprouts === 1 ? 'Sprout' : 'Sprouts'}`;
+    return `${lot(space)}<span class="trade-title"><strong>${html(space.name)}</strong>
+      <small>${space.mortgaged ? `Mortgaged · Lift for ${gold(lift)}` : html(space.rulesGroup)}</small>
+      ${space.level ? `<small>${improvements} · ${gold(space.level * space.build_cost)} build value</small>` : ''}</span>
+      <strong class="trade-price">${gold(space.price)}</strong>`;
   }
 
-  function tradeEditor(side, player, bundle) {
+  function tradeValue(bundle) {
+    return (Math.max(0, Number(bundle.cash)) || 0) + bundle.properties.reduce((sum, index) => sum + spaces[index].price, 0);
+  }
+
+  function tradeComparison(give, get) {
+    const difference = get - give;
+    return `You give ${gold(give)} of value and get ${gold(get)} (${difference >= 0 ? '+' : '−'}${gold(Math.abs(difference))})`;
+  }
+
+  function tradeEditor(side, player, bundle, developed) {
     const give = side === 'give';
+    const titles = spaces.filter((space) => space.owner === player.index);
     return `<fieldset class="trade-side"><legend>${give ? 'You offer' : 'You request'}</legend>
       <div class="trade-person">${token(player)}<strong>${nameSlot(player.index)}</strong></div>
-      ${availableTitles(player.index).map((space) => `<label class="trade-lot">${lot(space)}
-        <span><strong>${html(space.name)}</strong><small>${html(space.mortgaged ? 'Mortgaged' : space.rulesGroup)}</small></span>
-        <input type="checkbox" name="${side}Property" value="${space.index}" aria-label="${html(space.name)}"${bundle.properties.includes(space.index) ? ' checked' : ''}></label>`).join('')}
-      <label class="trade-cash"><span>${mark('coin')} Cash</span><input type="number" min="0" max="${player.cash}" required name="${side}Cash" value="${html(bundle.cash)}"><span>G</span></label></fieldset>`;
+      ${titles.map((space) => {
+        const blocked = developed.has(space.rulesGroup);
+        return `<label class="trade-lot">${tradeTitle(space)}
+          <input type="checkbox" name="${side}Property" value="${space.index}" aria-label="${html(space.name)}"${blocked ? ' disabled' : bundle.properties.includes(space.index) ? ' checked' : ''}>
+          ${blocked ? '<small class="trade-unavailable">Groups with buildings cannot be traded.</small>' : ''}</label>`;
+      }).join('')}
+      <label class="trade-cash"><span>${mark('coin')} Cash</span><input type="number" min="0" max="${player.cash}" required name="${side}Cash" value="${html(bundle.cash)}"><span>G</span></label>
+      <strong class="trade-value" data-value-side="${side}">Value ${gold(tradeValue(bundle))}</strong></fieldset>`;
   }
 
   function tradeBundle(label, seat, bundle) {
     return `<section class="trade-side"><div class="trade-person">${token(players[seat])}<strong>${nameSlot(seat)}</strong>${badge(label)}</div>
-      ${bundle.properties.map((index) => { const space = spaces[index]; return `<div class="trade-lot">${lot(space)}<span><strong>${html(space.name)}</strong>
-        <small>${html(space.mortgaged ? 'Mortgaged' : space.rulesGroup)}</small></span></div>`; }).join('')}
-      ${bundle.cash ? `<div class="trade-cash">${mark('coin')} ${gold(bundle.cash)}</div>` : ''}</section>`;
+      ${bundle.properties.map((index) => `<div class="trade-lot">${tradeTitle(spaces[index])}</div>`).join('')}
+      ${bundle.cash ? `<div class="trade-cash">${mark('coin')} ${gold(bundle.cash)}</div>` : ''}
+      <strong class="trade-value">Value ${gold(tradeValue(bundle))}</strong></section>`;
   }
 
   function renderTradeEditor() {
     const { target, counter, offer, request } = draft;
+    const developed = new Set(spaces.filter((space) => space.level > 0).map((space) => space.rulesGroup));
     const targetPicker = counter ? '<p class="trade-target" data-deadline>Offer expires in <strong>—</strong></p>' : `<label class="trade-target select-setting">Trade with
       <select name="target">${view.you.trade_targets.map((seat) => `<option value="${seat}" data-seat-name="${seat}"${seat === target ? ' selected' : ''}></option>`).join('')}</select></label>`;
     return sheetHead(counter ? 'Counter a trade' : 'Propose a trade', 'Exchange titles and cash', icon('trade'), '#b7a0ff') +
       `<form id="trade-form" class="trade-form">${targetPicker}<div class="sheet-body trade-body">
-      ${tradeEditor('give', players[view.you_seat], offer)}${tradeEditor('get', players[target], request)}</div>
+      ${tradeEditor('give', players[view.you_seat], offer, developed)}${tradeEditor('get', players[target], request, developed)}
+      <p class="trade-comparison">${tradeComparison(tradeValue(offer), tradeValue(request))}</p></div>
       <p class="form-note" id="trade-note" role="status"></p>
       ${sheetFoot(button(counter ? 'trade_sheet' : 'close', 'Cancel'), `<button class="button primary" type="submit"${online ? '' : ' disabled'}>${counter ? 'Send counter' : 'Send offer'}</button>`)}</form>`;
   }
 
   function renderTrade() {
     const trade = state.trade;
+    const offer = tradeValue(trade.offer);
+    const request = tradeValue(trade.request);
+    const comparison = view.you_seat === trade.proposer ? tradeComparison(offer, request)
+      : view.you_seat === trade.target ? tradeComparison(request, offer) : '';
     return sheetHead('Trade offer', 'Trade negotiation', icon('trade'), '#b7a0ff') +
-      `<div class="sheet-body trade-body">${tradeBundle('Offers', trade.proposer, trade.offer)}${tradeBundle('In exchange', trade.target, trade.request)}</div>
-      <div class="sheet-body"><div class="readout" data-deadline><span>Offer expires in</span><strong>—</strong></div></div>` +
+      `<div class="sheet-body trade-body">${tradeBundle('Offers', trade.proposer, trade.offer)}${tradeBundle('In exchange', trade.target, trade.request)}
+      ${comparison ? `<p class="trade-comparison">${comparison}</p>` : ''}
+      <div class="readout trade-deadline" data-deadline><span>Offer expires in</span><strong>—</strong></div></div>` +
       sheetFoot(button('close', 'Back to board'), has('reject_trade') ? button('reject_trade', 'Decline', 'secondary', '', !online) : '',
         view.you.can_counter_trade ? button('counter_trade', 'Counter', 'secondary', '', !online) : '',
         has('accept_trade') ? button('accept_trade', 'Accept', 'primary', '', !online) : '');
@@ -695,6 +736,29 @@ const cartopolyGame = (() => {
     noticeTimer = setTimeout(() => { notice.hidden = true; }, movementMs(duration));
   }
 
+  function showHarvest({ seat, amount }, cash, automatic) {
+    const tile = game.querySelector('.square[data-harvest]');
+    tile.querySelector('.harvest-gain')?.remove();
+    const gain = document.createElement('span');
+    gain.className = 'harvest-gain';
+    gain.setAttribute('aria-hidden', 'true');
+    gain.textContent = `+${gold(amount)}`;
+    tile.append(gain);
+    setTimeout(() => gain.remove(), movementMs(movementTiming.payout));
+
+    const balance = game.querySelector(`.player[data-social-player="${seat}"] .cash-value`);
+    balance.textContent = number(cash);
+    balance.getAnimations().filter(({ id }) => id === 'harvest-cash').forEach(animation => animation.cancel());
+    balance.animate([
+      { color: '#b7ffcf', backgroundColor: '#23583a', offset: 0 },
+      { color: '#b7ffcf', backgroundColor: '#23583a', offset: .45 },
+      { color: getComputedStyle(balance).color, backgroundColor: 'transparent', offset: 1 },
+    ], { id: 'harvest-cash', duration: movementMs(movementTiming.payout) });
+    const level = automatic ? 'bot' : seat === view.you_seat ? 'self' : 'other';
+    cartopolySfx.play('harvest', { level });
+    document.getElementById('announcement').textContent = describeEvent({ type: 'harvest_collected', seat, amount });
+  }
+
   async function playRoll(event, signal) {
     const dice = game.querySelector('#dice');
     if (!motion.matches) {
@@ -719,6 +783,8 @@ const cartopolyGame = (() => {
 
   async function play(events, automatic, signal, cue) {
     let direction = 1;
+    const cash = players.map(player => player.cash);
+    let shownPayout;
     for (const [index, event] of events.entries()) {
       if (signal.aborted) return;
       const next = events[index + 1];
@@ -732,22 +798,26 @@ const cartopolyGame = (() => {
         showNotice(`${deckTitles[deckKind(event.deck)]} · ${event.text}`, continues ? movementTiming.card : movementTiming.notice);
         if (continues && !motion.matches) await movementWait(movementTiming.card, signal);
       } else if (visuals.moving(event)) {
-        const payout = next?.type === 'harvest_collected' ? next.amount : null;
+        const payout = event.type === 'moved' && next?.type === 'harvest_collected' && next.seat === event.seat ? next : null;
         await pieces.travel(event, direction, signal, (space, step) => {
           const level = automatic ? 'bot' : event.seat === view.you_seat ? 'self' : 'other';
           cartopolySfx.play('step', { level, step });
-          if (payout !== null && spaces[space].rulesKind === 'harvest') {
-            const tile = game.querySelector(`.square[data-space="${space}"]`);
-            const gain = document.createElement('span');
-            gain.className = 'harvest-gain';
-            gain.textContent = `+${number(payout)}`;
-            tile.append(gain);
-            setTimeout(() => gain.remove(), movementMs(movementTiming.payout));
-            cartopolySfx.play('harvest', { level });
+          if (payout && spaces[space].rulesKind === 'harvest' && shownPayout !== payout) {
+            showHarvest(payout, cash[event.seat] + payout.amount, automatic);
+            shownPayout = payout;
+            return movementWait(movementTiming.harvestPause, signal);
           }
         });
-        if (motion.matches && payout !== null && !signal.aborted) showNotice(describeEvent(next));
         direction = 1;
+      } else if (event.type === 'harvest_collected') {
+        cash[event.seat] += event.amount;
+        // Reduced motion and instantaneous moves still display the payment on the tile.
+        if (shownPayout !== event) showHarvest(event, cash[event.seat], automatic);
+      } else if (event.type === 'payment') {
+        cash[event.seat] -= event.amount;
+        if (event.creditor !== null) cash[event.creditor] += event.amount;
+      } else if (event.type === 'card_paid') {
+        cash[event.seat] += event.amount;
       }
     }
   }
@@ -760,7 +830,9 @@ const cartopolyGame = (() => {
     spaces = board.spaces.map((space, index) => {
       const style = visuals.spaceStyles[index];
       const asset = state.properties[index];
-      return { ...space, ...style, group: style.group, index, rulesKind: space.kind, rulesGroup: space.group,
+      const amount = space.rise_after_round === undefined ? space.amount
+        : space.amount + Math.max(0, state.round - space.rise_after_round) * space.rise_per_round;
+      return { ...space, ...style, amount, group: style.group, index, rulesKind: space.kind, rulesGroup: space.group,
         owner: asset?.owner ?? null, mortgaged: asset?.mortgaged ?? false, level: asset?.level ?? 0, rentNow: asset?.rent_now,
         sprouts: asset?.level < 5 ? asset.level : 0, tower: asset?.level === 5 };
     });
@@ -887,7 +959,15 @@ const cartopolyGame = (() => {
 
   sheet.addEventListener('input', (event) => {
     if (event.target.form?.id === 'bid-form') bidEntry = event.target.value;
-    if (event.target.form?.id === 'trade-form' && draft) readDraft(event.target.form);
+    const form = event.target.form;
+    if (form?.id === 'trade-form' && draft) {
+      readDraft(form);
+      const give = tradeValue(draft.offer);
+      const get = tradeValue(draft.request);
+      form.querySelector('[data-value-side="give"]').textContent = `Value ${gold(give)}`;
+      form.querySelector('[data-value-side="get"]').textContent = `Value ${gold(get)}`;
+      form.querySelector('.trade-comparison').textContent = tradeComparison(give, get);
+    }
   });
   sheet.addEventListener('change', (event) => {
     if (event.target.name !== 'target' || !draft) return;

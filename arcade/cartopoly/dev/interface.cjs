@@ -1,0 +1,174 @@
+const assert = require('node:assert/strict');
+
+const socialSizes = [[1280, 800], [390, 844], [844, 390]];
+const priceSizes = [[390, 844], [844, 390], [360, 780], [375, 667], [667, 375]];
+
+function inspectText(selector, minimumAlpha) {
+  const root = document.querySelector(selector);
+  const failures = [];
+  if (!root?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [`${selector} is hidden`];
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgba = (value) => {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = value;
+    ctx.fillRect(0, 0, 1, 1);
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data, channel => channel / 255);
+  };
+  const styles = new Map();
+  const css = element => {
+    if (!styles.has(element)) styles.set(element, getComputedStyle(element));
+    return styles.get(element);
+  };
+  const composite = (front, back) => {
+    const alpha = front[3] + back[3] * (1 - front[3]);
+    return [...front.slice(0, 3).map((channel, i) =>
+      alpha ? (channel * front[3] + back[i] * back[3] * (1 - front[3])) / alpha : 0), alpha];
+  };
+  const luminance = rgb => rgb.slice(0, 3).reduce((sum, channel, i) => sum +
+    [0.2126, 0.7152, 0.0722][i] * (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4), 0);
+  const stops = /(?:rgba?|color|oklch|oklab|lab|lch)\([^()]*\)|#[\da-f]{3,8}\b|\btransparent\b/gi;
+
+  const contrast = (node, text, foreground) => {
+    if (!node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || node.closest('.sr-only')) return;
+    let backdrops = [[0, 0, 0, 0]];
+    for (let layer = node; layer && backdrops.some(color => color[3] < 1); layer = layer.parentElement) {
+      const { backgroundColor, backgroundImage } = css(layer);
+      const solid = rgba(backgroundColor);
+      const paints = (backgroundImage.match(stops) ?? []).map(color => composite(rgba(color), solid));
+      backdrops = backdrops.flatMap(front => paints.length ? paints.map(paint => composite(front, paint)) : [composite(front, solid)]);
+    }
+    const ink = rgba(foreground);
+    const ratio = Math.min(...backdrops.map(backdrop => {
+      const a = luminance(composite(ink, backdrop)) + 0.05;
+      const b = luminance(backdrop) + 0.05;
+      return Math.max(a, b) / Math.min(a, b);
+    }));
+    // 4.5:1 also covers all large, bold labels in these panels.
+    if (ratio < 4.5) failures.push(`${JSON.stringify(text)} has ${ratio.toFixed(2)}:1 contrast`);
+  };
+
+  const background = css(root).backgroundColor;
+  const alphaToken = background.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/)?.[1]
+    ?? background.match(/\/\s*([\d.]+%?)\)$/)?.[1] ?? '1';
+  let alpha = parseFloat(alphaToken) / (alphaToken.endsWith('%') ? 100 : 1);
+  for (let element = root; element; element = element.parentElement) alpha *= Number(css(element).opacity);
+  if (alpha < minimumAlpha) failures.push(`${selector} background alpha ${alpha.toFixed(3)} is below ${minimumAlpha}`);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const text = walker.currentNode.nodeValue.trim();
+    const node = walker.currentNode.parentElement;
+    if (text && !node.closest('.social-emoji, select')) contrast(node, text, css(node).color);
+  }
+  for (const input of root.querySelectorAll('input:not([type="checkbox"])')) {
+    if (input.value) contrast(input, input.value, css(input).color);
+    else if (input.placeholder) contrast(input, input.placeholder, getComputedStyle(input, '::placeholder').color);
+  }
+  for (const select of root.querySelectorAll('select')) {
+    contrast(select, select.selectedOptions[0]?.textContent ?? select.value, css(select).color);
+  }
+  return failures;
+}
+
+async function assertPanel(page, selector, context, minimumAlpha = .9) {
+  const issues = await page.evaluate(`(${inspectText})(${JSON.stringify(selector)}, ${minimumAlpha})`);
+  assert.deepEqual(issues, [], `${context} ${selector}\n${issues.join('\n')}`);
+}
+
+async function assertSocialPanels(page, context) {
+  await page.click('[data-social="chat"]');
+  await assertPanel(page, '#table-chat', context);
+  await page.click('[data-social="close-chat"]');
+  await page.click('[data-social="emotes"]');
+  await assertPanel(page, '#social-popover[data-kind="emotes"]', context);
+  await page.click('#social-popover .close-button');
+  await page.click('.social-avatar');
+  await assertPanel(page, '#social-popover[data-kind="throw"]', context);
+  await page.click('#social-popover .close-button');
+}
+
+function inspectPrices(prices) {
+  return prices.flatMap(([index, amount]) => {
+    const square = document.querySelector(`.square[data-space="${index}"]`);
+    const price = square?.querySelector('.square-price');
+    if (!price?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [`Space ${index} hides its price`];
+    const range = document.createRange();
+    range.selectNodeContents(price);
+    const text = range.getBoundingClientRect();
+    const tile = square.getBoundingClientRect();
+    const number = price.textContent.replace(/[\s,G]/g, '');
+    const style = getComputedStyle(price);
+    if (number !== String(amount) || parseFloat(style.fontSize) < 10 || text.width === 0 || text.height === 0 ||
+        text.left < tile.left || text.right > tile.right || text.top < tile.top || text.bottom > tile.bottom ||
+        price.scrollWidth > price.clientWidth + 1) {
+      return [`Space ${index} has clipped, undersized or incorrect price ${JSON.stringify(price.textContent)}`];
+    }
+    return [];
+  });
+}
+
+async function assertPrices(page, view, context) {
+  const prices = view.board.spaces.flatMap((space, index) => {
+    const amount = space.price ?? (space.kind === 'tax'
+      ? space.amount + Math.max(0, view.state.round - (space.rise_after_round ?? Infinity)) * (space.rise_per_round ?? 0)
+      : undefined);
+    return amount === undefined ? [] : [[index, amount]];
+  });
+  assert.ok(prices.length > 20);
+  const issues = await page.evaluate(`(${inspectPrices})(${JSON.stringify(prices)})`);
+  assert.deepEqual(issues, [], `${context}\n${issues.join('\n')}`);
+}
+
+function inspectCustomProperties() {
+  const definitions = new Set();
+  const uses = [];
+  const body = document.body;
+  const read = (style, location) => {
+    for (const property of style) {
+      if (property.startsWith('--')) definitions.add(property);
+      for (const [, name] of style.getPropertyValue(property).matchAll(/\bvar\(\s*(--[\w-]+)\s*\)/g)) {
+        uses.push([name, location, property]);
+      }
+    }
+  };
+  const themeSelector = /\[data-(?:palette|board-style|season)[^\]]*\]/g;
+  const active = selector => {
+    const themeGroups = /:(is|where|not)\(((?:\[data-(?:palette|board-style|season)[^\]]*\](?:\s*,\s*)?)+)\)/g;
+    const reduced = selector.replace(themeGroups, (_, kind, group) => {
+      const matches = group.match(themeSelector).some(attr => body.matches(attr));
+      return matches === (kind === 'not') ? '[data-palette="inactive"]' : '';
+    });
+    return reduced.split(/,(?![^()]*\))/).some(part =>
+      (part.match(themeSelector) ?? []).every(attr => body.matches(attr)));
+  };
+  const walk = (rules, file) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSMediaRule && !matchMedia(rule.conditionText).matches) continue;
+      if (rule instanceof CSSSupportsRule && !CSS.supports(rule.conditionText)) continue;
+      if (rule.selectorText && !active(rule.selectorText)) continue;
+      if (rule instanceof CSSPropertyRule && rule.initialValue) definitions.add(rule.name);
+      if (rule.style) read(rule.style, `${file} ${rule.selectorText ?? rule.keyText ?? ''}`.trim());
+      if (rule instanceof CSSImportRule && rule.styleSheet?.href?.startsWith(location.origin + '/')) {
+        walk(rule.styleSheet.cssRules, rule.href);
+      }
+      if (rule.cssRules) walk(rule.cssRules, file);
+    }
+  };
+  for (const sheet of document.styleSheets) {
+    if (sheet.disabled || (sheet.href && !sheet.href.startsWith(location.origin + '/'))) continue;
+    walk(sheet.cssRules, sheet.href?.split('/').at(-1) ?? 'inline stylesheet');
+  }
+  for (const node of document.querySelectorAll('[style]')) read(node.style, node.id || node.className || node.localName);
+  // These component-scoped values can be supplied inline by the game even when
+  // their component is absent. Discover the names from the scripts themselves.
+  return { definitions: [...definitions], uses };
+}
+
+async function assertCustomProperties(page, inlineDefinitions, context) {
+  const { definitions, uses } = await page.evaluate(`(${inspectCustomProperties})()`);
+  const defined = new Set([...definitions, ...inlineDefinitions]);
+  const issues = [...new Set(uses.filter(([name]) => !defined.has(name))
+    .map(([name, location, property]) => `${location} uses ${name} in ${property} without a definition or fallback`))];
+  assert.deepEqual(issues, [], `${context}\n${issues.join('\n')}`);
+}
+
+module.exports = { assertCustomProperties, assertPanel, assertPrices, assertSocialPanels, priceSizes, socialSizes };

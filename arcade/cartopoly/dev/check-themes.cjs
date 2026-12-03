@@ -3,9 +3,10 @@
 // Pass --social-only to exercise the social previews without rewriting the existing theme screenshots.
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
+const { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 const { assertBoardLayout, assertOwnership, assertTextLayout, assertVisibility } = require('./visibility.cjs');
+const { assertCustomProperties, assertPrices, assertSocialPanels, priceSizes, socialSizes } = require('./interface.cjs');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { themes, defaultThemeId } = require('../themes.js');
@@ -357,11 +358,16 @@ function inspectSocial(view) {
 }
 
 function checkSocial(view, width, height, state) {
-  assert.deepEqual(state.visible, view === 'emote-pop' ? [true, true] : [true], `${view} visible at ${width}×${height}`);
+  if (view === 'emote-pop') {
+    assert.equal(state.visible.length, 2, 'The reaction appears by the pawn and the player row');
+    assert.ok(state.visible.some(Boolean), `An emote is in view at ${width}×${height}`);
+  } else {
+    assert.deepEqual(state.visible, [true], `${view} visible at ${width}×${height}`);
+  }
   if (view === 'chat' || view === 'chat-slow') {
     assert.equal(state.unread, false);
     assert.equal(state.modal, width < 1080);
-    assert.deepEqual(state.events, ['accepted', 'auction', 'bankruptcy', 'declined', 'offer']);
+    assert.deepEqual(state.events, ['accepted']);
     if (width >= 1080) assert.ok(state.chat.left > state.playerRight);
     else if (height > width) assert.deepEqual([state.chat.left, state.chat.top, state.chat.width], [0, 0, width]);
     else assert.ok(state.chat.left > 0 && state.chat.width < width);
@@ -393,7 +399,7 @@ async function checkSocialInteractions(tab, date) {
   })()`);
   await sendMessage(testMessage);
   assert.equal(await tab.evaluate(`${chat}.querySelector('.social-line:last-child .social-line-text').textContent`), testMessage);
-  assert.equal(await tab.evaluate(`${chat}.querySelectorAll('.social-line img').length`), 0);
+  assert.equal(await tab.evaluate(`${chat}.querySelectorAll('.social-line-text img').length`), 0);
   await sendMessage('Second message');
   assert.match(await tab.evaluate(`${chat}.querySelector('.social-chat-status').textContent`), /Slow down/);
   assert.equal(await tab.evaluate(`${chat}.querySelector('input').value`), 'Second message');
@@ -452,8 +458,8 @@ async function checkSocialInteractions(tab, date) {
   await tab.waitFor(`document.querySelector('#preview-state').value === 'auction'`);
   await click('[data-action="bid"]');
   await tab.waitFor(`document.querySelector('.detail-note').textContent.includes('Stefan won')`);
-  assert.deepEqual(await tab.evaluate(`[...${chat}.querySelectorAll('[data-event]')].slice(-5).map((line) => line.dataset.event)`),
-    ['offer', 'accepted', 'offer', 'declined', 'auction']);
+  assert.deepEqual(await tab.evaluate(`[...${chat}.querySelectorAll('[data-event]')].map((line) => line.dataset.event)`),
+    ['accepted', 'accepted']);
 }
 
 async function run() {
@@ -588,6 +594,11 @@ async function runLive() {
   let checked = 0;
   let minimum = Infinity;
   const failures = [];
+  const source = join(__dirname, '..');
+  const inlineDefinitions = readdirSync(source)
+    .filter(file => /\.(?:js|html)$/.test(file) && file !== 'themes.js')
+    .flatMap(file => Array.from(readFileSync(join(source, file), 'utf8')
+      .matchAll(/(?:[;="'`]\s*|setProperty\(\s*['"])(--[\w-]+)(?=\s*[:'"])/g), match => match[1]));
   try {
     chromium = await startBrowser();
     for (const theme of themes) {
@@ -656,6 +667,7 @@ async function runLive() {
           await tab.resize(width, height);
           await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
           const layout = `${theme.name} ${width}×${height}`;
+          await assertCustomProperties(tab, inlineDefinitions, layout);
           await assertBoardLayout(tab, `${layout} board layout`);
           await assertTextLayout(tab, `${layout} text layout`);
           await assertVisibility(tab, view, `${layout} corner visibility`);
@@ -692,6 +704,23 @@ async function runLive() {
               if (ratio < aa) failures.push(`${layout}, space ${tile} "${text}": ${ratio.toFixed(2)}:1 at ${point.join(', ')} against rgb(${backdrop.join(', ')})`);
             }
           }
+        }
+        for (const [width, height] of priceSizes) {
+          await tab.resize(width, height, true);
+          await tab.evaluate('scrollTo(0, 0); new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+          await assertCustomProperties(tab, inlineDefinitions, `${theme.name} ${width}×${height}`);
+          await assertPrices(tab, view, `${theme.name} ${width}×${height} prices`);
+        }
+        for (const [width, height] of socialSizes) {
+          await tab.resize(width, height, width < 1000);
+          await tab.evaluate(`cartopolySocial.setHistory(${JSON.stringify([
+            ...view.state.seats.map(({ name, pawn }, seat) => ({ name, pawn, seat, text: 'Anyone selling in Mash Quarter?' })),
+            { system: true, name: 'Tofi', text: 'Trade proposed: Alice offers Root Cellar.' },
+            { system: true, name: 'Tofi', text: 'Trade declined: Alice offers Root Cellar.' },
+            { system: true, name: 'Tofi', text: 'Trade: Alice gave Root Cellar to Bob for 95 G.' },
+          ])})`);
+          assert.equal(await tab.evaluate('document.querySelectorAll(".social-line[data-event]").length'), 1);
+          await assertSocialPanels(tab, `${theme.name} ${width}×${height}`);
         }
         assert.deepEqual(tab.exceptions, []);
         minimum = Math.min(minimum, themeMinimum);

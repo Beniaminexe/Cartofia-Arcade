@@ -196,7 +196,6 @@ function demoAuctionResult() {
   const amount = gold(bid);
   const note = sheet.querySelector('.detail-note');
   auctionTimer = setTimeout(() => {
-    cartopolySocial.receiveLine({ kind: 'auction', text: `${winner} won ${space.name} for ${amount}.` });
     if (view !== 'auction' || !note.isConnected) return;
     auctionWinner = winner;
     sheet.innerHTML = auctionSheet();
@@ -490,7 +489,13 @@ sheet.addEventListener('submit', (event) => {
     return;
   }
   byId('trade-note').textContent = 'Offer sent to Rösti in this preview.';
-  cartopolySocial.demoTrade(form);
+  const [give, get] = [...form.querySelectorAll('.trade-side')].map((side) => {
+    const titles = [...side.querySelectorAll('[name="property"]:checked')].map(({ value }) => spaces[value].name);
+    const gold = Number(side.querySelector('[type="number"]').value);
+    if (gold) titles.unshift(`${gold} G`);
+    return titles.join(', ') || 'nothing';
+  });
+  cartopolySocial.demoTrade(form, `Trade: ${players[0].name} gave ${give} to ${players[1].name} for ${get}.`);
   for (const field of form.elements) {
     if (field.dataset.action !== 'close') field.disabled = true;
   }

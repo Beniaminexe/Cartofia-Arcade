@@ -3,9 +3,11 @@
 const assert = require('node:assert/strict');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
+const { setTimeout: delay } = require('node:timers/promises');
 const { startBrowser, waitFor } = require('./browser.cjs');
 const { startStack } = require('./stack.cjs');
 const { assertBoardLayout, assertOwnership, assertTextLayout, assertVisibility } = require('./visibility.cjs');
+const { assertPanel, assertPrices } = require('./interface.cjs');
 
 const shots = process.env.CARTOPOLY_SCREENSHOTS_DIR || join(__dirname, 'shots', 'live');
 const verifyOnly = process.argv.includes('--verify-only');
@@ -90,9 +92,50 @@ async function dismissOnboarding(page) {
 async function assertPlayerAmounts(page, view) {
   const amounts = view.state.players.map(({ cash, net_worth }) =>
     [cash, net_worth].map((amount) => amount.toLocaleString('en-GB')));
-  await page.wait(`JSON.stringify([...document.querySelectorAll('.player')].map(row =>
+  await page.wait(`JSON.stringify([...document.querySelectorAll('.player')].sort((a, b) =>
+    Number(a.dataset.socialPlayer) - Number(b.dataset.socialPlayer)).map(row =>
     [...row.querySelectorAll('.cash-value, .worth-value')].filter(value => value.getClientRects().length)
       .map(value => value.textContent))) === ${JSON.stringify(JSON.stringify(amounts))}`, 'visible cash and net worth for each seat');
+}
+
+async function assertTurnOrder(page, view) {
+  const players = view.state.players;
+  const seats = players.map((_, index) => (view.state.current_seat + index) % players.length)
+    .filter(seat => !players[seat].bankrupt);
+  const order = await page.evaluate(`[...document.querySelectorAll('.player[data-bankrupt="false"]')]
+    .map(row => [Number(row.dataset.socialPlayer), row.querySelector('.turn-tag:not([hidden])')?.textContent ?? null])`);
+  assert.deepEqual(order, seats.map((seat, index) => [seat, ['Turn', 'Next'][index] ?? null]));
+}
+
+async function assertRoomCode(page, code, lobby = false) {
+  const selector = lobby ? '#copy-invite' : '#header-room-code .room-code-button';
+  for (const [width, height] of [[390, 844], [360, 780], [844, 390]]) {
+    await settleBoard(page, width, height);
+    const button = await page.evaluate(`(() => {
+      const button = document.querySelector(${JSON.stringify(selector)});
+      const code = button.querySelector('.room-code');
+      const style = getComputedStyle(code);
+      const { height, width } = button.getBoundingClientRect();
+      return { text: code.textContent, label: button.getAttribute('aria-label'),
+        font: style.fontFamily, size: parseFloat(style.fontSize), weight: Number(style.fontWeight),
+        spacing: parseFloat(style.letterSpacing), height, width };
+    })()`);
+    assert.equal(button.text, code);
+    assert.equal(button.label, `Room code ${code}, copy invite link`);
+    assert.ok(button.height >= 44 && button.width >= 44 && button.size >= 16 && button.weight >= 700 &&
+      button.spacing > 1 && button.font.includes('monospace'), `${width}×${height} room code: ${JSON.stringify(button)}`);
+    if (!lobby) {
+      assert.equal(await page.evaluate(`(() => {
+        const title = document.createRange();
+        title.selectNodeContents(document.querySelector('#page-title'));
+        return title.getClientRects().length;
+      })()`), 1, 'the room code leaves the game title on one line');
+    }
+    if (width === 390 && !lobby) await save(page, 'v3/room-code-390x844');
+  }
+  await page.click(selector);
+  await page.wait(`document.querySelector(${JSON.stringify(selector)}).textContent.includes('Copied')`, 'copy invite confirmation');
+  await settleBoard(page, 1280, 800);
 }
 
 async function readActivity(page) {
@@ -314,24 +357,85 @@ async function manageTitle(page) {
 }
 
 async function trade(initiator, responder, target) {
+  const initial = latest(initiator, message => message.type === 'match_start');
   const before = latest(initiator, matchView);
   const indexOfTitle = (seat) => Number(Object.entries(before.state.properties).find(([, title]) => title.owner === seat)[0]);
   const give = indexOfTitle(before.you_seat);
   const get = indexOfTitle(target);
+  const [given, requested] = [initial.board.spaces[give], initial.board.spaces[get]];
+  const lift = given.mortgage + Math.ceil(given.mortgage * initial.board.economy.mortgage_interest_percent / 100);
+  const mortgage = { type: 'mortgage', space: give };
+  assert.ok(before.you.legal_actions.some(({ type, space }) => type === mortgage.type && space === give));
+  let mark = responder.messages.length;
+  assert.ok(await initiator.evaluate(`cartopolyClient.action(${JSON.stringify(mortgage)})`));
+  await waitMessage(responder, event('mortgaged'), 'offer contains a mortgaged title', mark);
+  await initiator.wait(visible(`.square[data-space="${give}"].mortgaged`), 'mortgaged title settled');
+
+  async function assertValues(page, giveValue, getValue) {
+    const value = amount => `${amount.toLocaleString('en-GB')} G`;
+    const difference = getValue - giveValue;
+    const summary = `You give ${value(giveValue)} of value and get ${value(getValue)} (${difference < 0 ? '−' : '+'}${value(Math.abs(difference))})`;
+    await page.wait(`document.querySelector('.trade-comparison')?.textContent === ${JSON.stringify(summary)}`, summary);
+    await page.wait(`document.querySelector('#sheet').getAnimations().every(animation => animation.playState !== 'running')`,
+      'trade sheet entrance settles');
+    const details = await page.evaluate(`(() => {
+      const fields = [...document.querySelectorAll('.trade-lot')];
+      return {
+        amounts: fields.map(line => [line.querySelector('.trade-title strong').textContent, line.querySelector('.trade-price').textContent]),
+        totals: [...document.querySelectorAll('.trade-value')].map(total => total.textContent),
+        mortgage: fields.some(line => line.querySelector('.trade-title').textContent.includes('Mortgaged · Lift for ${value(lift)}')),
+        fits: [...document.querySelectorAll('.trade-price, .trade-value, .trade-comparison')].every(element => {
+          const bounds = element.getBoundingClientRect();
+          const dialog = element.closest('#sheet').getBoundingClientRect();
+          return bounds.width > 0 && bounds.left >= dialog.left && bounds.right <= dialog.right &&
+            element.scrollWidth <= element.clientWidth + 1;
+        }),
+      };
+    })()`);
+    assert.ok(details.mortgage && details.fits, 'trade figures and mortgage amount fit the sheet');
+    assert.ok(details.amounts.some(([name, amount]) => name === given.name && amount === value(given.price)));
+    assert.ok(details.amounts.some(([name, amount]) => name === requested.name && amount === value(requested.price)));
+    assert.deepEqual(details.totals.sort(), [`Value ${value(giveValue)}`, `Value ${value(getValue)}`].sort());
+    await assertPanel(page, '#sheet', 'Trade values meet AA', 0);
+  }
+
   await initiator.click(action('trade'));
+  const mortgaged = latest(initiator, matchView);
+  const otherTitle = Object.entries(mortgaged.state.properties).find(([index, title]) =>
+    title.owner === before.you_seat && Number(index) !== give && initial.board.spaces[index].build_cost);
+  assert.ok(otherTitle, 'proposer has a second title for the building display check');
+  const [improved, asset] = otherTitle;
+  const improvedView = { ...mortgaged, state: { ...mortgaged.state, properties: {
+    ...mortgaged.state.properties, [improved]: { ...asset, level: 2 },
+  } } };
+  await initiator.evaluate(`cartopolyGame.render(${JSON.stringify(improvedView)}, ${JSON.stringify(initial.board)})`);
+  const building = await initiator.evaluate(`(() => {
+    const checkbox = document.querySelector('[name="giveProperty"][value="${improved}"]');
+    return [checkbox.disabled, checkbox.closest('.trade-lot').querySelector('.trade-title small:last-child').textContent];
+  })()`);
+  assert.deepEqual(building, [true, `2 Sprouts · ${2 * initial.board.spaces[improved].build_cost} G build value`]);
+  await initiator.evaluate(`cartopolyGame.render(${JSON.stringify(mortgaged)}, ${JSON.stringify(initial.board)})`);
   await input(initiator, '#trade-form [name="target"]', target);
   await input(initiator, '#trade-form [name="giveCash"]', 40);
   await input(initiator, '#trade-form [name="getCash"]', 70);
   await initiator.click(`#trade-form [name="giveProperty"][value="${give}"]`);
   await initiator.click(`#trade-form [name="getProperty"][value="${get}"]`);
-  let mark = responder.messages.length;
+  await assertValues(initiator, 40 + given.price, 70 + requested.price);
+  mark = responder.messages.length;
   await initiator.click('#trade-form button[type="submit"]');
   const proposed = await waitMessage(responder, event('trade_proposed'), 'trade proposal at other browser', mark);
   assert.deepEqual(proposed.state.trade.offer, { cash: 40, properties: [give] });
   assert.deepEqual(proposed.state.trade.request, { cash: 70, properties: [get] });
+  for (const [width, height] of [[1280, 800], [390, 844]]) {
+    await settleBoard(responder, width, height);
+    await assertValues(responder, 70 + requested.price, 40 + given.price);
+    await saveSheet(responder, `v3/trade-offer-${width}x${height}`);
+  }
+  await settleBoard(responder, 1280, 800);
   await responder.click(action('counter_trade'));
   await input(responder, '#trade-form [name="giveCash"]', 55);
   await input(responder, '#trade-form [name="getCash"]', 40);
+  await assertValues(responder, 55 + requested.price, 40 + given.price);
   await saveSheet(responder, 'trade-counter-1280x800');
   mark = initiator.messages.length;
   await responder.click('#trade-form button[type="submit"]');
@@ -348,7 +452,7 @@ async function trade(initiator, responder, target) {
   assert.equal(accepted.state.properties[give].owner, target);
   assert.equal(accepted.state.properties[get].owner, before.you_seat);
   await assertOwnership(responder, accepted, 'both title badges follow the accepted trade');
-  await waitMessage(responder, (message) => message.type === 'chat' && message.system && /accepted/.test(message.text),
+  await waitMessage(responder, (message) => message.type === 'chat' && message.system && message.text.startsWith('Trade: '),
     'system line from accepted trade', mark);
   return accepted;
 }
@@ -368,17 +472,35 @@ async function social(alice, bob, room) {
   const line = await bob.wait(`Array.from(document.querySelectorAll('.social-line-text')).find(node =>
     node.textContent === ${JSON.stringify(literal)})?.outerHTML`, 'rendered plain text chat');
   assert.ok(line.includes('&lt;strong&gt;'));
-  await bob.wait(`Array.from(document.querySelectorAll('.social-line-text')).some(node => node.textContent.includes('Trade accepted:'))`,
-    'rendered system chat');
-  await save(bob, 'chat-1280x800');
-  await alice.click('[data-social="close-chat"]');
+  for (const [page, text] of [[bob, 'Anyone saving up for a Sprout?'], [alice, 'I’m keeping some gold for rent.']]) {
+    if (page === alice) await delay(1500);
+    await input(page, '#table-chat [name="message"]', text);
+    mark = bob.messages.length;
+    await page.click('#table-chat button[type="submit"]');
+    await waitMessage(bob, message => message.type === 'chat' && message.text === text, 'player chat', mark);
+  }
+  assert.equal(bob.messages.filter(message => message.type === 'chat' && message.system).length, 1);
+  await bob.wait(`Array.from(document.querySelectorAll('.social-line-text')).some(node => node.textContent.startsWith('Trade: '))`,
+    'rendered completed trade');
   await bob.click('[data-social="close-chat"]');
+  for (const [theme, width, height] of [['christmas', 1280, 800], ['christmas', 390, 844], ['tabletop', 1280, 800]]) {
+    await settleBoard(bob, width, height);
+    await pickTheme(bob, theme);
+    await bob.click('[data-social="chat"]');
+    await assertPanel(bob, '#table-chat', theme);
+    assert.equal(await bob.evaluate('document.querySelectorAll(".social-line[data-event]").length'), 1);
+    await save(bob, `v3/chat-open-${theme}-${width}x${height}`);
+    await bob.click('[data-social="close-chat"]');
+  }
+  await alice.click('[data-social="close-chat"]');
 
   await alice.click('[data-social="emotes"]');
   mark = bob.messages.length;
   await alice.click('.social-choice[aria-label="Celebrate"]');
   await waitMessage(bob, (message) => message.type === 'emote' && message.seat === room.you_seat && message.emote === '🎉',
     'emote from Alice at Bob’s browser', mark);
+  await waitMessage(bob, message => message.type === 'chat' && message.reaction === 'emote' && message.text === '🎉',
+    'emote in Table chat', mark);
   await bob.wait(`Array.from(document.querySelectorAll('.social-reaction')).some(node =>
     parseFloat(getComputedStyle(node).opacity) > .8)`, 'rendered emote');
   await save(bob, 'emote-1280x800');
@@ -389,6 +511,8 @@ async function social(alice, bob, room) {
   await alice.click('.social-choice[data-item="tomato"]');
   await waitMessage(bob, (message) => message.type === 'throw' && message.item === 'tomato' && message.target_seat === bobSeat,
     'throwable at Bob’s seat', mark);
+  await waitMessage(bob, message => message.type === 'chat' && message.reaction === 'throw' && message.text === 'Threw a tomato at Bob.',
+    'throw in Table chat', mark);
   await bob.wait(`Array.from(document.querySelectorAll('.social-impact[data-item="tomato"]')).some(node =>
     parseFloat(getComputedStyle(node).opacity) > .8)`, 'rendered throwable impact');
   await save(bob, 'throwable-1280x800');
@@ -425,6 +549,8 @@ async function auction(origin, initiator, responder) {
   assert.deepEqual(resumed.state.auction, firstBid.state.auction);
   assert.ok(Math.abs(resumed.state.deadline_ms - firstBid.state.deadline_ms) <= 100, 'Reload preserves auction deadline');
   assert.ok(resumed.chat_history.some(({ text }) => text === '<strong>Hullo from Alice!</strong>'));
+  assert.deepEqual(resumed.chat_history.filter(line => line.reaction).map(line => line.reaction), ['emote', 'throw']);
+  assert.equal(resumed.chat_history.filter(line => line.system).length, 1);
   assert.deepEqual(resumed.activity_history.at(-1), firstBid.events.at(-1));
   assert.equal(await initiator.evaluate('location.origin'), origin);
   await assertBoard(initiator);
@@ -451,8 +577,14 @@ function latestBefore(page, mark, type) {
 
 async function multiplayer(origin, newPage) {
   const [alice, bob] = await Promise.all([newPage(), newPage()]);
+  await bob.call('Page.addScriptToEvaluateOnNewDocument', { source: `
+    Date = class extends Date {
+      constructor(...args) { super(...(args.length ? args : ['2026-12-25T12:00:00'])); }
+    };
+  ` });
   await Promise.all([login(alice, origin, 'Alice'), login(bob, origin, 'Bob')]);
   const room = await createRoom(alice);
+  await assertRoomCode(alice, room.code, true);
   await alice.click('#room-settings input[name="preset"][value="custom"] + span');
   await alice.click('#room-settings input[name="twist"][value="classic"] + span');
   let mark = alice.messages.length;
@@ -508,6 +640,14 @@ async function multiplayer(origin, newPage) {
   await Promise.all([assertBoard(alice), assertBoard(bob)]);
   await Promise.all([alice, bob].map(dismissOnboarding));
   await assertPlayerAmounts(alice, start);
+  await assertTurnOrder(alice, start);
+  await assertRoomCode(alice, room.code);
+  for (const [width, height] of [[360, 780], [667, 375]]) {
+    await settleBoard(alice, width, height);
+    await assertPrices(alice, start, `Live prices ${width}×${height}`);
+    await save(alice, `v3/prices-${width}x${height}`);
+  }
+  await settleBoard(alice, 1280, 800);
   assert.equal(start.settings_locked, true);
   assert.equal(start.settings.round_limit, 20);
   assert.deepEqual(start.state.seats.map(({ pawn }) => pawn), ['crown', 'tractor']);
@@ -527,6 +667,81 @@ async function multiplayer(origin, newPage) {
   await phoneLayouts(alice);
   await auction(origin, initiator, responder);
   console.log('PASS two signed-in browser contexts, lobby refresh, live net worth and rent, trade, chat, emote, throwable, auction, match refresh and both phone layouts');
+}
+
+async function harvest(origin, newPage, fixture) {
+  const page = await newPage();
+  await login(page, origin, 'Stefan');
+  await createRoom(page);
+  await addBots(page, [1]);
+  await page.evaluate(`cartopolyClient.send({ type: 'set_settings', preset: 'custom',
+    settings: { twist: 'classic', dealt_properties: 0, turn_timer: null } })`);
+  await waitMessage(page, message => message.preset === 'custom' && message.settings.turn_timer === null,
+    'clock-free classic settings');
+  await page.click('#start-match');
+  const before = await waitMessage(page, message => message.type === 'match_start', 'Harvest fixture ready');
+  const seat = before.you_seat;
+  assert.equal(seat, before.state.current_seat);
+  const cash = before.state.players[seat].cash;
+  const payout = before.board.economy.harvest_payout;
+  const amount = `${payout.toLocaleString('en-GB')} G`;
+  const balance = `.player[data-social-player="${seat}"] .cash-value`;
+  const gain = '.square[data-harvest] .harvest-gain';
+  await assertBoard(page);
+  await dismissOnboarding(page);
+  await assertPlayerAmounts(page, before);
+  if (fixture === 'land') await page.click('#sound-mute');
+  await page.evaluate(`(() => {
+    const audio = cartopolySfx.play;
+    window.harvestSounds = [];
+    cartopolySfx.play = (cue, options) => {
+      const played = audio(cue, options);
+      if (cue === 'harvest') window.harvestSounds.push(played);
+      return played;
+    };
+    window.harvestFrame = new Promise(resolve => {
+      const board = document.querySelector('.game');
+      const observer = new MutationObserver(() => {
+        const popup = board.querySelector(${JSON.stringify(gain)});
+        if (!popup) return;
+        observer.disconnect();
+        const rect = popup.getBoundingClientRect();
+        const amount = board.querySelector(${JSON.stringify(balance)});
+        resolve({
+          gain: popup.textContent,
+          visible: popup.checkVisibility() && rect.width > 0 && rect.height > 0,
+          cash: amount.textContent,
+          flash: amount.getAnimations().some(animation => animation.id === 'harvest-cash'),
+          playing: board.hasAttribute('data-playing'),
+          pawn: Boolean(popup.parentElement.querySelector('.board-piece.is-you')),
+        });
+      });
+      observer.observe(board, { subtree: true, childList: true });
+    });
+  })()`);
+  const mark = page.messages.length;
+  await page.click(action('roll'));
+  const after = await waitMessage(page, event('harvest_collected'), `${fixture} Harvest payout`, mark);
+  assert.equal(after.state.players[seat].cash, cash + payout);
+  const payment = after.events.findIndex(entry => entry.type === 'harvest_collected');
+  assert.deepEqual(after.events[payment], { type: 'harvest_collected', seat, amount: payout, laps: 1 });
+  assert.equal(after.events[payment - 1].type, 'moved');
+  assert.equal(after.events[payment - 1].destination, { pass: 1, land: 0, card: 12 }[fixture]);
+  assert.equal(after.events.some(entry => entry.type === 'card_drawn'), fixture === 'card');
+  await page.wait(visible(gain), 'visible Harvest tile payout');
+  if (fixture === 'pass') await save(page, 'v3/harvest-payout-1280x800');
+  assert.deepEqual(await page.evaluate('window.harvestFrame'), {
+    gain: `+${amount}`, visible: true, cash: (cash + payout).toLocaleString('en-GB'),
+    flash: true, playing: true, pawn: true,
+  });
+  assert.deepEqual(await page.evaluate('window.harvestSounds'), [fixture !== 'land']);
+  await page.wait(`document.querySelector('.game:not([data-playing])')?.dataset.seq === '${after.seq}'`, 'Harvest playback settles');
+  await assertPlayerAmounts(page, after);
+  if (await page.evaluate(visible(close))) await page.click(close);
+  const activity = await readActivity(page);
+  assert.ok(activity.includes(`Stefan collected ${amount} at Harvest.`));
+  assert.equal(page.messages.slice(mark).some(entry => entry.type === 'chat'), false);
+  console.log(`PASS Harvest payout on ${fixture}: server balance, board popup, cash flash, audio and Activity`);
 }
 
 async function twoPawnStart(origin, newPage) {
@@ -740,7 +955,7 @@ function tilePoint(page, index) {
   return page.evaluate(`(() => {
     const tile = document.querySelector('${square(index)}');
     const { x, y, width, height } = tile.getBoundingClientRect();
-    for (const column of [.13, .5, .87]) for (const row of [.13, .5, .87]) {
+    for (const column of [.5, .28, .72]) for (const row of [.5, .28, .72]) {
       const at = [x + column * width, y + row * height];
       const hit = document.elementFromPoint(...at);
       if (tile.contains(hit) && !hit.closest('.board-piece')) return at;
@@ -761,7 +976,12 @@ async function pickTheme(page, theme) {
 async function settleBoard(page, width, height) {
   await page.resize(width, height, width < 1000);
   await page.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
-  await page.evaluate('scrollTo(0, 0); new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+  await page.evaluate(`(async () => {
+    scrollTo(0, 0);
+    await new Promise(done => requestAnimationFrame(done));
+    await document.fonts.ready;
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  })()`);
 }
 
 async function measurePawnHeights(page, context) {
@@ -957,7 +1177,9 @@ async function assertBoardContext(page, view) {
   assert.equal(centre.name, view.board.spaces[ownPosition].name);
   assert.ok(centre.turn.includes(chair.name));
   assert.equal(centre.pawn, await page.evaluate(`cartopolyPawnSkins.render(${JSON.stringify(chair.pawn)}).src`));
-  assert.match(centre.last, /moved|paid|rolled|bought|drew|collected/i);
+  const market = view.events?.find(({ type }) => type === 'market_opened');
+  if (market) assert.equal(centre.last, market.text);
+  else assert.match(centre.last, /moved|paid|rolled|bought|drew|collected/i);
 }
 
 async function boardV2(origin, newPage) {
@@ -981,6 +1203,7 @@ async function boardV2(origin, newPage) {
   await pickTheme(host, 'midnight-teal');
   const { code } = await createRoom(host);
   await host.click('#room-settings input[name="preset"][value="custom"] + span');
+  await host.click('#room-settings input[name="twist"][value="market"] + span');
   await host.click('#room-settings input[name="turn_timer"]');
   const mark = host.messages.length;
   await host.click('#apply-settings');
@@ -1032,21 +1255,23 @@ async function boardV2(origin, newPage) {
     .some(({ id }) => id === 'piece-turn-pulse')`), 'A local turn opens with a pawn pulse');
   await Promise.all(players.map(dismissOnboarding));
   assert.equal(await host.evaluate(`localStorage.getItem('cartopoly-how-to-play')`), 'seen');
-  const positions = [6, 21, 14, 6];
-  const spread = await playUntil(players, host, start, 'the opening positions', state =>
-    state.phase === 'roll' && state.players.every((player, seat) => player.position === positions[seat]), 24);
-  assert.match(start.board.spaces[6].name, /Spud Express.*Tractor/);
+  const goldenTitles = start.board.spaces.flatMap(({ group }, index) => group === 'Golden Fry Heights' ? [index] : []);
+  const spread = await playUntil(players, host, start, 'two players sharing the host’s title', state => {
+    const ownSpace = state.players[start.you_seat].position;
+    return state.phase === 'roll' && start.board.spaces[ownSpace].kind === 'transport' &&
+      state.properties[ownSpace]?.owner === start.you_seat &&
+      state.players.filter(player => player.position === ownSpace).length === 2 &&
+      goldenTitles.some(index => state.properties[index].owner === start.you_seat);
+  }, 64);
+  const sharedSpace = spread.state.players[spread.you_seat].position;
   const ownership = new Set(Object.values(spread.state.properties).map(({ owner }) => owner).filter(owner => owner !== null));
   assert.equal(ownership.size, 4, 'Every player owns titles in the live capture');
-  assert.equal(spread.state.properties[6].owner, spread.you_seat, 'Stefan stands on his own title');
-  assert.equal(spread.state.players.filter(({ position }) => position === 6).length, 2, 'Two players share the owned space');
-  assert.ok(start.board.spaces.some(({ group }, index) =>
-    group === 'Golden Fry Heights' && spread.state.properties[index]?.owner === spread.you_seat),
-  'The golden crown owns a title in the golden group');
   await host.wait(`document.querySelector('.game').dataset.seq === '${spread.seq}' &&
     !document.querySelector('.board-piece[data-moving], .piece-trail')`, 'settled live pieces');
+  if (await host.evaluate(visible(close))) await host.click(close);
   await host.wait(`document.querySelector('.bank-medallion img').naturalWidth > 0`, 'Tofi artwork loads');
   await assertBoardContext(host, spread);
+  await assertTurnOrder(host, spread);
   for (const [width, height] of viewportSizes) {
     await settleBoard(host, width, height);
     const size = `${width}x${height}`;
@@ -1055,7 +1280,7 @@ async function boardV2(origin, newPage) {
     await assertOwnership(host, spread, `Live Midnight Teal ownership ${size}`);
     await assertPawns(host, spread, `Live Midnight Teal mid-game ${size}`);
     await assertPlayerAmounts(host, spread);
-    assert.equal(await host.evaluate(`document.querySelectorAll('${square(6)} .board-piece:not([hidden])').length`), 2);
+    assert.equal(await host.evaluate(`document.querySelectorAll('${square(sharedSpace)} .board-piece:not([hidden])').length`), 2);
     if (width === 1920) {
       const plaza = start.board.spaces.findIndex(({ name }) => name === 'Golden Fry Plaza');
       assert.ok(await host.evaluate(visible(`${square(plaza)} .square-name`)), 'A large tile keeps its full name');
@@ -1144,8 +1369,12 @@ async function boardV2(origin, newPage) {
   await host.click(intro);
 
   await settleBoard(host, 390, 844);
-  await tap(host, ...await tilePoint(host, deedIndex));
-  await assertDeed(host, spread, deedIndex);
+  const touchDeed = spread.board.spaces.findIndex(({ kind }, index) => kind === 'property' &&
+    spread.state.properties[index]?.owner !== null &&
+    spread.state.players.every(({ position }) => index !== position));
+  assert.ok(touchDeed >= 0, 'An owned title has space for a tap away from the pawn controls');
+  await tap(host, ...await tilePoint(host, touchDeed));
+  await assertDeed(host, spread, touchDeed);
   await saveSheet(host, 'board-v2/tile-card-390x844');
   assert.ok(await host.evaluate(`document.elementFromPoint(5, 5).matches('.scrim')`), 'Outside the title card is the dismiss target');
   await tap(host, 5, 5);
@@ -1165,11 +1394,12 @@ async function boardV2(origin, newPage) {
   const tripleSpace = ({ players }) => players.find(({ position }) =>
     players.filter(player => !player.bankrupt && player.position === position).length === 3)?.position;
   const crowded = await playUntil(players, host, spread, 'three pawns sharing a live space',
-    state => tripleSpace(state) !== undefined && tripleSpace(state) !== positions[0], 160);
+    state => tripleSpace(state) !== undefined && tripleSpace(state) !== sharedSpace, 160);
   await pickTheme(host, 'tabletop');
   await settleBoard(host, 1280, 800);
   await host.wait(`document.querySelector('.game').dataset.seq === '${crowded.seq}' &&
     !document.querySelector('.board-piece[data-moving], .piece-trail')`, 'settled live trio');
+  if (await host.evaluate(visible(close))) await host.click(close);
   await assertPawns(host, crowded, 'three pawns sharing a live space');
   await assertBoardLayout(host, 'three pawns sharing a live space');
   await assertOwnership(host, crowded, 'ownership in the live trio capture');
@@ -1184,8 +1414,11 @@ async function main() {
     ['--three-player-only', { fast: true, animationScale: 0 }, (origin, newPage) => quickGame(origin, newPage, 3)],
     ['--classic-only', { fast: true, animationScale: 0 }, classicGame],
     ['--multiplayer-only', {}, multiplayer],
+    ...['pass', 'land', 'card'].map(fixture => [`--harvest-${fixture}`,
+      { seed: 9, animationScale: fixture === 'pass' ? 1 : 0.4, harvestFixture: fixture },
+      (origin, newPage) => harvest(origin, newPage, fixture)]),
     ['--visibility-only', { seed: 19, animationScale: 0.4 }, visibilityGame],
-    ['--board-v2-only', { seed: 357 }, boardV2],
+    ['--board-v2-only', { seed: 1275 }, boardV2],
   ];
   const args = process.argv.slice(2).filter(argument => argument !== '--verify-only');
   if (args.some((argument) => !cases.some(([flag]) => flag === argument))) {

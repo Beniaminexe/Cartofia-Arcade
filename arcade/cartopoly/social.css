@@ -1,5 +1,5 @@
 .cartopoly {
-  --social-accent: color-mix(in srgb, var(--tile-active) 65%, #fff4e6);
+  --social-accent: color-mix(in srgb, var(--tile-active) 52%, #fff4e6);
   --social-surface: color-mix(in srgb, var(--board-surface) 29%, #1b142b);
   --social-border: color-mix(in srgb, var(--social-accent) 27%, #31253e);
   --social-muted: #d1c5e0;
@@ -94,7 +94,7 @@
 }
 .social-line > .social-line-text { grid-column: 2; overflow-wrap: anywhere; }
 .social-line-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--speaker); }
-.social-line-name { color: var(--speaker); font-size: 11px; line-height: 1.1; }
+.social-line-name { color: color-mix(in srgb, var(--speaker) 65%, #fff4e6); font-size: 11px; line-height: 1.1; }
 .social-line[data-event] {
   grid-template-columns: 14px minmax(0, 1fr);
   border-radius: 7px;

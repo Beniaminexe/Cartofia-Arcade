@@ -247,18 +247,38 @@ const cartopolyRooms = (() => {
     }
   }
 
-  function copyInvite(code, status) {
+  function inviteButton(code, lobby = false) {
     const invite = new URL(location.pathname, location.origin);
     invite.searchParams.set('room', code);
-    if (!navigator.clipboard) {
-      status.textContent = 'Share the four-character room code with your guests.';
-      return;
-    }
-    navigator.clipboard.writeText(invite.href).then(() => {
-      status.textContent = 'Invite link copied.';
-    }, () => {
-      status.textContent = 'Share the four-character room code with your guests.';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button room-code-button';
+    button.setAttribute('aria-label', `Room code ${code}, copy invite link`);
+    button.innerHTML = '<strong class="room-code"></strong><span class="room-code-label" aria-hidden="true"></span><span class="sr-only" role="status"></span>';
+    const roomCode = button.querySelector('.room-code');
+    if (lobby) roomCode.id = 'room-code';
+    roomCode.textContent = code;
+    const label = button.querySelector('.room-code-label');
+    const status = button.querySelector('[role="status"]');
+    const idle = lobby ? 'Copy invite link' : 'Room';
+    label.textContent = idle;
+    let reset;
+    button.addEventListener('click', async () => {
+      clearTimeout(reset);
+      try {
+        await navigator.clipboard.writeText(invite.href);
+        label.textContent = 'Copied';
+        status.textContent = 'Invite link copied.';
+      } catch {
+        label.textContent = idle;
+        status.textContent = 'Could not copy the link. Share the displayed room code with guests.';
+      }
+      reset = setTimeout(() => {
+        label.textContent = idle;
+        status.textContent = '';
+      }, 1800);
     });
+    return button;
   }
 
   function lobby(room) {
@@ -273,11 +293,8 @@ const cartopolyRooms = (() => {
         <section class="panel scene-panel seats">
           <div class="scene-section-head"><h2>At the table</h2><span class="tag" id="seat-count"></span></div>
           <div class="room-actions">
-            <span class="tag violet">Room <strong id="room-code"></strong></span>
-            <button type="button" class="button" id="copy-invite">Copy invite link</button>
             <div id="lobby-social-tools"></div>
           </div>
-          <p class="sr-only" id="invite-status" role="status"></p>
           <ul id="room-seats"></ul>
           <p class="room-status" role="status"></p>
           <div class="room-actions">
@@ -301,8 +318,9 @@ const cartopolyRooms = (() => {
       table = scene.querySelector('#room-lobby');
       pawnPicker(table.querySelector('.pawn-picker'));
       cartopolyPawnSkins.mountPreviews(table.querySelector('.pawn-style-options'), cartopolyVisuals.pieces.map(({ id }) => id));
-      table.querySelector('#room-code').textContent = room.code;
-      table.querySelector('#copy-invite').addEventListener('click', () => copyInvite(room.code, table.querySelector('#invite-status')));
+      const invite = inviteButton(room.code, true);
+      invite.id = 'copy-invite';
+      table.querySelector('.room-actions').prepend(invite);
       table.querySelector('#leave-room').addEventListener('click', () => cartopolyClient.leave());
       table.querySelector('#watch-table').addEventListener('click', () => cartopolyClient.send({ type: 'pick_seat', seat: null }));
       table.querySelector('#start-match').addEventListener('click', () => cartopolyClient.send({ type: 'start' }));
@@ -417,5 +435,5 @@ const cartopolyRooms = (() => {
     cartopolySocial.mount(resultsPanel);
   }
 
-  return { home, lobby, results };
+  return { home, inviteButton, lobby, results };
 })();

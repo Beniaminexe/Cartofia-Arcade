@@ -203,7 +203,7 @@ const cartopolyClient = (() => {
     return node;
   }
 
-  function screen(name, title, section, tags = []) {
+  function screen(name, title, section, tags = [], code) {
     if (currentScreen !== name) {
       cartopolySocial.dismiss();
       document.body.dataset.scene = name;
@@ -213,6 +213,12 @@ const cartopolyClient = (() => {
     byId('page-title').textContent = title;
     byId('page-section').textContent = section;
     byId('match-meta').replaceChildren(...tags);
+    const roomCode = byId('header-room-code');
+    if (roomCode.dataset.code !== code) {
+      roomCode.replaceChildren(...(code ? [cartopolyRooms.inviteButton(code)] : []));
+      if (code) roomCode.dataset.code = code;
+      else delete roomCode.dataset.code;
+    }
     byId('return-results').hidden = !(name === 'board' && result);
     byId('leave-match').hidden = name !== 'board' || Boolean(result);
   }
@@ -232,12 +238,12 @@ const cartopolyClient = (() => {
       const elapsed = minutes ? `${minutes}m ${seconds}s` : `${seconds}s`;
       screen('results', 'Match Results',
         result.reason === 'round_limit' ? 'Round limit reached' : 'Last player standing',
-        [badge(`${presets[view.preset]} preset`, 'violet'), badge(elapsed), badge(view.code)]);
+        [badge(`${presets[view.preset]} preset`, 'violet'), badge(elapsed)], view.code);
       cartopolyRooms.results(view, result);
       return;
     }
     const round = `Round ${view.state.round}${view.settings.round_limit ? ` / ${view.settings.round_limit}` : ''}`;
-    screen('board', 'Cartopoly', 'Property trading', [badge(`${presets[view.preset]} preset`, 'violet'), badge(round), badge(view.code)]);
+    screen('board', 'Cartopoly', 'Property trading', [badge(`${presets[view.preset]} preset`, 'violet'), badge(round)], view.code);
     cartopolyGame.render(view, board, events, starting, caughtUp);
   }
 
@@ -440,7 +446,7 @@ const cartopolyClient = (() => {
           { code: message.code, spectate: message.you_seat === null });
         connectionStatus('');
         if (restoreHistory) cartopolySocial.setHistory(message.chat_history, changedTable);
-        screen('lobby', 'Cartopoly Lobby', 'Set up your match', [badge(`Room ${message.code}`, 'violet')]);
+        screen('lobby', 'Cartopoly Lobby', 'Set up your match', [], message.code);
         cartopolyRooms.lobby(message);
         break;
       }
@@ -494,7 +500,7 @@ const cartopolyClient = (() => {
       case 'chat':
         if (view || room) {
           cartopolySocial.receiveLine(message);
-          if (!message.system) cartopolySfx.play('chat', { level: soundLevel(message.seat) });
+          if (!message.system && !message.reaction) cartopolySfx.play('chat', { level: soundLevel(message.seat) });
         }
         break;
       case 'emote':

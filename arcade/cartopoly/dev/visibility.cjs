@@ -79,8 +79,9 @@ async function inspectVisibility(seat, turn, positions, pawns, names, location, 
         }
       }
       const corners = [box.left + 2, box.right - 2].flatMap(x => [box.top + 2, box.bottom - 2].map(y => [x, y]));
-      check(corners.every(([x, y]) => flag.contains(document.elementFromPoint(x, y))),
-        `space ${positions[seat]}: all four inner corners hit the YOU flag`);
+      const hits = corners.map(([x, y]) => document.elementFromPoint(x, y));
+      check(hits.every(hit => flag.contains(hit)),
+        `space ${positions[seat]}: all four inner corners hit the YOU flag (${hits.map(hit => hit?.className).join(', ')})`);
     }
     if (reduced && own) check(!own.getAnimations({ subtree: true }).some(({ id }) => id.startsWith('piece-turn-')),
       'turn pulse and flag bounce respect reduced motion');

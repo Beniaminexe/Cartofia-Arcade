@@ -16,10 +16,6 @@ const cartopolySocial = (() => {
     water: { label: 'Water', icon: '💧', colors: ['#50b7ef', '#8fdfff', '#e0ffff'], splat: true },
     confetti: { label: 'Confetti', icon: '🎉', colors: ['#ff839c', '#ffdb74', '#76e8c4', '#c5a4ff'] }
   };
-  const events = {
-    offer: ['Trade offer', '⇄'], accepted: ['Trade accepted', '✓'], declined: ['Trade declined', '×'],
-    auction: ['Auction won', '◆'], bankruptcy: ['Bankruptcy', '!']
-  };
   const historyLimit = 30;
   const chatLimit = 200;
   const intervals = { chat: 1500, emotes: 2000, throw: 3000 };
@@ -27,12 +23,8 @@ const cartopolySocial = (() => {
   const preview = document.body.hasAttribute('data-preview');
   const history = preview ? [
     { seat: 1, text: 'Anyone selling in Mash Quarter?' },
-    { kind: 'offer', text: 'Gnocchi offered Chip a trade.' },
-    { kind: 'declined', text: 'Chip declined Gnocchi’s trade.' },
     { seat: 2, text: 'Worth a shot!' },
-    { kind: 'accepted', text: 'Rösti accepted Spud’s trade.' },
-    { kind: 'auction', text: 'Wedge won Hash Brown Pier for 290 G.' },
-    { kind: 'bankruptcy', text: 'Tater went bankrupt.' },
+    { system: true, name: 'Tofi', text: 'Trade: Rösti gave Hash Brown Pier to Chip for 290 G.' },
     { seat: 3, text: 'That auction was close.' },
     { seat: 0, text: 'Good luck this round!' }
   ] : [];
@@ -80,17 +72,14 @@ const cartopolySocial = (() => {
 
   const ownSeat = () => preview ? 0 : live.seat;
   const seatInfo = (seat) => preview ? players[seat] : live.seats[seat];
+  const showLine = ({ system, text }) => !system || /^Trade(?::| accepted:)/.test(text);
 
-  function chatLine({ seat, kind, text, name, system, pawn }) {
+  function chatLine({ seat, text, name, system, pawn }) {
     const line = element('li', 'social-line');
     const body = element('span', 'social-line-text', text);
-    if (kind) {
-      const [label, icon] = events[kind];
-      line.dataset.event = kind;
-      line.append(symbol(icon, 'social-event-icon'), element('strong', 'social-line-name', label), body);
-    } else if (system) {
-      line.dataset.event = 'offer';
-      line.append(symbol('◆', 'social-event-icon'), element('strong', 'social-line-name', name), body);
+    if (system) {
+      line.dataset.event = 'accepted';
+      line.append(symbol('✓', 'social-event-icon'), element('strong', 'social-line-name', name), body);
     } else {
       const piece = preview ? players[seat] : cartopolyVisuals.pawn(pawn);
       line.style.setProperty('--speaker', piece?.ink ?? 'var(--social-accent)');
@@ -115,6 +104,7 @@ const cartopolySocial = (() => {
   }
 
   function receiveLine(line) {
+    if (!showLine(line)) return;
     const nearBottom = chatLog.scrollHeight - chatLog.clientHeight - chatLog.scrollTop < 40;
     history.push(line);
     chatList.append(chatLine(line));
@@ -484,12 +474,11 @@ const cartopolySocial = (() => {
     if (view === 'throw-impact') impact(1, 'tomato', true);
   }
 
-  function demoTrade(tradeForm) {
-    receiveLine({ kind: 'offer', text: 'You offered Rösti a trade.' });
+  function demoTrade(tradeForm, summary) {
     const accepted = tradeOffers++ % 2 === 0;
     const text = accepted ? 'Rösti accepted your trade.' : 'Rösti declined your trade.';
     setTimeout(() => {
-      receiveLine({ kind: accepted ? 'accepted' : 'declined', text });
+      if (accepted) receiveLine({ system: true, name: 'Tofi', text: summary });
       if (tradeForm.isConnected) tradeForm.querySelector('#trade-note').textContent = text;
     }, 1300);
   }
@@ -531,7 +520,7 @@ const cartopolySocial = (() => {
   }
 
   function setHistory(lines, clearDraft = false) {
-    history.splice(0, history.length, ...lines.slice(-historyLimit));
+    history.splice(0, history.length, ...lines.filter(showLine).slice(-historyLimit));
     chatList.replaceChildren(...history.map(chatLine));
     chatLog.scrollTop = chatLog.scrollHeight;
     if (clearDraft) {

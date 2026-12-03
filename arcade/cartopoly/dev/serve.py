@@ -44,7 +44,7 @@ def local_environment():
     sys.path.insert(0, str(API_DIR))
 
 
-def configure_cartopoly(fast, seed, animation_scale):
+def configure_cartopoly(fast, seed, animation_scale, harvest_fixture):
     from cartopoly import server
 
     server.ANIMATION_TIME_SCALE = animation_scale
@@ -63,23 +63,38 @@ def configure_cartopoly(fast, seed, animation_scale):
 
         server.Room.reset_turn = fast_reset_turn
 
-    if seed is not None:
+    if seed is not None or harvest_fixture:
         real_game = server.CartopolyGame
 
         def seeded_game(settings, **_kwargs):
-            return real_game(settings, seed=seed)
+            game = real_game(settings, seed=seed if seed is not None else 9)
+            if harvest_fixture:
+                # Predict the opening roll without consuming it. The browser still
+                # rolls through the normal socket, engine and playback queue.
+                probe = real_game.from_dict(game.to_dict())
+                seat = game.decision_seat
+                roll = probe.apply(seat, {"type": "roll"})[0]["total"]
+                spaces = game.board["spaces"]
+                landing = 1 if harvest_fixture == "pass" else 0
+                if harvest_fixture == "card":
+                    landing = next(i for i, space in enumerate(spaces) if space.get("deck") == "tofis_pick")
+                    game.state["decks"]["tofis_pick"] = [
+                        next(i for i, card in enumerate(game.board["decks"]["tofis_pick"]) if card["id"] == "fryer_tasting")
+                    ]
+                game.state["players"][seat]["position"] = (landing - roll) % len(spaces)
+            return game
 
         server.CartopolyGame = seeded_game
 
 
-def make_app(fast=False, seed=None, animation_scale=1):
+def make_app(fast=False, seed=None, animation_scale=1, harvest_fixture=None):
     local_environment()
     from flask import Flask, abort, redirect, request, send_file
     from api_server import app as api_app
     from auth_routes import _session_row_from_tokens, _set_session_cookie, _write_session
     from profile_routes import _ensure_profile
 
-    configure_cartopoly(fast, seed, animation_scale)
+    configure_cartopoly(fast, seed, animation_scale, harvest_fixture)
     static_app = Flask(__name__, static_folder=None)
     for app in (api_app, static_app):
         app.config["TRUSTED_HOSTS"] = ["127.0.0.1", "localhost"]
@@ -136,8 +151,10 @@ def main():
     parser.add_argument("--seed", type=int, help="Use deterministic matches for browser tests")
     parser.add_argument("--animation-scale", type=float, default=1, choices=(0, 0.1, 0.4, 1),
                         help="Scale movement pacing in the browser checks")
+    parser.add_argument("--harvest-fixture", choices=("pass", "land", "card"),
+                        help="Set up an opening move that earns a Harvest payment")
     args = parser.parse_args()
-    app = make_app(args.fast, args.seed, args.animation_scale)
+    app = make_app(args.fast, args.seed, args.animation_scale, args.harvest_fixture)
     from werkzeug.serving import make_server
 
     with make_server("127.0.0.1", args.port, app, threaded=True) as server:
