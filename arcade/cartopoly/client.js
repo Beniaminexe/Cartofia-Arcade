@@ -8,10 +8,10 @@ const cartopolyClient = (() => {
   const nameKey = 'cartopoly-guest';
   const presets = { quick: 'Quick', classic: 'Classic', party: 'Party', custom: 'Custom' };
   const soundCues = {
-    rolled: 'roll', purchased: 'purchase', harvest_collected: 'harvest', bid_placed: 'bid',
+    purchased: 'purchase', bid_placed: 'bid',
     auction_closed: 'gavel', trade_proposed: 'tradeProposed', trade_countered: 'tradeProposed',
     trade_accepted: 'tradeAccepted', trade_rejected: 'tradeDeclined', trade_expired: 'tradeDeclined',
-    card_drawn: 'card', market_opened: 'market', built: 'build', mortgaged: 'mortgage',
+    market_opened: 'market', built: 'build', mortgaged: 'mortgage',
     unmortgaged: 'mortgage', bankrupt: 'bankrupt', game_over: 'win',
   };
   const errorCopy = {
@@ -84,6 +84,10 @@ const cartopolyClient = (() => {
   let reviewingBoard = false;
   let currentScreen;
   let lastClockTick;
+  let playback;
+  let activeAnimation;
+  let backlogTimer;
+  const frames = [];
 
   function recall(key) {
     try { return JSON.parse(sessionStorage.getItem(key)); }
@@ -133,7 +137,7 @@ const cartopolyClient = (() => {
   }
 
   function playClockTick() {
-    if (!view || !online() || !isOwnTurn(view) || view.state.deadline_ms == null) return;
+    if (!view || playback || !online() || !isOwnTurn(view) || view.state.deadline_ms == null) return;
     const seconds = Math.ceil((view.state.deadline_ms - Date.now()) / 1000);
     if (seconds < 1 || seconds > 10) return;
     const tick = `${view.match_id}:${view.state.turn}:${seconds}`;
@@ -171,7 +175,7 @@ const cartopolyClient = (() => {
       if (level === 'bot' && quietCues++ >= 3 && cue !== 'win') continue;
       heard.add(cue);
       if (cartopolySfx.play(cue, { level, delay, lifted: event.type === 'unmortgaged' })) {
-        delay += cue === 'roll' && level !== 'bot' ? .24 : .115;
+        delay += .115;
       }
     }
     return delay;
@@ -218,7 +222,7 @@ const cartopolyClient = (() => {
     cartopolyRooms.home(identity, prefill);
   }
 
-  function showMatch(events = [], starting = false) {
+  function showMatch(events = [], starting = false, caughtUp = false) {
     if (!view || !board) return;
     updateSocial(view);
     if (result && !reviewingBoard) {
@@ -234,7 +238,7 @@ const cartopolyClient = (() => {
     }
     const round = `Round ${view.state.round}${view.settings.round_limit ? ` / ${view.settings.round_limit}` : ''}`;
     screen('board', 'Cartopoly', 'Property trading', [badge(`${presets[view.preset]} preset`, 'violet'), badge(round), badge(view.code)]);
-    cartopolyGame.render(view, board, events, starting);
+    cartopolyGame.render(view, board, events, starting, caughtUp);
   }
 
   function clearPending() {
@@ -262,7 +266,7 @@ const cartopolyClient = (() => {
   }
 
   function action(intent) {
-    if (!view || pendingAction) return false;
+    if (!view || pendingAction || playback) return false;
     if (!send({ type: 'action', seq: view.seq, action: intent })) return false;
     pendingAction = { seq: view.seq, timer: setTimeout(() => {
       clearPending();
@@ -282,6 +286,7 @@ const cartopolyClient = (() => {
     const code = view?.code ?? room?.code;
     storeReturn(null, null);
     clearPending();
+    stopPlayback();
     room = view = board = result = null;
     awaitingReturn = reviewingBoard = false;
     cartopolyGame.reset();
@@ -328,7 +333,95 @@ const cartopolyClient = (() => {
     alertPlayer(detail || errorCopy[code] || 'The server could not complete that action. Try again.');
   }
 
-  function receive(message) {
+  function stopPlayback() {
+    clearTimeout(backlogTimer);
+    backlogTimer = undefined;
+    playback?.abort();
+    activeAnimation?.controller.abort();
+    activeAnimation = undefined;
+    playback = undefined;
+    frames.length = 0;
+  }
+
+  function showFrame(message, events = [], caughtUp = false) {
+    const previous = view;
+    view = message;
+    if (events.length && !caughtUp) playTurnCue(previous, playGameCues(events, previous));
+    showMatch(events, false, caughtUp);
+    const movement = (caughtUp ? events.slice(-1) : events).filter(cartopolyVisuals.moving).map(cartopolyGame.describeEvent);
+    if (movement.length) byId('announcement').textContent = movement.join(' ');
+  }
+
+  async function drainFrames() {
+    const controller = new AbortController();
+    playback = controller;
+    const { signal } = controller;
+    try {
+      while (frames.length && !signal.aborted) {
+        const { message, receivedAt } = frames.shift();
+        if (performance.now() - receivedAt >= cartopolyVisuals.movementTiming.backlog) {
+          // Keep the activity log, and expose only decisions from the newest state.
+          const buffered = [message, ...frames.splice(0).map(frame => frame.message)];
+          const snapshot = buffered.findLast(frame => frame.type === 'match_start');
+          if (snapshot) receive(snapshot, true);
+          const updates = buffered.slice(buffered.lastIndexOf(snapshot) + 1).filter(frame => frame.type === 'events');
+          const events = updates.flatMap((frame, index) => frame.seq > (updates[index - 1]?.seq ?? view.seq) ? frame.events : []);
+          if (updates.length) showFrame(updates.at(-1), events, true);
+          const end = buffered.findLast(frame => frame.type === 'match_end');
+          if (end) receive(end, true);
+        } else if (message.type !== 'events') {
+          receive(message, true);
+        } else {
+          const events = message.seq > view.seq ? message.events : [];
+          if (events.some(event => cartopolyVisuals.moving(event) || ['rolled', 'card_drawn'].includes(event.type))) {
+            cartopolyGame.setPlaying(true);
+            const animation = new AbortController();
+            activeAnimation = { controller: animation, seq: message.seq };
+            armBacklog();
+            await cartopolyGame.play(events, message.automatic, animation.signal, (event, cue) => cartopolySfx.play(cue, {
+              level: soundLevel(event.seat, undefined, message.automatic),
+            }));
+            if (signal.aborted) return;
+            activeAnimation = undefined;
+            clearTimeout(backlogTimer);
+            backlogTimer = undefined;
+            if (animation.signal.aborted) {
+              frames.unshift({ message, receivedAt: -Infinity });
+              continue;
+            }
+          }
+          showFrame(message, events);
+        }
+      }
+    } finally {
+      if (playback === controller) {
+        playback = undefined;
+        cartopolyGame.setPlaying(false);
+      }
+    }
+  }
+
+  function armBacklog() {
+    if (!activeAnimation || backlogTimer !== undefined) return;
+    const nextMove = frames.find(({ message }) => message.seq > activeAnimation.seq);
+    if (!nextMove) return;
+    const remaining = cartopolyVisuals.movementTiming.backlog - (performance.now() - nextMove.receivedAt);
+    backlogTimer = setTimeout(() => { activeAnimation?.controller.abort(); }, Math.max(0, remaining));
+  }
+
+  function queueFrame(message) {
+    const tail = frames.at(-1);
+    if (message.type === 'events' && !message.events.length &&
+        tail?.message.type === 'events' && !tail.message.events.length && tail.message.seq === message.seq) {
+      tail.message = message;
+    } else {
+      frames.push({ message, receivedAt: performance.now() });
+    }
+    if (!playback) drainFrames();
+    else armBacklog();
+  }
+
+  function receive(message, queued = false) {
     switch (message.type) {
       case 'welcome':
         identity = message;
@@ -352,6 +445,14 @@ const cartopolyClient = (() => {
         break;
       }
       case 'match_start': {
+        if (!queued && playback && !awaitingReturn && view?.match_id === message.match_id) {
+          queueFrame(message);
+          break;
+        }
+        if (!queued) {
+          stopPlayback();
+          cartopolyGame.setPlaying(false);
+        }
         const previous = view;
         const starting = !previous && room?.code === message.code && message.seq === 0;
         const openingMarket = starting && message.state.market;
@@ -378,17 +479,15 @@ const cartopolyClient = (() => {
       case 'events': {
         if (view?.match_id !== message.match_id || message.seq < view.seq) break;
         if (pendingAction && message.seq > pendingAction.seq) clearPending();
-        const events = message.seq > view.seq ? message.events : [];
-        const previous = view;
-        view = message;
-        if (events.length) playTurnCue(previous, playGameCues(events, previous));
-        showMatch(events);
-        const movement = events.filter(cartopolyVisuals.moving).map(cartopolyGame.describeEvent);
-        if (movement.length) byId('announcement').textContent = movement.join(' ');
+        queueFrame(message);
         break;
       }
       case 'match_end':
         if (view?.match_id !== message.match_id) break;
+        if (!queued && playback) {
+          queueFrame(message);
+          break;
+        }
         result = message;
         showMatch();
         break;

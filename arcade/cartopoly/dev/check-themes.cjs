@@ -26,6 +26,7 @@ const previewYear = 2026;
 const tileLabels = '.square-name, .square-price, .square-lock > span, .portrait-price';
 const boardFonts = {
   tabletop: [['.square-name', 'Nunito'], ['.board-wordmark', 'Lilita One']],
+  christmas: [['.square-name', 'Nunito'], ['.board-wordmark', 'Lilita One']],
   'spud-farm': [['.square-name', 'Baloo 2']],
 };
 const browser = process.env.CHROMIUM_PATH || [
@@ -152,6 +153,25 @@ async function assertBoardFonts(tab, theme) {
   for (const [index, [selector, family]] of expected.entries()) {
     assert.ok(available[index], `${theme.name} loads its local ${family} font for ${selector}`);
   }
+}
+
+async function assertChristmasCentre(tab) {
+  const surfaces = await tab.evaluate(`(() => {
+    const styles = () => ['.cartopoly', '.board', '.square', '.square-group', '.square-name'].map(selector => {
+      const style = getComputedStyle(document.querySelector(selector));
+      return [style.background, style.border, style.color, style.font, style.gap];
+    });
+    const christmas = styles();
+    const scene = getComputedStyle(document.querySelector('.bank')).backgroundImage;
+    const tree = getComputedStyle(document.querySelector('.banker')).backgroundImage;
+    document.body.dataset.palette = 'tabletop';
+    const tabletop = styles();
+    document.body.dataset.palette = 'christmas';
+    return { christmas, tabletop, scene, tree };
+  })()`);
+  assert.deepEqual(surfaces.christmas, surfaces.tabletop);
+  assert.match(surfaces.scene, /christmas\/snow-scene\.svg/);
+  assert.match(surfaces.tree, /christmas\/tree\.svg/);
 }
 
 function recordTileLabels(highlightGroup, selector) {
@@ -477,13 +497,7 @@ async function run() {
         assert.equal(await tab.evaluate(`document.querySelectorAll('.board .square').length`), 32);
         assert.ok(await tab.evaluate(`document.querySelector('.bank-medallion img').naturalWidth > 0`));
 
-        if (theme.id === 'christmas') {
-          const snow = `getComputedStyle(document.querySelector('.bank'), '::before')`;
-          assert.equal(await tab.evaluate(`${snow}.animationName`), 'holiday-snowfall');
-          await tab.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-          assert.equal(await tab.evaluate(`${snow}.display`), 'none');
-          await tab.call('Emulation.setEmulatedMedia', { features: [] });
-        }
+        if (theme.id === 'christmas') await assertChristmasCentre(tab);
 
         await tab.evaluate(`(() => {
           if (document.getElementById('screenshot-styles')) return;
@@ -625,13 +639,7 @@ async function runLive() {
         assert.equal(state.active, theme.id);
         assert.deepEqual(state.available, themes.filter((entry) => !entry.season || seasonIncludes(entry.season, date))
           .map(({ id }) => id));
-        if (theme.id === 'christmas') {
-          const snow = `getComputedStyle(document.querySelector('.bank'), '::before')`;
-          assert.equal(await tab.evaluate(`${snow}.animationName`), 'holiday-snowfall');
-          await tab.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-          assert.equal(await tab.evaluate(`${snow}.display`), 'none');
-          await tab.call('Emulation.setEmulatedMedia', { features: [] });
-        }
+        if (theme.id === 'christmas') await assertChristmasCentre(tab);
         await tab.evaluate(`(() => {
           const style = document.createElement('style');
           style.textContent = '.board, .board *, .board *::before, .board *::after { transition: none !important; } ' +

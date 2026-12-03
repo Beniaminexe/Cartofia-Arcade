@@ -453,6 +453,44 @@
   pointer-events: none;
 }
 .board .square:has(.board-piece[data-moving], .board-piece[data-name-open]) { z-index: 4; }
+.board .square[data-landing] { outline: 3px solid var(--tile-active); outline-offset: -3px; }
+.board-piece[data-moving] { transform-origin: center bottom; }
+.harvest-gain {
+  position: absolute;
+  z-index: 6;
+  inset: 4px 50% auto auto;
+  translate: 50%;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #173b29;
+  color: #fff;
+  font: 800 13px/1.2 var(--font-body);
+  pointer-events: none;
+}
+.turn { position: relative; }
+.move-notice {
+  position: absolute;
+  z-index: 5;
+  inset: 100% 0 auto;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--spotlight-surface);
+  color: var(--spotlight-text);
+  box-shadow: 0 4px 12px #0005;
+  font-size: 14px;
+  font-weight: 800;
+  pointer-events: none;
+}
+.game[data-playing] :is(.turn-clock, .turn-timer) { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .dice[data-tumbling] .die { animation: dice-tumble var(--dice-tumble-cycle) ease-in-out infinite alternate; }
+  .dice[data-tumbling] .die:nth-child(2) { animation-direction: alternate-reverse; }
+}
+@keyframes dice-tumble {
+  from { transform: translateY(0) rotate(-15deg); }
+  to { transform: translateY(-7px) rotate(16deg); }
+}
 .board .square.is-your-space {
   z-index: 3;
   border-color: #fff5da;
@@ -700,16 +738,6 @@
 .board .deck > span:last-child { font-size: clamp(10px, 1.7cqw, 11px); }
 .board .deck-art { display: none; }
 .deck-art .mark { width: 70%; height: auto; }
-[data-palette="christmas"] .board .deck-art {
-  display: grid;
-  place-items: center;
-  width: clamp(13px, 3.2cqw, 23px);
-  aspect-ratio: .75;
-  border: 1px solid var(--deck-rim);
-  border-radius: 5px;
-  transform: none;
-}
-[data-palette="christmas"] .board .deck { gap: 4px; }
 .board-focus {
   z-index: 1;
   display: grid;
@@ -746,7 +774,7 @@
 }
 [data-board-style="table"] .spotlight-band[data-district="chip"],
 [data-palette="spud-farm"] .spotlight-band[data-district="mash"] { color: #160e03; }
-[data-palette="tabletop"] .spotlight-band[data-district="mash"] { color: #fff; }
+:is([data-palette="tabletop"], [data-palette="christmas"]) .spotlight-band[data-district="mash"] { color: #fff; }
 .spotlight-copy {
   display: grid;
   gap: 4px;

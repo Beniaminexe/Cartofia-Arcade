@@ -157,7 +157,24 @@ const cartopolyVisuals = (() => {
   }
 
   const moving = (event) => event.type === 'moved' || event.type === 'compost_entered';
-  const moveDuration = 86;
+  // Keep the roll, pause, hop, slide, landing and card timings in sync with cartopoly/server.py.
+  const movementTiming = Object.freeze({
+    dice: 700, dicePause: 250, diceFace: 80, diceCycle: 230, step: 250, slide: 450, landing: 150, card: 450,
+    trail: 320, payout: 1050, notice: 2400, backlog: 6000,
+  });
+  const movementMs = (ms) => ms * (globalThis.cartopolyTestSpeed ?? 1);
+  function movementWait(ms, signal) {
+    if (signal.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', done);
+        resolve();
+      };
+      const timer = setTimeout(done, movementMs(ms));
+      signal.addEventListener('abort', done, { once: true });
+    });
+  }
   const counterSize = { width: 12, height: 12 };
   const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
   const overlap = (...boxes) => Math.max(0, Math.min(...boxes.map(box => box.x + box.width)) - Math.max(...boxes.map(box => box.x))) *
@@ -273,7 +290,7 @@ const cartopolyVisuals = (() => {
     return { slots: [], counter: { ...counterSize, x: 0, y: 0 } };
   }
 
-  function flagPlacement(slot, zone, width, height, blockers) {
+  function flagPlacement(slot, zone, width, height, blockers, allowBelow = false) {
     const clamp = (value, start, end) => Math.max(start, Math.min(value, end));
     const center = slot.x + slot.width / 2;
     const middle = slot.y + slot.height / 2;
@@ -285,6 +302,7 @@ const cartopolyVisuals = (() => {
     for (const preferred of [center - width / 2, center - width + 4, center - 4]) {
       const x = clamp(preferred, left, right);
       attempts.push({ side: 'above', x, y: slot.y - height - 4, pointer: clamp(center - x, 4, width - 4) });
+      if (allowBelow) attempts.push({ side: 'below', x, y: slot.y + slot.height + 4, pointer: clamp(center - x, 4, width - 4) });
     }
     for (const preferred of [middle - height / 2, slot.y - height + 4, slot.y + slot.height - 4]) {
       const y = clamp(preferred, top, bottom);
@@ -297,30 +315,6 @@ const cartopolyVisuals = (() => {
       if (overlap(rect, zone) >= width * height - .1 && blockers.every(blocker => overlap(rect, blocker) <= .1)) return attempt;
     }
     return null;
-  }
-
-  function movementPaths(events, size) {
-    const paths = new Map();
-    const cards = new Map();
-    for (const event of events) {
-      if (event.type === 'card_drawn') cards.set(event.seat, event.card);
-      if (!moving(event)) continue;
-      const { seat, origin, destination, space } = event;
-      const path = paths.get(seat) || [];
-      if (event.type === 'compost_entered') path.push({ space, fade: true });
-      else {
-        // The protocol sends endpoints. Wrong Row is the Compact board's backward move.
-        const direction = cards.get(seat) === 'wrong_row' ? -1 : 1;
-        const count = ((destination - origin) * direction + size) % size;
-        if (!path.length) path.push({ space: origin });
-        for (let step = 1; step <= count; step++) {
-          path.push({ space: (origin + direction * step + size) % size });
-        }
-        cards.delete(seat);
-      }
-      paths.set(seat, path);
-    }
-    return paths;
   }
 
   const nameBreaks = {
@@ -344,9 +338,10 @@ const cartopolyVisuals = (() => {
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const desktop = matchMedia('(min-width: 1280px) and (orientation: landscape)');
     const phone = matchMedia('(max-width: 680px) and (orientation: portrait)');
+    const smallScreen = matchMedia('(max-width: 680px), (orientation: landscape) and (max-width: 1000px) and (max-height: 500px)');
     const pieces = new Map();
     const trails = new Set();
-    const resize = new ResizeObserver(layout);
+    const resize = new ResizeObserver(() => layout());
     const names = new WeakMap();
     const measure = document.createElement('canvas').getContext('2d');
     const labelRange = document.createRange();
@@ -361,7 +356,8 @@ const cartopolyVisuals = (() => {
       layout();
     };
     document.fonts.addEventListener('loadingdone', refitAfterFonts);
-    document.addEventListener('pawnstylechange', layout);
+    const refreshLayout = () => layout();
+    document.addEventListener('pawnstylechange', refreshLayout);
 
     function position(node, { x, y, width, height }) {
       Object.assign(node.style, { left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px' });
@@ -456,7 +452,7 @@ const cartopolyVisuals = (() => {
       square.removeAttribute('data-hide-price');
     }
 
-    function layout() {
+    function layout(indices) {
       const groups = new Map();
       for (const piece of pieces.values()) {
         if (!groups.has(piece.space)) groups.set(piece.space, []);
@@ -464,7 +460,9 @@ const cartopolyVisuals = (() => {
       }
       const compact = table.clientWidth < 536;
       const preferredSize = Math.min(36, Math.round(table.clientWidth * .06));
-      for (const square of table.querySelectorAll('.square')) {
+      const tiles = indices ? indices.map(index => table.querySelector(`.square[data-space="${index}"]`))
+        : table.querySelectorAll('.square');
+      for (const square of tiles) {
         const index = Number(square.dataset.space);
         const group = groups.get(index) || [];
         if (square.dataset.occupants !== String(group.length)) square.dataset.occupants = group.length;
@@ -538,17 +536,19 @@ const cartopolyVisuals = (() => {
         });
         const flagWidth = flag?.offsetWidth || 23;
         const flagHeight = flag?.offsetHeight || 12;
-        // On the narrowest phones a side flag may extend toward the board centre.
-        const side = square.dataset.edge;
-        const insetFlag = phone.matches && innerWidth < 360 && ['left', 'right'].includes(side);
-        const flagSpace = insetFlag ? { ...zone, width: zone.width + flagWidth,
-          x: zone.x - (side === 'right' ? flagWidth : 0) } : zone;
+        // Small tiles can use the inner edge of the track to clear every pawn.
+        const extension = flagWidth + 4;
+        const inward = square.dataset.edge || ({ 0: 'bottom', 8: 'left', 16: 'top', 24: 'right' }[index]);
+        const flagSpace = ['left', 'right'].includes(inward)
+          ? { ...zone, width: zone.width + extension, x: zone.x - (inward === 'right' ? extension : 0) }
+          : { ...zone, height: zone.height + extension, y: zone.y - (inward === 'bottom' ? extension : 0) };
         chooseFlag = (slots, counter, strict) => {
           if (!flag) return null;
           const blockers = [...slots.slice(1), ...labels, counter, ownership].filter(Boolean);
-          return flagPlacement(slots[0], zone, flagWidth, flagHeight, blockers) ||
-            (insetFlag && flagPlacement(slots[0], flagSpace, flagWidth, flagHeight, blockers)) ||
-            (!strict && flagPlacement(slots[0], flagSpace, flagWidth, flagHeight, []));
+          return flagPlacement(slots[0], zone, flagWidth, flagHeight, blockers, smallScreen.matches) ||
+            (smallScreen.matches && flagPlacement(slots[0], flagSpace, flagWidth, flagHeight, blockers, true)) ||
+            (!strict && flagPlacement(slots[0], smallScreen.matches ? flagSpace : zone,
+              flagWidth, flagHeight, smallScreen.matches ? slots.slice(1) : [], smallScreen.matches));
         };
         const evaluateLayout = desktop.matches || (phone.matches && flag) ? (slots, counter) => {
           if (desktop.matches && [...slots, counter].filter(Boolean).some(slot => [...labels, ownership].filter(Boolean)
@@ -580,8 +580,9 @@ const cartopolyVisuals = (() => {
       }
       if (flag && slots[0]) {
         const slot = slots[0];
+        const top = Math.min(...slots.map(({ y }) => y));
         const position = placement.flag || chooseFlag(slots, counter, false) ||
-          { x: slot.x + (slot.width - 23) / 2, y: slot.y - 16, side: 'above', pointer: 11.5 };
+          { x: slot.x + (slot.width - 23) / 2, y: top - 16, side: 'above', pointer: 11.5 };
         const ownNode = group[0].node;
         ownNode.dataset.youSide = position.side;
         ownNode.style.setProperty('--you-x', `${position.x - slot.x}px`);
@@ -613,7 +614,6 @@ const cartopolyVisuals = (() => {
     }
 
     function stop(piece) {
-      piece.track = null;
       piece.animation?.cancel();
       delete piece.node.dataset.moving;
     }
@@ -625,41 +625,71 @@ const cartopolyVisuals = (() => {
       dot.style.setProperty('--player', piece.player.color);
       piece.node.parentElement.append(dot);
       trails.add(dot);
-      dot.animate([{ opacity: 1 }, { opacity: 0, scale: .7 }], 320).finished.finally(() => {
+      dot.animate([{ opacity: 1 }, { opacity: 0, scale: .7 }], movementMs(movementTiming.trail)).finished.finally(() => {
         dot.remove();
         trails.delete(dot);
       }).catch(() => {});
     }
 
-    async function walk(piece, track) {
+    async function travel({ seat, origin, destination, space }, direction, signal, onStep) {
+      const piece = pieces.get(seat);
+      if (!piece || signal.aborted) return;
       const { node } = piece;
-      for (const step of track.steps) {
-        if (piece.track !== track || !table.isConnected) return;
-        if (motion.matches) break;
-        if (!step.fade) trail(piece);
-        piece.space = step.space;
-        layout();
-        if (!step.fade) step.sound?.();
-        piece.animation = node.animate([{ opacity: step.fade ? .2 : .62 }, { opacity: 1 }],
-          { duration: step.fade ? 150 : track.duration, easing: 'ease-out' });
-        try { await piece.animation.finished; } catch { return; }
+      const slide = space !== undefined;
+      const end = slide ? space : destination;
+      const size = spaces.length;
+      const count = slide ? 1 : ((end - origin) * direction + size) % size;
+      if (!motion.matches) node.dataset.moving = '';
+      for (let step = 1; step <= count && !motion.matches; step++) {
+        const next = slide ? end : (origin + direction * step + size) % size;
+        const previous = piece.space;
+        const from = node.getBoundingClientRect();
+        if (!slide) trail(piece);
+        piece.space = next;
+        layout([previous, next]);
+        const to = node.getBoundingClientRect();
+        const x = from.left - to.left + (from.width - to.width) / 2;
+        const y = from.bottom - to.bottom;
+        const arc = Math.min(13, Math.max(6, Math.hypot(x, y) * .24));
+        const translation = (x, y) => `translate(${x}px, ${y}px)`;
+        const keyframes = slide ? [{ transform: translation(x, y) }, { transform: 'none' }] : [
+          { transform: translation(x, y), offset: 0 },
+          { transform: translation(x / 2, y / 2 - arc), offset: .47 },
+          { transform: 'scale(1.09, .89)', offset: .84 },
+          { transform: 'none', offset: 1 },
+        ];
+        piece.animation = node.animate(keyframes, {
+          id: slide ? 'pawn-slide' : 'pawn-hop',
+          duration: movementMs(slide ? movementTiming.slide : movementTiming.step),
+          easing: slide ? 'ease-in-out' : 'linear',
+        });
+        const cancel = () => piece.animation.cancel();
+        signal.addEventListener('abort', cancel, { once: true });
+        try { await piece.animation.finished; }
+        catch { stop(piece); return; }
+        finally { signal.removeEventListener('abort', cancel); }
+        if (!slide) onStep(next, step - 1);
       }
-      if (piece.track !== track) return;
-      stop(piece);
-      piece.space = piece.destination;
-      layout();
+      if (signal.aborted) return;
+      delete node.dataset.moving;
+      if (piece.space !== end) {
+        const previous = piece.space;
+        piece.space = end;
+        layout([previous, end]);
+      }
+      const tile = node.closest('.square');
+      tile.dataset.landing = '';
+      await movementWait(motion.matches ? 0 : movementTiming.landing, signal);
+      delete tile.dataset.landing;
     }
 
-    function update(boardSpaces, roster, you, current, events = [], sync = false, onStep) {
+    function update(boardSpaces, roster, you, current) {
       spaces = boardSpaces;
       players = roster;
       own = you;
       turn = current;
       resize.observe(table);
       for (const layer of table.querySelectorAll('.tile-pawns')) resize.observe(layer);
-      const paths = movementPaths(events, spaces.length);
-      const animations = [];
-      let ownMovement;
       for (const [seat, player] of players.entries()) {
         let piece = pieces.get(seat);
         const destination = player.space;
@@ -681,50 +711,15 @@ const cartopolyVisuals = (() => {
         const { node } = piece;
         if (piece.player.name !== player.name) node.querySelector('.piece-name').textContent = player.name;
         piece.player = player;
-        const path = paths.get(seat);
         node.classList.toggle('is-you', seat === own);
         node.classList.toggle('is-turn', seat === turn);
-        const previousDestination = piece.destination;
-        const origin = path?.length && !path[0].fade ? path.shift().space : undefined;
-        piece.destination = destination;
-        if (sync || motion.matches || (piece.track && (origin === undefined
-          ? !path?.length && previousDestination !== destination : origin !== previousDestination))) stop(piece);
-        if (path?.length && !sync) {
-          const duration = Math.min(moveDuration, 1300 / path.length);
-          let stepIndex = 0;
-          for (const step of path) {
-            if (step.fade) continue;
-            const index = stepIndex++;
-            step.sound = (delay) => onStep?.(seat, index, delay);
-          }
-          if (motion.matches) {
-            piece.space = destination;
-            node.animate([{ opacity: .45 }, { opacity: 1 }], 135);
-            path.forEach((step, index) => step.sound?.(index * duration / 1000));
-          } else {
-            if (piece.track) {
-              piece.track.steps.push(...path);
-              if (seat === own) ownMovement = piece.track.finished;
-            } else {
-              piece.space = origin ?? piece.space;
-              const track = { steps: path, duration };
-              piece.track = track;
-              node.dataset.moving = '';
-              animations.push([piece, track]);
-            }
-          }
-        } else if (!piece.track) piece.space = destination;
+        piece.space = destination;
       }
       const location = own == null ? null : players[own]?.space;
       for (const square of table.querySelectorAll('.square')) {
         square.classList.toggle('is-your-space', location === Number(square.dataset.space));
       }
       layout();
-      for (const [piece, track] of animations) {
-        track.finished = walk(piece, track);
-        if (piece.seat === own) ownMovement = track.finished;
-      }
-      return ownMovement;
     }
 
     function locate() {
@@ -768,10 +763,10 @@ const cartopolyVisuals = (() => {
     }
 
     document.addEventListener('click', showName, true);
-    return { update, locate, cueTurn, dispose() {
+    return { update, travel, locate, cueTurn, dispose() {
       document.removeEventListener('click', showName, true);
       document.fonts.removeEventListener('loadingdone', refitAfterFonts);
-      document.removeEventListener('pawnstylechange', layout);
+      document.removeEventListener('pawnstylechange', refreshLayout);
       resize.disconnect();
       for (const piece of pieces.values()) stop(piece);
       for (const dot of trails) dot.getAnimations().forEach((animation) => animation.cancel());
@@ -839,6 +834,13 @@ const cartopolyVisuals = (() => {
       `<i${facePips[value].includes(pip) ? ' class="pip"' : ''}></i>`).join('')}</span>`).join('');
   }
 
+  function setDiceFaces(dice, values) {
+    for (const [index, die] of [...dice.querySelectorAll('.die')].entries()) {
+      const pips = facePips[values[index]];
+      for (const [pip, dot] of [...die.children].entries()) dot.classList.toggle('pip', pips.includes(pip));
+    }
+  }
+
   function sheetHead(title, section, artwork, tone) {
     return `<header class="sheet-head" style="--tone:${tone}">
       ${artwork}
@@ -853,5 +855,5 @@ const cartopolyVisuals = (() => {
 
   return { tofi, districts, spaceKinds, pieces, pawn, pawnImage, pawnStyle, pieceFace, spaceStyles, number, gold, stateButton, actionButton,
     badge, readout, token, locateButton, locationText, area, lot, square, boardPieces, boardFocus, moving, groupKey, stage, spaceRole, spaceColor,
-    diceMarkup, sheetHead, sheetFoot };
+    diceMarkup, setDiceFaces, sheetHead, sheetFoot, movementTiming, movementMs, movementWait };
 })();

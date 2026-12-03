@@ -1,6 +1,7 @@
 const cartopolyGame = (() => {
   const visuals = cartopolyVisuals;
   const { actionButton, area, badge, diceMarkup, gold, lot, number, readout, sheetFoot, sheetHead, token } = visuals;
+  const { movementTiming, movementMs, movementWait } = visuals;
   const scene = document.getElementById('scene');
   const overlay = document.getElementById('overlay');
   const sheet = document.getElementById('sheet');
@@ -34,6 +35,8 @@ const cartopolyGame = (() => {
   let introTimer;
   let introAfterHelp = false;
   let helpSeen = false;
+  let playback = false;
+  let noticeTimer;
 
   const html = (value) => String(value ?? '').replace(/[&<>"']/g, (char) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -43,7 +46,8 @@ const cartopolyGame = (() => {
   const has = (type) => view.you.legal_actions.some((action) => action.type === type);
   const ownDecision = () => view.you_seat !== null && view.you_seat === state.decision_seat;
   const button = (action, label, style = 'secondary', art = '', disabled = false) =>
-    actionButton(action, label, style, art).replace('<button ', `<button ${disabled ? 'disabled ' : ''}`);
+    actionButton(action, label, style, art).replace('<button ',
+      `<button ${disabled || playback && !['close', 'locate', 'help', 'history'].includes(action) ? 'disabled ' : ''}`);
   const icon = (art) => `<span class="sheet-icon">${mark(art)}</span>`;
   const ownLocation = () => visuals.locationText(spaces[players[view.you_seat]?.space]);
 
@@ -276,8 +280,8 @@ const cartopolyGame = (() => {
   }
 
   function updateClock() {
-    if (!game?.isConnected || !state) return;
-    const seconds = state.deadline_ms === null ? 0 : Math.max(0, Math.ceil((state.deadline_ms - Date.now()) / 1000));
+    if (!game?.isConnected || !state || playback) return;
+    const seconds = state.deadline_ms === null ? 0 : Math.min(45, Math.max(0, Math.ceil((state.deadline_ms - Date.now()) / 1000)));
     const caption = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
     const clock = game.querySelector('#turn-time');
     if (clock.textContent !== caption) {
@@ -586,6 +590,7 @@ const cartopolyGame = (() => {
     };
     overlay.dataset.view = type === 'trade-editor' ? 'trade' : type === 'property' && spaces[index].mortgaged ? 'mortgage' : type;
     paint(sheet, renderers[type]());
+    sheet.querySelectorAll('form').forEach(form => { form.inert = playback; });
     fillNames(sheet);
     for (const [index, line] of [...sheet.querySelectorAll('[data-event-index]')].entries()) line.textContent = history[index];
     updateClock();
@@ -651,7 +656,7 @@ const cartopolyGame = (() => {
     }
   }
 
-  function refreshDecision(events, movement) {
+  function refreshDecision(events) {
     const previous = decisionKey;
     decisionKey = ({ buy: `buy:${state.turn}:${state.buy_space}`, auction: `auction:${state.auction?.space}:${state.decision_seat}`,
       trade: `trade:${view.seq}`, debt: `debt:${state.turn}` })[state.phase];
@@ -664,24 +669,90 @@ const cartopolyGame = (() => {
       closeSheet();
     }
     if (active?.type === 'market' && !state.market) closeSheet();
-    const present = (type, stillCurrent, canReplace = () => !active) => {
-      if (!movement) { if (canReplace()) setSheet(type); return; }
-      const currentGame = game;
-      movement.then(() => {
-        if (game === currentGame && game.isConnected && stillCurrent() && canReplace()) setSheet(type);
-      });
-    };
     if (ownDecision() && decisionKey && previous !== decisionKey) {
-      const key = decisionKey;
-      present(state.phase, () => key === decisionKey && ownDecision(), () => !active || Boolean(phaseSheets[active.type]));
+      if (!active || phaseSheets[active.type]) setSheet(state.phase);
     } else if (!active && view.you_seat !== null) {
       const card = events.findLast((event) => event.type === 'card_drawn' && event.seat === view.you_seat);
-      const sequence = view.seq;
-      if (card) present(deckKind(card.deck), () => view.seq === sequence);
+      if (card) setSheet(deckKind(card.deck));
     }
   }
 
-  function render(message, publicBoard, events = [], starting = false) {
+  function setPlaying(value) {
+    if (playback === value) return;
+    playback = value;
+    if (!game?.isConnected) return;
+    game.toggleAttribute('data-playing', value);
+    updateTurn();
+    drawSheet();
+    updateClock();
+  }
+
+  function showNotice(text, duration = movementTiming.notice) {
+    const notice = game.querySelector('.move-notice');
+    clearTimeout(noticeTimer);
+    notice.textContent = text;
+    notice.hidden = false;
+    noticeTimer = setTimeout(() => { notice.hidden = true; }, movementMs(duration));
+  }
+
+  async function playRoll(event, signal) {
+    const dice = game.querySelector('#dice');
+    if (!motion.matches) {
+      previousMarkup.delete(dice.closest('.turn-body'));
+      dice.setAttribute('aria-label', 'Rolling dice');
+      dice.querySelector('.speed-bonus')?.remove();
+      dice.style.setProperty('--dice-tumble-cycle', `${movementMs(movementTiming.diceCycle)}ms`);
+      const finish = performance.now() + movementMs(movementTiming.dice);
+      dice.dataset.tumbling = '';
+      while (!signal.aborted && !motion.matches && performance.now() < finish) {
+        visuals.setDiceFaces(dice, event.dice.map(() => 1 + Math.floor(Math.random() * 6)));
+        const remaining = (finish - performance.now()) / movementMs(1);
+        await movementWait(Math.min(movementTiming.diceFace, remaining), signal);
+      }
+      delete dice.dataset.tumbling;
+    }
+    if (signal.aborted) return;
+    roll = event;
+    updateTurn();
+    if (!motion.matches) await movementWait(movementTiming.dicePause, signal);
+  }
+
+  async function play(events, automatic, signal, cue) {
+    let direction = 1;
+    for (const [index, event] of events.entries()) {
+      if (signal.aborted) return;
+      const next = events[index + 1];
+      if (event.type === 'rolled') {
+        cue(event, 'roll');
+        await playRoll(event, signal);
+      } else if (event.type === 'card_drawn') {
+        cue(event, 'card');
+        direction = event.card === 'wrong_row' ? -1 : 1;
+        const continues = next && visuals.moving(next);
+        showNotice(`${deckTitles[deckKind(event.deck)]} · ${event.text}`, continues ? movementTiming.card : movementTiming.notice);
+        if (continues && !motion.matches) await movementWait(movementTiming.card, signal);
+      } else if (visuals.moving(event)) {
+        const payout = next?.type === 'harvest_collected' ? next.amount : null;
+        await pieces.travel(event, direction, signal, (space, step) => {
+          const level = automatic ? 'bot' : event.seat === view.you_seat ? 'self' : 'other';
+          cartopolySfx.play('step', { level, step });
+          if (payout !== null && spaces[space].rulesKind === 'harvest') {
+            const tile = game.querySelector(`.square[data-space="${space}"]`);
+            const gain = document.createElement('span');
+            gain.className = 'harvest-gain';
+            gain.textContent = `+${number(payout)}`;
+            tile.append(gain);
+            setTimeout(() => gain.remove(), movementMs(movementTiming.payout));
+            cartopolySfx.play('harvest', { level });
+          }
+        });
+        if (motion.matches && payout !== null && !signal.aborted) showNotice(describeEvent(next));
+        direction = 1;
+      }
+    }
+  }
+
+  function render(message, publicBoard, events = [], starting = false, caughtUp = false) {
     if (view && view.match_id !== message.match_id) reset();
     board = publicBoard;
     view = message;
@@ -698,13 +769,14 @@ const cartopolyGame = (() => {
     if (message.type === 'match_start') {
       history = [...message.activity_history].reverse().map(describeEvent);
       cards = { ...message.latest_cards };
+      roll = message.activity_history.findLast((event) => event.type === 'rolled');
     }
     absorb(events);
     if (!game?.isConnected) {
       pieces?.dispose();
       scene.innerHTML = `<div class="game">${visuals.stage(spaces, players, board.economy.harvest_payout)}
         <button type="button" class="event-banner" data-action="market" aria-haspopup="dialog"></button>
-        <section class="panel turn" aria-labelledby="turn-title"><div class="turn-body"></div><div class="sound-controls">
+        <section class="panel turn" aria-labelledby="turn-title"><div class="turn-body"></div><p class="move-notice" role="status" hidden></p><div class="sound-controls">
           <button type="button" class="button" id="sound-mute" aria-label="Mute game sounds">Mute</button>
           <label>Volume <input type="range" id="sound-volume" min="0" max="100" step="1"></label>
         </div></section>
@@ -730,32 +802,32 @@ const cartopolyGame = (() => {
     }
     game.dataset.phase = state.phase;
     game.dataset.seq = String(view.seq);
+    game.toggleAttribute('data-playing', playback);
+    if (caughtUp) {
+      clearTimeout(noticeTimer);
+      game.querySelector('.move-notice').hidden = true;
+    }
     updateMarket();
     updateBoard();
-    const movement = pieces.update(spaces, players, view.you_seat,
-      state.phase === 'finished' ? null : state.current_seat, events, message.type === 'match_start',
-      (seat, step, delay) => cartopolySfx.play('step', {
-        level: message.automatic ? 'bot' : seat === message.you_seat ? 'self' : 'other', step, delay,
-      }));
+    pieces.update(spaces, players, view.you_seat, state.phase === 'finished' ? null : state.current_seat);
     updatePlayers();
     updateTurn();
     if (view.you_seat !== null && !showFirstHelp(starting)) {
       if (starting) showPieceCard();
       if ((starting && view.you_seat === state.current_seat) ||
-          events.some(({ type, seat, bonus }) => type === 'turn_started' && seat === view.you_seat && !bonus)) pieces.cueTurn();
+          !caughtUp && events.some(({ type, seat, bonus }) => type === 'turn_started' && seat === view.you_seat && !bonus)) pieces.cueTurn();
     }
-    refreshDecision(events, movement);
+    const payments = events.filter(({ type }) => type === 'payment');
+    if (!caughtUp && payments.length) showNotice(payments.map(describeEvent).join(' '));
+    refreshDecision(caughtUp ? [] : events);
     drawSheet();
     updateClock();
     cartopolySocial.refresh();
-    if (events.some((event) => event.type === 'rolled') && !motion.matches) {
-      game.querySelector('#dice').animate([{ opacity: .45, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], 260);
-    }
   }
 
   function setOnline(connected) {
     online = connected;
-    if (!game?.isConnected) return;
+    if (!game?.isConnected || playback) return;
     updatePlayers();
     updateTurn();
     drawSheet();
@@ -763,6 +835,8 @@ const cartopolyGame = (() => {
   }
 
   function reset() {
+    clearTimeout(noticeTimer);
+    playback = false;
     hidePieceCard();
     closeSheet(false);
     pieces?.dispose();
@@ -789,7 +863,7 @@ const cartopolyGame = (() => {
       return;
     }
     const target = event.target.closest('button, .scrim');
-    if (!target || (!game.contains(target) && !overlay.contains(target))) return;
+    if (!target || target.disabled || (!game.contains(target) && !overlay.contains(target))) return;
     const { action, space, view: deck } = target.dataset;
     if (space !== undefined) { setSheet('property', Number(space), target); return; }
     if (deck === 'luck' || deck === 'pick') { setSheet(deck, undefined, target); return; }
@@ -824,7 +898,7 @@ const cartopolyGame = (() => {
 
   sheet.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (!online || !view) return;
+    if (!online || !view || playback) return;
     const form = event.target;
     if (form.id === 'bid-form' && has('bid')) {
       cartopolyClient.action({ type: 'bid', amount: Number(form.elements.amount.value) });
@@ -865,5 +939,5 @@ const cartopolyGame = (() => {
   });
 
   window.setInterval(updateClock, 250);
-  return { render, reset, setOnline, describeEvent, suspend: () => { hidePieceCard(); pieces?.dispose(); closeSheet(false); } };
+  return { render, play, setPlaying, reset, setOnline, describeEvent, suspend: () => { hidePieceCard(); pieces?.dispose(); closeSheet(false); } };
 })();

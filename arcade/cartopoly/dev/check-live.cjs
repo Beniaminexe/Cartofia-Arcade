@@ -122,6 +122,12 @@ async function withStack(browser, options, run) {
     await run(stack.origin, async () => {
       const page = await browser.newPage();
       pages.push(page);
+      await page.call('Page.addScriptToEvaluateOnNewDocument', {
+        source: `globalThis.cartopolyTestSpeed = ${options.animationScale || 0.1}`,
+      });
+      if (options.animationScale === 0) {
+        await page.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+      }
       if (pawnPreview !== 'crew') await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `
         if (location.pathname === '${gamePath}') {
           const url = new URL(location.href);
@@ -625,13 +631,10 @@ async function visibilityGame(origin, newPage) {
   }
   await bob.resize(1280, 800);
   await bob.evaluate(`(() => {
-    const piece = document.querySelector('.board-piece.is-turn');
-    const observer = new MutationObserver(() => {
-      window.reducedFade = piece.getAnimations().some(animation =>
-        animation.effect.getKeyframes().every(frame => frame.opacity && !frame.transform));
-      observer.disconnect();
-    });
-    observer.observe(piece, { attributes: true, attributeFilter: ['data-piece-space'] });
+    window.reducedMotionAnimated = false;
+    new MutationObserver(records => {
+      if (records.some(({ attributeName }) => ['data-moving', 'data-tumbling'].includes(attributeName))) reducedMotionAnimated = true;
+    }).observe(document.querySelector('.game'), { attributes: true, subtree: true });
   })()`);
   await selectTheme(stefan, 'midnight-teal');
   await stefan.resize(1280, 800);
@@ -642,11 +645,24 @@ async function visibilityGame(origin, newPage) {
       const index = Number(piece.dataset.pieceSpace);
       if (index !== visitedSpaces.at(-1)) visitedSpaces.push(index);
     }).observe(piece, { attributes: true, attributeFilter: ['data-piece-space'] });
+    new MutationObserver(records => {
+      if (records.some(record => record.oldValue === null)) window.landingHighlighted = true;
+    }).observe(document.querySelector('.board'), {
+      attributes: true, attributeOldValue: true, attributeFilter: ['data-landing'], subtree: true,
+    });
     window.initialBoard = [scrollX, scrollY, ...['x', 'y'].map(axis => document.querySelector('.board').getBoundingClientRect()[axis])];
   })()`);
   mark = stefan.messages.length;
   await stefan.click(action('roll'));
   const landed = await waitMessage(stefan, event('moved'), 'server movement received', mark);
+  await stefan.wait(visible('#dice[data-tumbling]'), 'dice tumble before the first hop');
+  assert.ok(await stefan.evaluate(`document.querySelector('[data-action="roll"]').disabled &&
+    !document.querySelector('[data-moving]') && !cartopolyClient.action({ type: 'end_turn' })`));
+  await stefan.wait(`document.querySelector('#dice').getAttribute('aria-label').startsWith('Dice:') &&
+    !document.querySelector('[data-moving]')`, 'dice result is visible before the pawn moves');
+  const syncMark = stefan.messages.length;
+  await stefan.evaluate(`cartopolyClient.send({ type: 'sync' })`);
+  await waitMessage(stefan, message => message.type === 'match_start' && message.seq === landed.seq, 'newer snapshot arrives during playback', syncMark);
   const { origin: from, destination } = landed.events.find(({ type }) => type === 'moved');
   const pathLength = (destination - from + start.board.spaces.length) % start.board.spaces.length;
   await stefan.wait(`(() => {
@@ -656,7 +672,8 @@ async function visibilityGame(origin, newPage) {
     return visitedSpaces.length >= Math.min(${pathLength}, 5) && piece && named && document.querySelector('.piece-trail');
   })()`, 'piece steps with a visible trail and preview name');
   await save(stefan, 'visibility/mid-move-midnight-teal-1280x800');
-  await stefan.wait(`!document.querySelector('.board-piece.is-you[data-moving]')`, 'piece lands');
+  await stefan.wait(`document.querySelector('.game:not([data-playing])')?.dataset.seq === '${landed.seq}'`, 'piece lands and the queue settles');
+  assert.ok(await stefan.evaluate('landingHighlighted'), 'destination highlights before playback ends');
   assert.deepEqual(await stefan.evaluate('visitedSpaces'),
     Array.from({ length: pathLength + 1 }, (_, index) => (from + index) % start.board.spaces.length));
   assert.ok(await stefan.evaluate(`JSON.stringify(initialBoard) === JSON.stringify([scrollX, scrollY,
@@ -678,7 +695,8 @@ async function visibilityGame(origin, newPage) {
     await page.wait(`document.querySelector('#announcement[role="status"]').textContent === ${JSON.stringify(announcement)}`,
       'movement announcement names the player and destination');
   }
-  assert.ok(await bob.evaluate(`reducedFade && !document.querySelector('.board-piece[data-moving], .piece-trail')`), 'reduced motion uses only a quick fade');
+  assert.ok(await bob.evaluate(`!reducedMotionAnimated && !document.querySelector('.board-piece[data-moving], .piece-trail')`),
+    'reduced motion skips dice tumbling and pawn hops');
   await assertVisibility(bob, { ...final, you_seat: bobView.you_seat }, 'Bob sees Stefan on the landed corner', true);
   const lines = await readActivity(spectator);
   assert.ok(lines.includes(announcement), 'Spectator activity keeps the movement');
@@ -828,6 +846,7 @@ async function playUntil(players, host, start, description, reached, limit) {
     const intent = actions.find(({ type }) => ['roll', 'buy', 'end_turn'].includes(type))
       ?? actions.find(({ type }) => ['decline', 'pass_bid'].includes(type));
     assert.ok(intent, `Expected an action during ${view.state.phase} while playing to ${description}`);
+    await page.wait(`document.querySelector('.game:not([data-playing])')?.dataset.seq === '${sequence}'`, 'animation and decision settle');
     const mark = host.messages.length;
     assert.ok(await page.evaluate(`cartopolyClient.action(${JSON.stringify(intent)})`));
     view = await waitMessage(host, (message) => matchView(message) && message.seq > sequence, 'live move', mark);
@@ -1053,7 +1072,8 @@ async function boardV2(origin, newPage) {
     }
   }
 
-  const captures = [['tabletop', 1280, 800], ['tabletop', 390, 844], ['tabletop', 844, 390], ['spud-farm', 1280, 800]];
+  const captures = [['tabletop', 1280, 800], ['tabletop', 390, 844], ['tabletop', 844, 390], ['spud-farm', 1280, 800],
+    ...[[1280, 800], [1366, 768], [390, 844], [844, 390]].map(size => ['christmas', ...size])];
   for (const [theme, width, height] of captures) {
     await pickTheme(host, theme);
     await settleBoard(host, width, height);
@@ -1085,11 +1105,14 @@ async function boardV2(origin, newPage) {
     await host.click('#pawn-style-menu [data-pawn-style="crew"]');
   }
 
-  await pickTheme(host, 'christmas');
+  if (!verifyOnly) {
+    const reference = await newPage();
+    await reference.resize(900, 900);
+    await reference.navigate(`${origin}${gamePath}dev/design/christmas/christmas-reference.html`);
+    await reference.wait(`document.readyState === 'complete' && document.title.includes('design reference')`, 'Christmas design reference');
+    await save(reference, 'v3/christmas-reference-900');
+  }
   await settleBoard(host, 1280, 800);
-  await assertBoardLayout(host, 'Live Christmas 1280x800');
-  await assertTextLayout(host, 'Live Christmas text 1280x800');
-  await save(host, 'board-v2/board-christmas-1280x800');
   await pickTheme(host, 'midnight-teal');
 
   await host.click('.board-spotlight');
@@ -1157,11 +1180,11 @@ async function boardV2(origin, newPage) {
 
 async function main() {
   const cases = [
-    ['--quick-only', { fast: true }, quickGame],
-    ['--three-player-only', { fast: true }, (origin, newPage) => quickGame(origin, newPage, 3)],
-    ['--classic-only', { fast: true }, classicGame],
+    ['--quick-only', { fast: true, animationScale: 0 }, quickGame],
+    ['--three-player-only', { fast: true, animationScale: 0 }, (origin, newPage) => quickGame(origin, newPage, 3)],
+    ['--classic-only', { fast: true, animationScale: 0 }, classicGame],
     ['--multiplayer-only', {}, multiplayer],
-    ['--visibility-only', { seed: 19 }, visibilityGame],
+    ['--visibility-only', { seed: 19, animationScale: 0.4 }, visibilityGame],
     ['--board-v2-only', { seed: 357 }, boardV2],
   ];
   const args = process.argv.slice(2).filter(argument => argument !== '--verify-only');

@@ -44,9 +44,10 @@ def local_environment():
     sys.path.insert(0, str(API_DIR))
 
 
-def configure_cartopoly(fast, seed):
+def configure_cartopoly(fast, seed, animation_scale):
     from cartopoly import server
 
+    server.ANIMATION_TIME_SCALE = animation_scale
     if fast:
         server.BOT_DELAY_SECONDS = 0.015
         server.POLL_SECONDS = 0.005
@@ -71,14 +72,14 @@ def configure_cartopoly(fast, seed):
         server.CartopolyGame = seeded_game
 
 
-def make_app(fast=False, seed=None):
+def make_app(fast=False, seed=None, animation_scale=1):
     local_environment()
     from flask import Flask, abort, redirect, request, send_file
     from api_server import app as api_app
     from auth_routes import _session_row_from_tokens, _set_session_cookie, _write_session
     from profile_routes import _ensure_profile
 
-    configure_cartopoly(fast, seed)
+    configure_cartopoly(fast, seed, animation_scale)
     static_app = Flask(__name__, static_folder=None)
     for app in (api_app, static_app):
         app.config["TRUSTED_HOSTS"] = ["127.0.0.1", "localhost"]
@@ -133,8 +134,10 @@ def main():
     parser.add_argument("--port", type=int, default=8765, help="Listening port (0 chooses a free port)")
     parser.add_argument("--fast", action="store_true", help="Shorten Cartopoly clocks for browser tests")
     parser.add_argument("--seed", type=int, help="Use deterministic matches for browser tests")
+    parser.add_argument("--animation-scale", type=float, default=1, choices=(0, 0.1, 0.4, 1),
+                        help="Scale movement pacing in the browser checks")
     args = parser.parse_args()
-    app = make_app(args.fast, args.seed)
+    app = make_app(args.fast, args.seed, args.animation_scale)
     from werkzeug.serving import make_server
 
     with make_server("127.0.0.1", args.port, app, threaded=True) as server:

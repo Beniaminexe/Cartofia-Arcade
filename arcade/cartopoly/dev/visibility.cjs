@@ -14,6 +14,7 @@ async function inspectVisibility(seat, turn, positions, pawns, names, location, 
   const board = document.querySelector('.board').getBoundingClientRect();
   const wideLandscape = innerWidth > innerHeight && innerWidth >= 1280;
   const phonePortrait = innerWidth <= 680 && innerHeight >= innerWidth;
+  const phoneLandscape = innerWidth <= 1000 && innerHeight <= 500 && innerWidth > innerHeight;
   const fallbackMinimum = board.width < 536 ? 12 : 16;
   const part = (piece, selector) => piece?.querySelector(selector);
   const seatOf = (piece) => piece?.dataset.socialPiece;
@@ -69,7 +70,14 @@ async function inspectVisibility(seat, turn, positions, pawns, names, location, 
       check(area(intersection(box, face)) < .1, `space ${positions[seat]}: the YOU flag clears the local pawn art`);
       const side = own.dataset.youSide;
       check(side === 'above' ? box.bottom < face.top : side === 'left' ? box.right < face.left :
-        side === 'right' && box.left > face.right, `space ${positions[seat]}: the YOU flag has space above or beside the art`);
+        side === 'below' ? box.top > face.bottom : side === 'right' && box.left > face.right,
+      `space ${positions[seat]}: the YOU flag points to the local pawn from outside its art`);
+      if (phonePortrait || phoneLandscape) {
+        for (const piece of pieces.filter(piece => piece !== own && visible(piece))) {
+          check(area(intersection(box, part(piece, '.piece-face').getBoundingClientRect())) < .1,
+            `space ${positions[seat]}: the YOU flag clears pawn ${seatOf(piece)}`);
+        }
+      }
       const corners = [box.left + 2, box.right - 2].flatMap(x => [box.top + 2, box.bottom - 2].map(y => [x, y]));
       check(corners.every(([x, y]) => flag.contains(document.elementFromPoint(x, y))),
         `space ${positions[seat]}: all four inner corners hit the YOU flag`);
@@ -381,7 +389,10 @@ function inspectTextLayout() {
       const container = element.closest('.square, .player, .players-head, .bank') || root;
       const context = JSON.stringify(label) + (container.matches('.square') ? ` on space ${container.dataset.space}`
         : container.matches('.player') ? ` in player row ${container.dataset.socialPlayer}` : '');
-      const bounds = container.getBoundingClientRect();
+      const allowed = element.matches('.piece-you') &&
+        matchMedia('(max-width: 680px), (orientation: landscape) and (max-width: 1000px) and (max-height: 500px)').matches
+        ? root : container;
+      const bounds = allowed.getBoundingClientRect();
       if (!fits(element.getBoundingClientRect(), bounds)) issues.push(`${context} has a box outside its container`);
       for (const line of lines.filter(line => !fits(line, bounds))) {
         const outside = [bounds.left - line.left, line.right - bounds.right, bounds.top - line.top, line.bottom - bounds.bottom];

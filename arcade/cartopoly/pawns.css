@@ -249,6 +249,12 @@
   translate: -50% 0;
   border-top-color: var(--player);
 }
+.board-piece[data-you-side="below"]::after {
+  top: calc(var(--you-y) - 6px);
+  left: calc(var(--you-x) + var(--you-pointer));
+  translate: -50% 0;
+  border-bottom-color: var(--player);
+}
 .board-piece:is([data-you-side="left"], [data-you-side="right"])::after {
   top: calc(var(--you-y) + var(--you-pointer));
   translate: 0 -50%;

@@ -2,13 +2,14 @@ const { spawn } = require('node:child_process');
 const { existsSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 
-async function startStack({ fast = false, seed = 0 } = {}) {
+async function startStack({ fast = false, seed = 0, animationScale = 0.1 } = {}) {
   const api = resolve(__dirname, '..', '..', '..', '..', 'api');
   const python = process.env.CARTOPOLY_PYTHON || [
     join(api, '.venv', 'Scripts', 'python.exe'), join(api, '.venv', 'bin', 'python'),
   ].find(existsSync);
   if (!python) throw new Error('Set CARTOPOLY_PYTHON to the API virtual environment’s Python executable.');
-  const child = spawn(python, [join(__dirname, 'serve.py'), '--port', '0', '--seed', String(seed), ...(fast ? ['--fast'] : [])], {
+  const child = spawn(python, [join(__dirname, 'serve.py'), '--port', '0', '--seed', String(seed),
+    '--animation-scale', String(animationScale), ...(fast ? ['--fast'] : [])], {
     stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
   });
   let diagnostics = '';
