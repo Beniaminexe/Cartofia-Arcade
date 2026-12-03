@@ -268,20 +268,6 @@ function inspectBoardLayout() {
   const texts = document.createTreeWalker(board, NodeFilter.SHOW_TEXT);
   const names = new Map();
   const range = document.createRange();
-  function paintedNameLines(lines, name, tile) {
-    for (let node = name; node && node !== tile; node = node.parentElement) {
-      const style = getComputedStyle(node);
-      const box = node.getBoundingClientRect();
-      // A Range retains boxes for lines truncated by the compact tile's line clamp.
-      lines = lines.map(({ left, right, top, bottom }) => ({
-        left: style.overflowX === 'visible' ? left : Math.max(left, box.left),
-        right: style.overflowX === 'visible' ? right : Math.min(right, box.right),
-        top: style.overflowY === 'visible' ? top : Math.max(top, box.top),
-        bottom: style.overflowY === 'visible' ? bottom : Math.min(bottom, box.bottom),
-      })).filter(({ left, right, top, bottom }) => right > left && bottom > top);
-    }
-    return lines;
-  }
   while (texts.nextNode()) {
     const text = texts.currentNode;
     if (!text.nodeValue.trim() || !visible(text.parentElement)) continue;
@@ -289,12 +275,12 @@ function inspectBoardLayout() {
     const lines = [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
     if (!lines.length) continue;
     const name = text.parentElement.closest('.square-name');
-    const minimum = name && landscape && innerWidth >= 1280 ? 11 : 10;
+    const minimum = 10;
     const size = parseFloat(getComputedStyle(text.parentElement).fontSize);
     check(size >= minimum, `"${text.nodeValue.trim()}" is ${size}px (minimum ${minimum}px)`);
     if (name) {
       const tile = name.closest('.square');
-      names.set(tile, [...(names.get(tile) || []), ...paintedNameLines(lines, name, tile)]);
+      names.set(tile, lines);
       const bounds = name.getBoundingClientRect();
       const hyphens = [...text.nodeValue.matchAll(/\u00ad/g)].flatMap(({ index }) => {
         range.setStart(text, index);
@@ -325,10 +311,9 @@ function inspectBoardLayout() {
   for (const tile of board.querySelectorAll('.square')) {
     const index = tile.dataset.space;
     const lines = names.get(tile) || [];
-    if (compactPortrait) {
-      check(!tile.querySelector('.square-caption')?.getClientRects().length, `space ${index} hides its caption in portrait`);
-    } else {
-      check(lines.length > 0, `space ${index} displays its name`);
+    check(tile.hasAttribute('data-icon-only') === !lines.length, `space ${index} has a name or uses the icon-only treatment`);
+    if (!lines.length || tile.dataset.occupants === '0') {
+      check(visible(tile.querySelector('.square-art')), `space ${index} shows its icon`);
     }
     for (const line of lines) {
       for (const { seat, rect } of pieceParts) {
@@ -358,4 +343,61 @@ async function assertBoardLayout(page, context) {
   assert.deepEqual(await page.evaluate(`(${inspectBoardLayout})()`), [], context);
 }
 
-module.exports = { assertBoardLayout, assertVisibility, assertOwnership };
+function inspectTextLayout() {
+  const issues = [];
+  const range = document.createRange();
+  const boxes = [];
+  const tolerance = .5;
+  const fits = (line, bounds) => line.left >= bounds.left - tolerance && line.right <= bounds.right + tolerance &&
+    line.top >= bounds.top - tolerance && line.bottom <= bounds.bottom + tolerance;
+  for (const root of document.querySelectorAll('#table-board, .players')) {
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode;
+      const label = text.nodeValue.trim();
+      const element = text.parentElement;
+      if (!label || !element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      if (element.closest('.sr-only') || getComputedStyle(element).clipPath === 'inset(50%)') continue;
+
+      range.selectNodeContents(text);
+      const lines = [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
+      if (!lines.length) continue;
+      const container = element.closest('.square, .player, .players-head, .bank') || root;
+      const context = JSON.stringify(label) + (container.matches('.square') ? ` on space ${container.dataset.space}`
+        : container.matches('.player') ? ` in player row ${container.dataset.socialPlayer}` : '');
+      const bounds = container.getBoundingClientRect();
+      if (!fits(element.getBoundingClientRect(), bounds)) issues.push(`${context} has a box outside its container`);
+      for (const line of lines.filter(line => !fits(line, bounds))) {
+        const outside = [bounds.left - line.left, line.right - bounds.right, bounds.top - line.top, line.bottom - bounds.bottom];
+        issues.push(`${context} extends past its container by ${Math.max(...outside).toFixed(2)}px`);
+      }
+      for (let node = element; node; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (node.clientWidth && node.scrollWidth > node.clientWidth && (node === element || style.overflowX !== 'visible')) {
+          issues.push(`${context} overflows ${node.className} horizontally`);
+        }
+        if (node.clientHeight && style.overflowY !== 'visible' && node.scrollHeight > node.clientHeight) {
+          issues.push(`${context} overflows ${node.className} vertically`);
+        }
+        if (node === container) break;
+      }
+      boxes.push({ context, lines });
+    }
+  }
+  for (const [index, a] of boxes.entries()) {
+    for (const b of boxes.slice(index + 1)) {
+      if (a.lines.some(line => b.lines.some(other =>
+        Math.min(line.right, other.right) - Math.max(line.left, other.left) > tolerance &&
+        Math.min(line.bottom, other.bottom) - Math.max(line.top, other.top) > tolerance))) {
+        issues.push(`${a.context} overlaps ${b.context}`);
+      }
+    }
+  }
+  return [...new Set(issues)];
+}
+
+async function assertTextLayout(page, context) {
+  assert.deepEqual(await page.evaluate(`(${inspectTextLayout})()`), [], context);
+}
+
+module.exports = { assertBoardLayout, assertVisibility, assertOwnership, assertTextLayout };

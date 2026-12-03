@@ -5,7 +5,7 @@ const { mkdirSync, writeFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 const { startBrowser, waitFor } = require('./browser.cjs');
 const { startStack } = require('./stack.cjs');
-const { assertBoardLayout, assertOwnership, assertVisibility } = require('./visibility.cjs');
+const { assertBoardLayout, assertOwnership, assertTextLayout, assertVisibility } = require('./visibility.cjs');
 
 const shots = process.env.CARTOPOLY_SCREENSHOTS_DIR || join(__dirname, 'shots', 'live');
 const verifyOnly = process.argv.includes('--verify-only');
@@ -959,16 +959,31 @@ async function boardV2(origin, newPage) {
     await settleBoard(host, width, height);
     const size = `${width}x${height}`;
     await assertBoardLayout(host, `Live Midnight Teal ${size}`);
+    await assertTextLayout(host, `Live Midnight Teal text ${size}`);
     await assertOwnership(host, spread, `Live Midnight Teal ownership ${size}`);
     await assertPawns(host, spread, `Live Midnight Teal mid-game ${size}`);
     await assertPlayerAmounts(host, spread);
     assert.equal(await host.evaluate(`document.querySelectorAll('${square(6)} .board-piece:not([hidden])').length`), 2);
+    if (width === 1920) {
+      const plaza = start.board.spaces.findIndex(({ name }) => name === 'Golden Fry Plaza');
+      assert.ok(await host.evaluate(visible(`${square(plaza)} .square-name`)), 'A large tile keeps its full name');
+    }
     if (width !== 1024) await save(host, `board-v2/board-midnight-teal-${size}`);
+    if (width === 844) {
+      const index = await host.evaluate(`Number(document.querySelector(
+        '.square[data-icon-only][data-district][data-occupants="0"]'
+      )?.dataset.space)`);
+      assert.ok(Number.isInteger(index), 'Landscape uses the icon-only treatment for a property');
+      await tap(host, ...await tilePoint(host, index));
+      await assertDeed(host, spread, index);
+      await host.click(close);
+    }
   }
 
   await pickTheme(host, 'christmas');
   await settleBoard(host, 1280, 800);
   await assertBoardLayout(host, 'Live Christmas 1280x800');
+  await assertTextLayout(host, 'Live Christmas text 1280x800');
   await save(host, 'board-v2/board-christmas-1280x800');
   await pickTheme(host, 'midnight-teal');
 

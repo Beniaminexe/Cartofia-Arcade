@@ -166,6 +166,8 @@ const cartopolyVisuals = (() => {
   const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
   const overlap = (...boxes) => Math.max(0, Math.min(...boxes.map(box => box.x + box.width)) - Math.max(...boxes.map(box => box.x))) *
     Math.max(0, Math.min(...boxes.map(box => box.y + box.height)) - Math.max(...boxes.map(box => box.y)));
+  const contains = (outer, inner) => inner.left >= outer.left - .5 && inner.right <= outer.right + .5 &&
+    inner.top >= outer.top - .5 && inner.bottom <= outer.bottom + .5;
 
   function pawnSlots(sizes, width, height, columns, allowStagger) {
     const rows = [];
@@ -308,6 +310,7 @@ const cartopolyVisuals = (() => {
     const resize = new ResizeObserver(layout);
     const names = new WeakMap();
     const measure = document.createElement('canvas').getContext('2d');
+    const labelRange = document.createRange();
     let spaces;
     let players;
     let own;
@@ -331,14 +334,14 @@ const cartopolyVisuals = (() => {
       }
     }
 
-    function fitName(tile) {
+    function fitName(tile, atMinimum = false) {
       const name = tile.querySelector('.square-name');
       const width = name.getBoundingClientRect().width;
       if (!width) return;
       const style = getComputedStyle(name);
       const base = getComputedStyle(name.parentElement);
-      const size = parseFloat(base.fontSize);
-      const minimum = parseFloat(base.getPropertyValue('--minimum-name-size'));
+      const size = atMinimum ? 10 : parseFloat(base.fontSize);
+      const minimum = atMinimum ? 10 : parseFloat(base.getPropertyValue('--minimum-name-size'));
       const spacing = Math.round((parseFloat(style.letterSpacing) || 0) / parseFloat(style.fontSize) * 10000) / 10000;
       const { fontFamily, fontWeight } = style;
       const key = [width, size, minimum, spacing, fontFamily, fontWeight].join('/');
@@ -365,6 +368,44 @@ const cartopolyVisuals = (() => {
       if (name.textContent !== label) name.textContent = label;
     }
 
+    function fitsLabel(label, tile, zone = tile) {
+      if (!label?.getClientRects().length) return true;
+      if (label.scrollWidth > label.clientWidth || label.scrollHeight > label.clientHeight) return false;
+      const box = label.getBoundingClientRect();
+      if (!contains(tile, box) || box.top < zone.top - .5 || box.bottom > zone.bottom + .5) return false;
+      labelRange.selectNodeContents(label);
+      return [...labelRange.getClientRects()].every(line => contains(tile, line) &&
+        line.left >= box.left - .5 && line.right <= box.right + .5);
+    }
+
+    function fitCaption(square) {
+      square.removeAttribute('data-icon-only');
+      square.removeAttribute('data-hide-role');
+      square.removeAttribute('data-hide-price');
+      fitName(square);
+      const caption = square.querySelector('.square-caption');
+      const name = square.querySelector('.square-name');
+      const role = square.querySelector('.square-role');
+      const price = square.querySelector('.square-price');
+      const tile = square.getBoundingClientRect();
+      const available = () => caption.getBoundingClientRect();
+      if (!fitsLabel(role, tile, available())) square.setAttribute('data-hide-role', '');
+      if (!fitsLabel(price, tile, available())) square.setAttribute('data-hide-price', '');
+      if (fitsLabel(name, tile, available())) return;
+      fitName(square, true);
+      if (fitsLabel(name, tile, available())) return;
+      if (role) {
+        square.setAttribute('data-hide-role', '');
+        if (fitsLabel(name, tile, available())) return;
+      }
+      if (price) {
+        square.setAttribute('data-hide-price', '');
+        if (fitsLabel(name, tile, available())) return;
+      }
+      square.setAttribute('data-icon-only', '');
+      square.removeAttribute('data-hide-price');
+    }
+
     function layout() {
       const groups = new Map();
       for (const piece of pieces.values()) {
@@ -374,75 +415,98 @@ const cartopolyVisuals = (() => {
       const compact = table.clientWidth < 536;
       const preferredSize = Math.min(36, Math.round(table.clientWidth * .06));
       const minimums = desktop.matches ? [30, 26] : phone.matches ? [20, 18] : null;
-      const tiles = Array.from(table.querySelectorAll('.square'), square => {
+      for (const square of table.querySelectorAll('.square')) {
         const index = Number(square.dataset.space);
         const group = groups.get(index) || [];
         if (square.dataset.occupants !== String(group.length)) square.dataset.occupants = group.length;
-        const layer = square.querySelector('.tile-pawns');
-        return { index, square, layer, group };
-      });
-      for (const { square } of tiles) fitName(square);
-      const board = table.getBoundingClientRect();
-      const sizes = tiles.map(({ group, layer }) => group.length ? layer.getBoundingClientRect() : null);
-      for (const [i, { index, square, layer, group }] of tiles.entries()) {
+        fitCaption(square);
+
         group.sort((a, b) => Number(b.seat === own) - Number(a.seat === own) ||
           Number(b.seat === turn) - Number(a.seat === turn) || a.seat - b.seat);
-        const size = sizes[i];
-        const tile = size && square.getBoundingClientRect();
-        const [row, column] = boardCoordinates(index);
-        let placement = { slots: [] };
-        if (size?.width && size.height) {
-          const { width, height } = size;
-          const fixedSizes = minimums && group.length <= 3
-            ? group.map(({ seat }) => minimums[Number(seat !== own)]) : null;
-          placement = fixedSizes
-            ? placePawns(group, width, height, minimums[0], minimums[0], fixedSizes)
-            : placePawns(group, width, height, preferredSize, compact ? 12 : 15);
+        const tile = square.getBoundingClientRect();
+        const layer = square.querySelector('.tile-pawns');
+        const fixedSizes = minimums && group.length <= 3
+          ? group.map(({ seat }) => minimums[Number(seat !== own)]) : null;
+        const available = () => placeOnTile(index, group, layer, tile, fixedSizes, preferredSize, compact);
+        let placement = available();
+        const name = square.querySelector('.square-name');
+        if (name.getClientRects().length && (placement.slots.length < group.length ||
+            overlapsPawns(name, group, placement.badge))) {
+          square.setAttribute('data-icon-only', '');
+          square.removeAttribute('data-hide-price');
+          placement = available();
         }
-        const { slots, counter } = placement;
-        if (group[0]?.seat === own && slots[0] && slots.every(slot => slot.width === slots[0].width)) {
-          // Keep the YOU flag clear of the other pieces when there is more than one row.
-          const lowest = slots.reduce((best, slot, order) => slot.y > slots[best].y ? order : best, 0);
-          [slots[0], slots[lowest]] = [slots[lowest], slots[0]];
+        const { slots, counter, badge } = placement;
+        const price = square.querySelector('.square-price');
+        if (price?.getClientRects().length && (!fitsLabel(price, tile) ||
+            overlapsPawns(price, group, badge, square.querySelector('.square-owner')))) {
+          square.setAttribute('data-hide-price', '');
         }
-        for (const [order, { node }] of group.entries()) {
-          if (node.parentElement !== layer) layer.append(node);
-          node.hidden = !slots[order];
-          const slot = slots[order];
-          if (slot) {
-            position(node, slot);
-            positionName(node, slot, size, tile, row, column);
-            if (order === 0 && group[0].seat === own) {
-              const flag = node.querySelector('.piece-you');
-              const halfWidth = flag.offsetWidth / 2;
-              const center = size.left + slot.x + slot.width / 2;
-              const left = board.left + halfWidth + 1;
-              const right = board.right - halfWidth - 1;
-              const shift = Math.max(left, Math.min(center, right)) - center;
-              // Leave clearance for the turn bounce at the top of the board.
-              const top = Math.max(tile.top, board.top + 6);
-              const overlap = Math.max(0, top + flag.offsetHeight + 1 - size.top - slot.y);
-              flag.style.setProperty('--you-flag-shift', `${shift}px`);
-              flag.style.setProperty('--you-flag-overlap', `${overlap}px`);
-            }
-          }
-          if (node.dataset.pieceSpace !== String(index)) node.dataset.pieceSpace = index;
-          node.style.zIndex = 20 - order;
-        }
-        let badge = layer.querySelector('.pawn-overflow');
-        if (counter) {
-          if (!badge) {
-            badge = document.createElement('span');
-            badge.className = 'pawn-overflow';
-            layer.append(badge);
-          }
-          position(badge, counter);
-          const count = '+' + (group.length - slots.length);
-          if (badge.textContent !== count) badge.textContent = count;
-        } else badge?.remove();
         describeSquare(square, spaces[index], players, counter ? group.slice(0, slots.length) : group,
           counter ? group.slice(slots.length) : []);
       }
+    }
+
+    function overlapsPawns(label, group, ...markers) {
+      labelRange.selectNodeContents(label);
+      const lines = [...labelRange.getClientRects()];
+      const obstructions = [...markers, ...group.flatMap(({ node }) => [node, node.querySelector('.piece-you')])]
+        .filter(Boolean).map(node => node.getBoundingClientRect());
+      return lines.some(line => obstructions.some(rect => overlap(line, rect) > .5));
+    }
+
+    function placeOnTile(index, group, layer, tile, fixedSizes, preferredSize, compact) {
+      const size = group.length && layer.getBoundingClientRect();
+      const [row, column] = boardCoordinates(index);
+      let placement = { slots: [] };
+      if (size?.width && size.height) {
+        const { width, height } = size;
+        placement = fixedSizes
+          ? placePawns(group, width, height, fixedSizes[0], fixedSizes[0], fixedSizes)
+          : placePawns(group, width, height, preferredSize, compact ? 12 : 15);
+      }
+      const { slots, counter } = placement;
+      if (group[0]?.seat === own && slots[0] && slots.every(slot => slot.width === slots[0].width)) {
+        // Keep the YOU flag clear of the other pieces when there is more than one row.
+        const lowest = slots.reduce((best, slot, order) => slot.y > slots[best].y ? order : best, 0);
+        [slots[0], slots[lowest]] = [slots[lowest], slots[0]];
+      }
+      for (const [order, { node }] of group.entries()) {
+        if (node.parentElement !== layer) layer.append(node);
+        node.hidden = !slots[order];
+        const slot = slots[order];
+        if (slot) {
+          position(node, slot);
+          positionName(node, slot, size, tile, row, column);
+          if (order === 0 && group[0].seat === own) {
+            const flag = node.querySelector('.piece-you');
+            const halfWidth = flag.offsetWidth / 2;
+            const center = size.left + slot.x + slot.width / 2;
+            const left = tile.left + halfWidth + 1;
+            const right = tile.right - halfWidth - 1;
+            const shift = Math.max(left, Math.min(center, right)) - center;
+            // Keep the flag text within its tile, including during the turn bounce.
+            const top = tile.top + 7;
+            const overlap = Math.max(0, top + flag.offsetHeight + 1 - size.top - slot.y);
+            flag.style.setProperty('--you-flag-shift', `${shift}px`);
+            flag.style.setProperty('--you-flag-overlap', `${overlap}px`);
+          }
+        }
+        if (node.dataset.pieceSpace !== String(index)) node.dataset.pieceSpace = index;
+        node.style.zIndex = 20 - order;
+      }
+      let badge = layer.querySelector('.pawn-overflow');
+      if (counter) {
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'pawn-overflow';
+          layer.append(badge);
+        }
+        position(badge, counter);
+        const count = '+' + (group.length - slots.length);
+        if (badge.textContent !== count) badge.textContent = count;
+      } else badge?.remove();
+      return { slots, counter, badge };
     }
 
     function stop(piece) {

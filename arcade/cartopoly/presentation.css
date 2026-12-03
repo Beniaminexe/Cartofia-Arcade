@@ -896,7 +896,7 @@
   .square.district::before { height: 2px; }
   .square .square-visual .square-art { width: clamp(13px, 5.3cqw, 24px); }
   .square.mortgaged .square-art { color: var(--area); }
-  .square-name, .square-footer, .wide-space-name { display: none; }
+  .wide-space-name { display: none; }
   .portrait-only { display: inline; }
   .portrait-price { color: var(--tile-detail); font: 500 clamp(7px, 2.45cqw, 11px)/1 var(--font-mono); }
   .bank { padding-bottom: 3%; }
@@ -1173,7 +1173,6 @@
 @media (orientation: landscape) and (max-width: 1000px) and (max-height: 360px) {
   .event-copy .eyebrow { display: none; }
   .square { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); padding: 2px 1px 1px; gap: 0; }
-  .square-name { display: none; }
   .square-visual { gap: 0; }
   .square-footer .mark { width: 6px; }
 }

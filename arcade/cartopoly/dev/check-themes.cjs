@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
 const { join, resolve } = require('node:path');
-const { assertBoardLayout, assertOwnership, assertVisibility } = require('./visibility.cjs');
+const { assertBoardLayout, assertOwnership, assertTextLayout, assertVisibility } = require('./visibility.cjs');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { themes, defaultThemeId } = require('../themes.js');
@@ -620,6 +620,7 @@ async function runLive() {
           await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
           const layout = `${theme.name} ${width}×${height}`;
           await assertBoardLayout(tab, `${layout} board layout`);
+          await assertTextLayout(tab, `${layout} text layout`);
           await assertVisibility(tab, view, `${layout} corner visibility`);
           await assertOwnership(tab, owned, `${layout} ownership`);
           assert.ok(await tab.evaluate(`(() => {
