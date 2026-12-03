@@ -5,7 +5,6 @@
   --social-muted: #d1c5e0;
 }
 
-.cartopoly[data-palette="christmas"] { --social-surface: var(--holiday-sheet); }
 .cartopoly[data-palette="daylight"] { --social-accent: #ffe1b7; }
 
 .social-tools { display: flex; grid-column: 3 / -1; justify-content: flex-end; gap: 5px; }
