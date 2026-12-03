@@ -6,6 +6,9 @@ const cartopolyClient = (() => {
   const resumeKey = 'cartopoly-seat';
   const roomKey = 'cartopoly-room';
   const nameKey = 'cartopoly-guest';
+  const fullscreenKey = 'cartopoly-fullscreen';
+  const phoneLandscape = matchMedia('(orientation: landscape) and (max-width: 1000px) and (max-height: 500px)');
+  const installedFullscreen = matchMedia('(display-mode: fullscreen)');
   const presets = { quick: 'Quick', classic: 'Classic', party: 'Party', custom: 'Custom' };
   const soundCues = {
     purchased: 'purchase', bid_placed: 'bid',
@@ -86,6 +89,7 @@ const cartopolyClient = (() => {
   let result = null;
   let reviewingBoard = false;
   let currentScreen;
+  let fullscreenActive = false;
   let lastClockTick;
   let playback;
   let activeAnimation;
@@ -228,12 +232,88 @@ const cartopolyClient = (() => {
     byId('return-results').hidden = !(name === 'board' && result);
     byId('leave-match').hidden = name !== 'board' || Boolean(result);
     const menu = byId('game-menu');
-    menu.hidden = name !== 'board' || !supports('resign') || !view || view.you_seat === null
+    const resign = byId('resign-match');
+    resign.hidden = name !== 'board' || !supports('resign') || !view || view.you_seat === null
       || view.state.phase === 'finished' || view.state.players[view.you_seat]?.bankrupt
       || view.state.pending_resignations?.includes(view.you_seat);
-    if (menu.hidden) {
+    if (resign.hidden) {
       menu.open = false;
       if (byId('resign-dialog').open) byId('resign-dialog').close('cancel');
+    }
+    placeTableTools();
+  }
+
+  const sideTools = () => currentScreen === 'board' && phoneLandscape.matches;
+
+  function setTableOptions(open) {
+    byId('table-options-toggle').setAttribute('aria-expanded', String(open));
+    byId('table-options').hidden = !open;
+    if (!open) byId('pawn-style-menu').open = false;
+  }
+
+  function placeTableTools() {
+    const side = sideTools();
+    const panel = byId('table-options');
+    const dock = document.querySelector('.live-dock');
+    const controls = document.querySelector('.live-dock .preview-inner, .table-options .preview-inner');
+    const menu = byId('game-menu');
+    const resign = byId('resign-match');
+    const target = side ? panel : dock;
+    if (controls.parentElement !== target) {
+      setTableOptions(false);
+      menu.open = false;
+      target.append(controls);
+      (side ? controls : byId('resign-options')).append(resign);
+    }
+    dock.hidden = side;
+    menu.hidden = side || resign.hidden;
+    byId('table-options-toggle').hidden = !side;
+    updateFullscreenButtons();
+  }
+
+  function updateFullscreenButtons() {
+    const active = Boolean(document.fullscreenElement);
+    const supported = document.fullscreenEnabled && !(installedFullscreen.matches && !active);
+    const label = active ? 'Exit full screen' : 'Full screen';
+    for (const button of document.querySelectorAll('[data-fullscreen]')) {
+      button.hidden = !supported || (button.id === 'dock-fullscreen' && sideTools());
+      if (button.getAttribute('aria-label') === label) continue;
+      button.setAttribute('aria-label', label);
+      button.setAttribute('aria-pressed', String(active));
+      button.title = label;
+      button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${
+        active ? 'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5' : 'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5'
+      }"/></svg>`;
+    }
+  }
+
+  function initFullscreen() {
+    for (const button of document.querySelectorAll('[data-fullscreen]')) {
+      button.addEventListener('click', async () => {
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else await document.documentElement.requestFullscreen();
+        } catch {
+          alertPlayer('Full screen is unavailable here.');
+        }
+      });
+    }
+    document.addEventListener('fullscreenchange', () => {
+      const active = Boolean(document.fullscreenElement);
+      if (active !== fullscreenActive) remember(fullscreenKey, active);
+      fullscreenActive = active;
+      updateFullscreenButtons();
+    });
+    installedFullscreen.addEventListener('change', updateFullscreenButtons);
+    // Browsers require a fresh user gesture to re-enter fullscreen after a reload.
+    if (recall(fullscreenKey)) {
+      const restore = (event) => {
+        if (!event.isTrusted || currentScreen !== 'board') return;
+        document.removeEventListener('click', restore);
+        if (event.target.closest('[data-fullscreen], a') || byId('header-fullscreen').hidden || document.fullscreenElement) return;
+        document.documentElement.requestFullscreen().catch(() => {});
+      };
+      document.addEventListener('click', restore);
     }
   }
 
@@ -641,23 +721,39 @@ const cartopolyClient = (() => {
     byId('dismiss-error').innerHTML = mark('close');
     byId('dismiss-error').addEventListener('click', () => alertPlayer());
     byId('return-results').addEventListener('click', () => {
+      setTableOptions(false);
       reviewingBoard = false;
       showMatch();
     });
-    byId('leave-match').addEventListener('click', leave);
+    byId('leave-match').addEventListener('click', () => {
+      setTableOptions(false);
+      leave();
+    });
+    phoneLandscape.addEventListener('change', placeTableTools);
+    const optionsToggle = byId('table-options-toggle');
+    optionsToggle.addEventListener('click', () => setTableOptions(byId('table-options').hidden));
+    byId('table-options').addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.stopPropagation();
+      setTableOptions(false);
+      optionsToggle.focus({ preventScroll: true });
+    });
     const menu = byId('game-menu');
     const resign = byId('resign-dialog');
-    byId('resign-match').addEventListener('click', () => {
+    const resignButton = byId('resign-match');
+    resignButton.addEventListener('click', () => {
       menu.open = false;
+      setTableOptions(false);
       resign.returnValue = '';
       resign.showModal();
     });
     resign.addEventListener('close', () => {
-      if (resign.returnValue === 'resign' && !menu.hidden && !action({ type: 'resign' }) && online()) {
+      if (resign.returnValue === 'resign' && !resignButton.hidden && !action({ type: 'resign' }) && online()) {
         alertPlayer('Wait for your last action to finish, then try again.');
       }
-      if (!menu.hidden) menu.querySelector('summary').focus({ preventScroll: true });
+      if (!resignButton.hidden) (sideTools() ? optionsToggle : menu.querySelector('summary')).focus({ preventScroll: true });
     });
+    initFullscreen();
     showHome();
     connectionStatus('Connecting…');
     connect();

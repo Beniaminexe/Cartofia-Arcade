@@ -1,12 +1,13 @@
 const assert = require('node:assert/strict');
+const { hitTest } = require('./hit-test.cjs');
 
 const socialSizes = [[1280, 800], [390, 844], [844, 390], [510, 1330], [768, 1024], [1024, 768], [1079, 800]];
 const priceSizes = [[390, 844], [360, 780], [375, 667], [667, 375], [844, 390], [1280, 800]];
 
-function inspectText(selector, minimumAlpha) {
+function inspectText(selector, minimumAlpha, onTop) {
   const root = document.querySelector(selector);
   const failures = [];
-  if (!root?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [`${selector} is hidden`];
+  if (!onTop(root)) return [`${selector} is covered or hidden at its centre`];
   const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   const rgba = (value) => {
     ctx.clearRect(0, 0, 1, 1);
@@ -70,7 +71,9 @@ function inspectText(selector, minimumAlpha) {
 }
 
 async function assertPanel(page, selector, context, minimumAlpha = .9) {
-  const issues = await page.evaluate(`(${inspectText})(${JSON.stringify(selector)}, ${minimumAlpha})`);
+  await page.evaluate(`Promise.allSettled(document.querySelector(${JSON.stringify(selector)})?.getAnimations()
+    .map(animation => animation.finished) ?? []).then(() => true)`);
+  const issues = await page.evaluate(`(${inspectText})(${JSON.stringify(selector)}, ${minimumAlpha}, ${hitTest})`);
   assert.deepEqual(issues, [], `${context} ${selector}\n${issues.join('\n')}`);
 }
 
@@ -89,9 +92,8 @@ async function assertSocialPanels(page, context) {
 async function assertChat(page, context) {
   const selector = '#table-chat';
   await assertPanel(page, selector, context);
-  const issues = await page.evaluate(`(async () => {
+  const issues = await page.evaluate(`(() => {
     const chat = document.querySelector(${JSON.stringify(selector)});
-    await Promise.all(chat.getAnimations().map(animation => animation.finished));
     const {left, right, top, bottom} = chat.getBoundingClientRect();
     const points = [
       [(left + right) / 2, (top + bottom) / 2],
@@ -106,17 +108,16 @@ async function assertChat(page, context) {
   assert.deepEqual(issues, [], `${context}\n${issues.join('\n')}`);
 }
 
-function inspectPrices(tiles) {
-  const visible = node => node?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+function inspectPrices(tiles, onTop) {
   return tiles.flatMap(({ index, amount, role, owner }) => {
     const square = document.querySelector(`.square[data-space="${index}"]`);
     const price = square?.querySelector('.square-price');
     if (amount === undefined) {
       const label = square?.querySelector('.square-role');
-      return !price && (visible(label) && label.textContent === role || visible(square?.querySelector('.square-art')))
+      return !price && (onTop(label) && label.textContent === role || onTop(square?.querySelector('.square-art')))
         ? [] : [`Space ${index} should show its ${role} label or icon without a figure`];
     }
-    if (!visible(price)) return [`Space ${index} hides its figure ${amount}`];
+    if (!onTop(price)) return [`Space ${index} hides its figure ${amount}`];
     const range = document.createRange();
     range.selectNodeContents(price);
     const text = range.getBoundingClientRect();
@@ -128,8 +129,14 @@ function inspectPrices(tiles) {
         price.scrollWidth > price.clientWidth + 1) {
       return [`Space ${index} has clipped, undersized or incorrect figure ${JSON.stringify(price.textContent)}, expected ${amount} (${style.fontSize}, text ${text.width.toFixed(1)}×${text.height.toFixed(1)} at ${text.left.toFixed(1)},${text.top.toFixed(1)}, tile ${tile.width.toFixed(1)}×${tile.height.toFixed(1)} at ${tile.left.toFixed(1)},${tile.top.toFixed(1)})`];
     }
-    if (owner != null && (square.dataset.owner !== String(owner) || !visible(square.querySelector('.square-owner')))) {
-      return [`Space ${index} hides its owner with the figure`];
+    if (owner != null) {
+      const ownerFlag = square.querySelector('.square-owner');
+      const art = ownerFlag?.querySelector('.piece-face');
+      if (square.dataset.owner !== String(owner) || !art || !onTop(ownerFlag, art.getBoundingClientRect())) {
+        const { x, y, width, height } = ownerFlag?.getBoundingClientRect() ?? {};
+        const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+        return [`Space ${index} hides its owner with the figure (hit ${hit?.localName}.${hit?.className})`];
+      }
     }
     return [];
   });
@@ -148,7 +155,7 @@ async function assertPrices(page, view, context) {
   });
   assert.equal(tiles.length, 32);
   assert.equal(tiles.filter(tile => tile.amount !== undefined).length, 27);
-  const issues = await page.evaluate(`(${inspectPrices})(${JSON.stringify(tiles)})`);
+  const issues = await page.evaluate(`(${inspectPrices})(${JSON.stringify(tiles)}, ${hitTest})`);
   assert.deepEqual(issues, [], `${context}\n${issues.join('\n')}`);
 }
 

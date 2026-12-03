@@ -177,6 +177,7 @@
   pointer-events: none;
 }
 .social-notice:empty { display: none; }
+[data-preview] .social-notice { z-index: 7; }
 
 .social-emoji { font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; line-height: 1; }
 .player.is-reacting, .token.is-reacting { position: relative; z-index: 1; }

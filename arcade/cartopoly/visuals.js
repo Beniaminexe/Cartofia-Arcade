@@ -1,5 +1,5 @@
 const cartopolyVisuals = (() => {
-  const tofi = new URL('../../assets/icons/icon-512.png', document.currentScript.src).href;
+  const tofi = cartopolyAssetUrl('../../assets/icons/icon-512.png', document.currentScript.src);
 
 
   const districts = {
@@ -188,6 +188,10 @@ const cartopolyVisuals = (() => {
   const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
   const overlap = (...boxes) => Math.max(0, Math.min(...boxes.map(box => box.x + box.width)) - Math.max(...boxes.map(box => box.x))) *
     Math.max(0, Math.min(...boxes.map(box => box.y + box.height)) - Math.max(...boxes.map(box => box.y)));
+  // Keep a pixel of clearance when projected positions land between pixels.
+  const coversPoint = (box, x, y) => x >= box.x - 1 && x <= box.x + box.width + 1 &&
+    y >= box.y - 1 && y <= box.y + box.height + 1;
+  const coversCentre = (slot, blocker) => coversPoint(blocker, slot.x + slot.width / 2, slot.y + slot.height / 2);
   const contains = (outer, inner) => inner.left >= outer.left - .5 && inner.right <= outer.right + .5 &&
     inner.top >= outer.top - .5 && inner.bottom <= outer.bottom + .5;
 
@@ -271,6 +275,7 @@ const cartopolyVisuals = (() => {
             const smallest = Math.min(...sizes.map(item => item.width));
             const slots = layout.slots.slice(0, count);
             if (reverse) slots.reverse();
+            if (slots.some((slot, index) => slots.slice(0, index).some(blocker => coversCentre(slot, blocker)))) continue;
             const intrusion = stagger || lean ? pawnCoverage(slots) * smallest : layout.intrusion;
             if (intrusion > smallest * .4) continue;
             let counter = badge ?? layout.slots[count];
@@ -282,7 +287,7 @@ const cartopolyVisuals = (() => {
                   const above = slots.slice(0, index);
                   const doubleCounted = Math.max(0, ...above.map(other => overlap(slot, badge, other)));
                   const covered = sum(above.map(other => overlap(slot, other))) + overlap(slot, badge) - doubleCounted;
-                  return covered <= .4 * slot.width * slot.height;
+                  return !coversCentre(slot, badge) && covered <= .4 * slot.width * slot.height;
                 }));
               if (!counter) continue;
             }
@@ -554,7 +559,15 @@ const cartopolyVisuals = (() => {
             (!strict && flagPlacement(slots[0], smallScreen.matches ? flagSpace : zone,
               flagWidth, flagHeight, smallScreen.matches ? [...slots.slice(1), priceZone].filter(Boolean) : [], smallScreen.matches));
         };
-        const evaluateLayout = desktop.matches || (phone.matches && flag) ? (slots, counter) => {
+        const turnIndex = group.findIndex(({ seat }) => seat === turn);
+        const clearTurnMark = (slots, counter) => {
+          const current = slots[turnIndex];
+          if (current && [...slots.slice(0, turnIndex), counter].some(blocker =>
+            blocker && coversPoint(blocker, current.x + current.width - 4, current.y + 4))) return null;
+          return {};
+        };
+        const evaluateLayout = desktop.matches || flag || turnIndex !== -1 ? (slots, counter) => {
+          if (!clearTurnMark(slots, counter)) return null;
           if (desktop.matches && [...slots, counter].filter(Boolean).some(slot => [...labels, ownership].filter(Boolean)
             .some(blocker => overlap(slot, blocker) > .1))) return null;
           const flagPos = chooseFlag(slots, counter, true);
@@ -566,13 +579,16 @@ const cartopolyVisuals = (() => {
         if (phone.matches && group.length === 3) minimum = 15;
         placement = fixedSizes
           ? placePawns(group, width, height, preferred, minimum, fixedSizes, evaluateLayout)
-          : placePawns(group, width, height, preferredSize, compact ? 12 : 15);
-        const important = group.findIndex(({ seat }) => seat === turn) + 1;
+          : placePawns(group, width, height, preferredSize, compact ? 12 : 15, null, evaluateLayout);
+        const important = turnIndex + 1;
         if (desktop.matches && group.length > 3 && placement.slots.length < important) {
           placement = placePawns(group, width, height, preferred, 22, fixedSizes, evaluateLayout);
         }
-        if (phone.matches && flag && placement.slots.length < group.length) {
-          const compactFit = placePawns(group, width, height, preferred, minimum, fixedSizes);
+        const localPawns = phone.matches ? group.length : Math.max(1, important);
+        if (!desktop.matches && flag && placement.slots.length < localPawns) {
+          const compactFit = fixedSizes
+            ? placePawns(group, width, height, preferred, minimum, fixedSizes, clearTurnMark)
+            : placePawns(group, width, height, preferredSize, compact ? 12 : 15, null, clearTurnMark);
           if (compactFit.slots.length > placement.slots.length) {
             const flagPosition = chooseFlag(compactFit.slots, compactFit.counter, false);
             if (flagPosition || !priceZone || !placement.slots.length) placement = { ...compactFit, flag: flagPosition };

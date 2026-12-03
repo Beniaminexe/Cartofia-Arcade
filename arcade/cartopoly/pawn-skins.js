@@ -16,7 +16,7 @@ const cartopolyPawnSkins = (() => {
         image.dataset.pawnArt = pawnId;
         image.dataset.pawnSkin = id;
         image.alt = altText(pawnId);
-        image.src = new URL(`${id}/${pawnId}.svg`, assetBase).href;
+        image.src = cartopolyAssetUrl(`${id}/${pawnId}.svg`, assetBase);
         return image;
       },
     };

@@ -1,9 +1,10 @@
 const assert = require('node:assert/strict');
+const { hitTest } = require('./hit-test.cjs');
 
-async function inspectVisibility(seat, turn, positions, pawns, names, location, reduced) {
+async function inspectVisibility(seat, turn, positions, pawns, names, location, reduced, onTop) {
   const issues = [];
   const check = (success, detail) => { if (!success) issues.push(detail); };
-  const visible = (node) => node?.getBoundingClientRect().width > 0 &&
+  const drawnOnBoard = (node) => node?.getBoundingClientRect().width > 0 &&
     node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const own = document.querySelector('.board-piece.is-you:not([hidden])');
   const current = document.querySelector('.board-piece.is-turn:not([hidden])');
@@ -45,19 +46,20 @@ async function inspectVisibility(seat, turn, positions, pawns, names, location, 
   check(pieces.length === positions.filter(position => position !== null).length &&
     new Set(pieces.map(seatOf)).size === pieces.length, 'piece nodes match the server roster');
   if (seat === null) {
-    check(!own && !panel && !space && !visible(document.querySelector('.turn-location')), 'spectator has no personal markers');
+    check(!own && !panel && !space && !onTop(document.querySelector('.turn-location')), 'spectator has no personal markers');
   } else {
     check(seatOf(own) === String(seat) && own.dataset.pawn === pawns[seat], 'own piece uses the chosen pawn');
     check(panel?.dataset.socialPlayer === String(seat) && panel.querySelector('.player-location').textContent === location,
       'own player panel shows the server location');
-    check(document.querySelector('.turn-location').textContent === location &&
-      (visible(document.querySelector('.turn-location')) ||
-        document.querySelector('.spotlight-name')?.textContent === location.slice('On: '.length)),
+    const turnLocation = document.querySelector('.turn-location');
+    const spotlightName = document.querySelector('.spotlight-name');
+    check(turnLocation.textContent === location &&
+      ((spotlightName?.textContent === location.slice('On: '.length) && onTop(spotlightName)) || onTop(turnLocation, undefined, true)),
       'turn bar or spotlight shows the server location');
     check(space?.dataset.space === String(positions[seat]), 'own location is marked');
     const flag = part(own, '.piece-you');
-    check(visible(flag) && flag.textContent === 'YOU', 'the local piece has a visible YOU flag');
-    if (visible(flag)) {
+    check(onTop(flag) && flag.textContent === 'YOU', 'the local piece has a visible YOU flag');
+    if (drawnOnBoard(flag)) {
       const { boundingClientRect: box, intersectionRect: clipped, isIntersecting } = await new Promise(resolve => {
         const observer = new IntersectionObserver(([entry]) => {
           observer.disconnect();
@@ -73,7 +75,7 @@ async function inspectVisibility(seat, turn, positions, pawns, names, location, 
         side === 'below' ? box.top > face.bottom : side === 'right' && box.left > face.right,
       `space ${positions[seat]}: the YOU flag points to the local pawn from outside its art`);
       if (phonePortrait || phoneLandscape) {
-        for (const piece of pieces.filter(piece => piece !== own && visible(piece))) {
+        for (const piece of pieces.filter(piece => piece !== own && drawnOnBoard(piece))) {
           check(area(intersection(box, part(piece, '.piece-face').getBoundingClientRect())) < .1,
             `space ${positions[seat]}: the YOU flag clears pawn ${seatOf(piece)}`);
         }
@@ -86,9 +88,9 @@ async function inspectVisibility(seat, turn, positions, pawns, names, location, 
     if (reduced && own) check(!own.getAnimations({ subtree: true }).some(({ id }) => id.startsWith('piece-turn-')),
       'turn pulse and flag bounce respect reduced motion');
   }
-  check(seatOf(current) === String(turn) && visible(part(current, '.pawn-turn')) &&
+  check(seatOf(current) === String(turn) && onTop(part(current, '.pawn-turn')) &&
     getComputedStyle(part(current, '.pawn-turn')).rotate === '45deg', 'current piece uses a gold diamond');
-  check(active?.dataset.socialPlayer === String(turn) && visible(active.querySelector('.turn-tag')) &&
+  check(active?.dataset.socialPlayer === String(turn) && onTop(active.querySelector('.turn-tag'), undefined, true) &&
     active.querySelector('.turn-tag').textContent === 'Turn', 'current player panel uses the Turn badge');
   for (const piece of pieces) {
     const playerSeat = Number(seatOf(piece));
@@ -98,8 +100,8 @@ async function inspectVisibility(seat, turn, positions, pawns, names, location, 
     check(piece.closest('.square') === tile, `piece ${playerSeat} belongs to space ${position}`);
     const count = positions.filter(index => index === position).length;
     const regularSize = count <= 3 && (wideLandscape || phonePortrait);
-    if (regularSize) check(visible(piece), `piece ${playerSeat} stays visible with ${count} on space ${position}`);
-    if (!visible(piece)) continue;
+    if (regularSize) check(drawnOnBoard(piece), `space ${position} fits a pawn for player ${playerSeat} with ${count} present`);
+    if (!drawnOnBoard(piece)) continue;
     const bounds = piece.getBoundingClientRect();
     const tileBounds = tile.getBoundingClientRect();
     const layerBounds = piece.parentElement.getBoundingClientRect();
@@ -124,8 +126,8 @@ async function inspectVisibility(seat, turn, positions, pawns, names, location, 
       `piece ${playerSeat} uses loaded SVG artwork with alt text on the board and in the roster`);
     check(part(piece, '.piece-name')?.textContent === names[playerSeat], `piece ${playerSeat} carries its player name`);
     const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-    check(hit?.closest('.square') === tile,
-      `tapping pawn ${seatOf(piece)} targets its tile (hit ${hit?.tagName}.${hit?.className})`);
+    check(piece.contains(hit) && hit?.closest('.square') === tile,
+      `tapping pawn ${playerSeat} on ${position} hits its centre and targets its tile (hit ${hit?.tagName}.${hit?.className} for player ${hit?.closest('.board-piece')?.dataset.socialPiece})`);
     if (own && own !== piece && own.dataset.pieceSpace === piece.dataset.pieceSpace) {
       check(Number(getComputedStyle(own).zIndex) > Number(getComputedStyle(piece).zIndex), 'own piece stacks above its neighbours');
     }
@@ -133,13 +135,13 @@ async function inspectVisibility(seat, turn, positions, pawns, names, location, 
   for (const tile of document.querySelectorAll('.square')) {
     const index = Number(tile.dataset.space);
     const count = positions.filter(position => position === index).length;
-    const drawn = [...tile.querySelectorAll('.board-piece')].filter(visible)
+    const drawn = [...tile.querySelectorAll('.board-piece')].filter(drawnOnBoard)
       .sort((a, b) => Number(getComputedStyle(b).zIndex) - Number(getComputedStyle(a).zIndex));
     const badge = tile.querySelector('.pawn-overflow');
     const hidden = badge && /^\+[1-6]$/.test(badge.textContent) ? Number(badge.textContent.slice(1)) : 0;
     check(drawn.length + hidden === count && tile.dataset.occupants === String(count), `space ${index} accounts for every occupant`);
     if (badge) {
-      check(hidden && visible(badge) && inside(badge.getBoundingClientRect(), tile.getBoundingClientRect()),
+      check(hidden && onTop(badge) && inside(badge.getBoundingClientRect(), tile.getBoundingClientRect()),
         `space ${index} has a visible overflow count`);
       const hiddenNames = positions.flatMap((position, i) => position === index && !drawn.some(piece => Number(seatOf(piece)) === i) ? [names[i]] : []);
       for (const label of [tile.getAttribute('aria-label'), tile.title]) {
@@ -168,11 +170,11 @@ async function assertVisibility(page, view, context, reduced = false) {
   const pawns = state.seats.map(({ pawn }) => pawn);
   const names = state.seats.map(({ name }) => name);
   const args = [seat, state.current_seat, positions, pawns, names, location, reduced].map(value => JSON.stringify(value)).join(', ');
-  const issues = await page.evaluate(`(${inspectVisibility})(${args})`);
+  const issues = await page.evaluate(`(${inspectVisibility})(${args}, ${hitTest})`);
   assert.deepEqual(issues, [], context);
 }
 
-function inspectOwnership(properties, pawns) {
+function inspectOwnership(properties, pawns, onTop) {
   const issues = [];
   const swatch = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   function showsPawnFlag(tile, flag) {
@@ -181,24 +183,7 @@ function inspectOwnership(properties, pawns) {
     const bounds = tile.getBoundingClientRect();
     if (right <= left || bottom <= top || left < bounds.left || top < bounds.top ||
         right > bounds.right || bottom > bounds.bottom) return false;
-    if (tile.closest('[inert]')) return true;
-
-    // Hit-test the miniature against the board pieces in front of it.
-    const originalPointerEvents = flag.style.pointerEvents;
-    flag.style.pointerEvents = 'auto';
-    try {
-      const icon = flag.querySelector('.piece-face').getBoundingClientRect();
-      return [[.5, .5], [.25, .25], [.25, .75], [.75, .25], [.75, .75]].every(([xOffset, yOffset]) => {
-        const x = icon.left + icon.width * xOffset;
-        const y = icon.top + icon.height * yOffset;
-        if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return true;
-        const hit = document.elementsFromPoint(x, y).find(node => flag.contains(node) ||
-          node.closest('.board-piece, .pawn-overflow'));
-        return flag.contains(hit ?? null);
-      });
-    } finally {
-      flag.style.pointerEvents = originalPointerEvents;
-    }
+    return onTop(flag, flag.querySelector('.piece-face').getBoundingClientRect());
   }
   for (const [index, { owner, mortgaged }] of Object.entries(properties)) {
     const tile = document.querySelector(`.square[data-space="${index}"]`);
@@ -247,10 +232,10 @@ function inspectOwnership(properties, pawns) {
 
 async function assertOwnership(page, view, context) {
   const values = [view.state.properties, view.state.seats.map(({ pawn }) => pawn)].map(value => JSON.stringify(value));
-  assert.deepEqual(await page.evaluate(`(${inspectOwnership})(${values.join(', ')})`), [], context);
+  assert.deepEqual(await page.evaluate(`(${inspectOwnership})(${values.join(', ')}, ${hitTest})`), [], context);
 }
 
-function inspectBoardLayout(dockOnly) {
+function inspectBoardLayout(dockOnly, onTop) {
   const issues = [];
   const board = document.querySelector('.board');
   if (!board) return ['Live board is missing'];
@@ -260,7 +245,7 @@ function inspectBoardLayout(dockOnly) {
   const wideLandscape = landscape && innerWidth >= 1280;
   const compactPortrait = !landscape && innerWidth <= 680;
   const check = (pass, detail) => { if (!pass) issues.push(detail); };
-  const visible = (node) => node?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+  const hasBox = (node) => node?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > .5 &&
     Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > .5;
 
@@ -291,7 +276,7 @@ function inspectBoardLayout(dockOnly) {
   const range = document.createRange();
   while (texts.nextNode()) {
     const text = texts.currentNode;
-    if (!text.nodeValue.trim() || !visible(text.parentElement)) continue;
+    if (!text.nodeValue.trim() || !hasBox(text.parentElement)) continue;
     range.selectNodeContents(text);
     const lines = [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
     if (!lines.length) continue;
@@ -323,7 +308,7 @@ function inspectBoardLayout(dockOnly) {
   }
 
   const pieceParts = [...board.querySelectorAll('.board-piece:not([hidden]), .board-piece:not([hidden]) .piece-you, .board-piece:not([hidden]) .piece-name, .pawn-overflow')]
-    .filter(visible).map(node => ({
+    .filter(hasBox).map(node => ({
       seat: node.closest('.board-piece')?.dataset.socialPiece ?? 'overflow badge',
       rect: node.getBoundingClientRect(),
     }));
@@ -332,22 +317,23 @@ function inspectBoardLayout(dockOnly) {
     const lines = names.get(tile) || [];
     check(tile.hasAttribute('data-icon-only') === !lines.length, `space ${index} has a name or uses the icon-only treatment`);
     if (wideLandscape) {
-      const label = tile.querySelector('.square-name').textContent.replaceAll('\u00ad', '');
-      check(lines.length > 0, `space ${index} (${label}) keeps its name at desktop width`);
+      const title = tile.querySelector('.square-name');
+      const label = title.textContent.replaceAll('\u00ad', '');
+      check(lines.length > 0 && lines.every(line => onTop(title, line)), `space ${index} (${label}) keeps its name at desktop width`);
       if (label === 'Tractor' && Number(tile.dataset.occupants) === 2) {
         for (const caption of ['.square-role', '.square-price']) {
           const node = tile.querySelector(caption);
-          check(visible(node) && node.getBoundingClientRect().width > 0, `Tractor keeps its ${node.textContent} caption with two pawns`);
-          if (!visible(node)) continue;
+          check(onTop(node), `Tractor keeps its ${node.textContent} caption with two pawns`);
+          if (!hasBox(node)) continue;
           range.selectNodeContents(node);
           check([...range.getClientRects()].every(line => pieceParts.every(({ rect }) => !overlap(rect, line))),
             `pawns clear the Tractor ${node.textContent} caption`);
         }
       }
     }
-    if (!lines.length || tile.dataset.occupants === '0') {
-      check(visible(tile.querySelector('.square-art')), `space ${index} shows its icon`);
-    }
+    const icon = tile.querySelector('.square-art');
+    if (tile.dataset.occupants === '0') check(onTop(icon), `space ${index} shows its icon`);
+    else if (!lines.length) check(hasBox(icon), `space ${index} keeps its icon behind its pawns`);
     for (const line of lines) {
       for (const { seat, rect } of pieceParts) {
         check(!overlap(rect, line), `piece ${seat} covers the name of space ${index}`);
@@ -373,7 +359,7 @@ function inspectBoardLayout(dockOnly) {
 }
 
 async function assertBoardLayout(page, context, { dockOnly = false } = {}) {
-  assert.deepEqual(await page.evaluate(`(${inspectBoardLayout})(${dockOnly})`), [], context);
+  assert.deepEqual(await page.evaluate(`(${inspectBoardLayout})(${dockOnly}, ${hitTest})`), [], context);
 }
 
 function inspectTextLayout() {

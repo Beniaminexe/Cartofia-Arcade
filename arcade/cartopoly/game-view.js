@@ -289,7 +289,9 @@ const cartopolyGame = (() => {
       row.dataset.autopilot = String(seat.autopilot);
       row.dataset.connected = String(seat.connected);
       row.dataset.bankrupt = String(player.bankrupt);
-      row.querySelector('.player-name small').textContent = seatStatus(seat, player);
+      const status = row.querySelector('.player-name small');
+      status.textContent = seatStatus(seat, player);
+      status.toggleAttribute('data-compact-hide', status.textContent === 'Bot' || status.textContent === 'You');
       row.querySelector('.cash-value').textContent = number(player.cash);
       row.querySelector('.worth-value').textContent = number(player.net_worth);
       const avatar = row.querySelector('.social-avatar');
@@ -1010,7 +1012,7 @@ const cartopolyGame = (() => {
         <button type="button" class="event-banner" data-action="market" aria-haspopup="dialog"></button>
         <section class="panel turn" aria-labelledby="turn-title"><div class="turn-body"></div><p class="move-notice" role="status" hidden></p><div class="sound-controls">
           <button type="button" class="button" id="sound-mute" aria-label="Mute game sounds">Mute</button>
-          <label>Volume <input type="range" id="sound-volume" min="0" max="100" step="1"></label>
+          <label><span>Volume</span> <input type="range" id="sound-volume" aria-label="Volume" min="0" max="100" step="1"></label>
         </div></section>
         <section class="panel players" aria-labelledby="players-title"><div class="players-head"></div><ul class="players-list"></ul></section>
         <button type="button" class="piece-intro" data-action="dismiss_piece_intro" hidden></button>

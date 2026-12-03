@@ -7,10 +7,14 @@ const { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathS
 const { join, resolve } = require('node:path');
 const { assertBoardLayout, assertOwnership, assertTextLayout, assertVisibility } = require('./visibility.cjs');
 const { assertCustomProperties, assertPrices, assertSocialPanels, priceSizes, socialSizes } = require('./interface.cjs');
+const { hitTest } = require('./hit-test.cjs');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { themes, defaultThemeId } = require('../themes.js');
 const { easterSunday, seasonIncludes } = require('../theme-dates.js');
+const { checkBuild } = require('./stamp-build.cjs');
+
+checkBuild();
 
 const boardViews = ['board', 'trade', 'property', 'results'];
 const socialOnly = process.argv.includes('--social-only');
@@ -305,7 +309,7 @@ async function inspectSelection(tab) {
   await tab.call('Page.removeScriptToEvaluateOnNewDocument', { identifier });
 }
 
-function inspectSocial(view) {
+function inspectSocial(view, onTop) {
   const chat = document.querySelector('#table-chat');
   const popup = document.querySelector('#social-popover');
   const badge = document.querySelector('.social-unread');
@@ -313,7 +317,7 @@ function inspectSocial(view) {
   const rect = (element) => {
     if (!element) return null;
     const { left, top, right, bottom, width } = element.getBoundingClientRect();
-    return { left, top, width, visible: width > 0 && left >= -1 && top >= -1 && right <= innerWidth + 1 && bottom <= innerHeight + 1 };
+    return { left, top, width, visible: left >= -1 && top >= -1 && right <= innerWidth + 1 && bottom <= innerHeight + 1 && onTop(element) };
   };
   const selectors = {
     chat: '#table-chat', 'chat-slow': '#table-chat', 'chat-unread': '.social-unread',
@@ -518,7 +522,7 @@ async function run() {
           await tab.evaluate(`void (location.hash = '${view}')`);
           await tab.waitFor(`document.getElementById('preview-state').value === '${view}'`);
           if (socialViews.includes(view)) {
-            const social = await tab.evaluate(`(${inspectSocial})(${JSON.stringify(view)})`);
+            const social = await tab.evaluate(`(${inspectSocial})(${JSON.stringify(view)}, ${hitTest})`);
             checkSocial(view, width, height, social);
             socialChecks++;
             if (!verifyOnly && (theme.id === defaultThemeId || theme.id === 'christmas')) {
@@ -665,7 +669,7 @@ async function runLive() {
         const owned = tab.messages.findLast(({ type }) => type === 'events');
         let themeMinimum = Infinity;
         for (const [width, height] of liveSizes) {
-          await tab.resize(width, height);
+          await tab.resize(width, height, width <= 1000);
           await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
           const layout = `${theme.name} ${width}×${height}`;
           await assertCustomProperties(tab, inlineDefinitions, layout);
@@ -674,11 +678,12 @@ async function runLive() {
           await assertVisibility(tab, view, `${layout} corner visibility`);
           await assertOwnership(tab, owned, `${layout} ownership`);
           assert.ok(await tab.evaluate(`(() => {
+            const onTop = ${hitTest};
             const values = [...document.querySelectorAll('.player .cash-value, .player .worth-value')];
             return values.length === 8 && values.every(value => {
-              const amount = value.getBoundingClientRect();
               const row = value.closest('.player').getBoundingClientRect();
-              return /\\d/.test(value.textContent) && amount.width > 0 && amount.left >= row.left && amount.right <= row.right;
+              const amount = value.getBoundingClientRect();
+              return /\\d/.test(value.textContent) && onTop(value, undefined, true) && amount.left >= row.left && amount.right <= row.right;
             });
           })()`), `${layout} shows cash and net worth within every player row`);
           const auditedStates = width === 1280 ? [null, 0, 1, 2, 3] : [null];

@@ -8,6 +8,11 @@ const { startBrowser, waitFor } = require('./browser.cjs');
 const { startStack } = require('./stack.cjs');
 const { assertBoardLayout, assertOwnership, assertTextLayout, assertVisibility } = require('./visibility.cjs');
 const { assertPanel, assertPrices, priceSizes } = require('./interface.cjs');
+const { hitTest } = require('./hit-test.cjs');
+const { assertLandscape, assertInstallable, assertFullscreen } = require('./landscape.cjs');
+const { checkBuild } = require('./stamp-build.cjs');
+
+checkBuild();
 
 const shots = process.env.CARTOPOLY_SCREENSHOTS_DIR || join(__dirname, 'shots', 'live');
 const verifyOnly = process.argv.includes('--verify-only');
@@ -20,7 +25,7 @@ const help = '#overlay[data-view="help"]:not([hidden])';
 const intro = '.piece-intro:not([hidden])';
 const matchView = (message) => message.type === 'match_start' || message.type === 'events';
 const event = (type) => (message) => message.type === 'events' && message.events.some((entry) => entry.type === type);
-const visible = (selector) => `Boolean(document.querySelector(${JSON.stringify(selector)})?.getClientRects().length)`;
+const visible = (selector) => `(${hitTest})(document.querySelector(${JSON.stringify(selector)}))`;
 
 function latest(page, predicate) {
   return page.messages.findLast(predicate);
@@ -37,7 +42,12 @@ function waitMessage(page, predicate, description, after = 0, timeout) {
 }
 
 async function input(page, selector, value) {
-  await page.wait(visible(selector), selector);
+  await page.wait(`(() => {
+    const field = document.querySelector(${JSON.stringify(selector)});
+    if (!field?.checkVisibility()) return false;
+    field.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    return (${hitTest})(field);
+  })()`, selector);
   await page.evaluate(`(() => {
     const field = document.querySelector(${JSON.stringify(selector)});
     field.value = ${JSON.stringify(value)};
@@ -55,7 +65,7 @@ async function save(page, name) {
 }
 
 async function saveSheet(page, name) {
-  await page.wait(`Boolean(document.querySelector('#sheet')?.getClientRects().length) &&
+  await page.wait(`${visible('#sheet')} &&
     document.querySelector('#sheet').getAnimations().every(animation => animation.playState !== 'running')`, 'settled decision sheet');
   await save(page, name);
 }
@@ -92,18 +102,37 @@ async function dismissOnboarding(page) {
 async function assertPlayerAmounts(page, view) {
   const amounts = view.state.players.map(({ cash, net_worth }) =>
     [cash, net_worth].map((amount) => amount.toLocaleString('en-GB')));
-  await page.wait(`JSON.stringify([...document.querySelectorAll('.player')].sort((a, b) =>
-    Number(a.dataset.socialPlayer) - Number(b.dataset.socialPlayer)).map(row =>
-    [...row.querySelectorAll('.cash-value, .worth-value')].filter(value => value.getClientRects().length)
-      .map(value => value.textContent))) === ${JSON.stringify(JSON.stringify(amounts))}`, 'visible cash and net worth for each seat');
+  await page.wait(`(() => {
+    const onTop = ${hitTest};
+    const rows = [...document.querySelectorAll('.player')].sort((a, b) =>
+      Number(a.dataset.socialPlayer) - Number(b.dataset.socialPlayer));
+    const received = rows.map(row => [...row.querySelectorAll('.cash-value, .worth-value')]
+      .map(value => onTop(value, undefined, true) ? value.textContent : null));
+    return JSON.stringify(received) === ${JSON.stringify(JSON.stringify(amounts))};
+  })()`, 'visible cash and net worth for each seat').catch(async error => {
+    const received = await page.evaluate(`(() => {
+      const onTop = ${hitTest};
+      return [...document.querySelectorAll('.player .cash-value, .player .worth-value')].map(value => {
+        const rect = value.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        return [value.textContent, onTop(value, undefined, true), hit?.className];
+      });
+    })()`);
+    throw new Error(`Player figures expected ${JSON.stringify(amounts)}; saw ${JSON.stringify(received)}`, { cause: error });
+  });
 }
 
 async function assertTurnOrder(page, view) {
   const players = view.state.players;
   const seats = players.map((_, index) => (view.state.current_seat + index) % players.length)
     .filter(seat => !players[seat].bankrupt);
-  const order = await page.evaluate(`[...document.querySelectorAll('.player[data-bankrupt="false"]')]
-    .map(row => [Number(row.dataset.socialPlayer), row.querySelector('.turn-tag:not([hidden])')?.textContent ?? null])`);
+  const order = await page.evaluate(`(() => {
+    const onTop = ${hitTest};
+    return [...document.querySelectorAll('.player[data-bankrupt="false"]')].map(row => {
+      const tag = row.querySelector('.turn-tag:not([hidden])');
+      return [Number(row.dataset.socialPlayer), onTop(tag, undefined, true) ? tag.textContent : null];
+    });
+  })()`);
   assert.deepEqual(order, seats.map((seat, index) => [seat, ['Turn', 'Next'][index] ?? null]));
 }
 
@@ -118,10 +147,11 @@ async function assertRoomCode(page, code, lobby = false) {
       const { height, width } = button.getBoundingClientRect();
       return { text: code.textContent, label: button.getAttribute('aria-label'),
         font: style.fontFamily, size: parseFloat(style.fontSize), weight: Number(style.fontWeight),
-        spacing: parseFloat(style.letterSpacing), height, width };
+        spacing: parseFloat(style.letterSpacing), height, width, onTop: (${hitTest})(button) };
     })()`);
     assert.equal(button.text, code);
     assert.equal(button.label, `Room code ${code}, copy invite link`);
+    assert.ok(button.onTop, `${width}×${height} room code centre is unobstructed`);
     assert.ok(button.height >= 44 && button.width >= 44 && button.size >= 16 && button.weight >= 700 &&
       button.spacing > 1 && button.font.includes('monospace'), `${width}×${height} room code: ${JSON.stringify(button)}`);
     if (!lobby) {
@@ -339,10 +369,10 @@ async function manageTitle(page) {
   assert.equal(mortgaged.state.properties[space].mortgaged, true);
   assert.equal(mortgaged.state.properties[space].rent_now, 0);
   assert.ok(mortgaged.state.players[before.you_seat].net_worth < before.state.players[before.you_seat].net_worth);
+  await page.click(`#sheet ${action('close')}`);
   await assertPlayerAmounts(page, mortgaged);
   await page.wait(visible(`${square}.mortgaged`), 'mortgage marker on the board');
   await assertOwnership(page, mortgaged, 'mortgaged title keeps its owner mark and has a muted finish');
-  await page.click(`#sheet ${action('close')}`);
   await page.click(square);
   await assertRent(page, '0 G');
   await page.click(`#sheet ${action('close')}`);
@@ -732,7 +762,7 @@ async function building(origin, newPage) {
   await settleBoard(host, 1280, 800);
   await save(host, 'v3/group-complete-notice-1280x800');
   await host.click(action('build_now'));
-  for (const [width, height] of [[1280, 800], [390, 844]]) {
+  for (const [width, height] of [[1280, 800], [390, 844], [915, 412]]) {
     await settleBoard(host, width, height);
     assert.equal(await host.evaluate(`document.querySelector('${square(first)}[data-buildable] .build-price')?.textContent`), '+80 G');
     assert.ok(await host.evaluate(`getComputedStyle(document.querySelector('${square(second)}')).filter.includes('brightness')`));
@@ -757,8 +787,14 @@ async function building(origin, newPage) {
       }).map(badge => badge.closest('.square').dataset.space);
       return (badges.length ? 'badges' : 'no badges') + '; hidden: ' + hidden.join(',');
     })()`), 'badges; hidden: ', `every build badge is on top at ${width}x${height}`);
-    await save(host, `v3/build-mode-${width}x${height}`);
+    if (width === 915) {
+      await assertLandscape(host, 2);
+      await save(host, 'v3/landscape-915x412-build-mode');
+    } else {
+      await save(host, `v3/build-mode-${width}x${height}`);
+    }
   }
+  await settleBoard(host, 1280, 800);
   await tap(host, ...await tilePoint(host, second));
   await host.wait(`document.querySelector('.build-hint').textContent.includes('Gravy Lane comes first in board order')`,
     'explanation of which title builds first');
@@ -908,11 +944,10 @@ async function harvest(origin, newPage, fixture) {
         const popup = board.querySelector(${JSON.stringify(gain)});
         if (!popup) return;
         observer.disconnect();
-        const rect = popup.getBoundingClientRect();
         const amount = board.querySelector(${JSON.stringify(balance)});
         resolve({
           gain: popup.textContent,
-          visible: popup.checkVisibility() && rect.width > 0 && rect.height > 0,
+          visible: (${hitTest})(popup),
           cash: amount.textContent,
           flash: amount.getAnimations().some(animation => animation.id === 'harvest-cash'),
           playing: board.hasAttribute('data-playing'),
@@ -939,8 +974,8 @@ async function harvest(origin, newPage, fixture) {
   });
   assert.deepEqual(await page.evaluate('window.harvestSounds'), [fixture !== 'land']);
   await page.wait(`document.querySelector('.game:not([data-playing])')?.dataset.seq === '${after.seq}'`, 'Harvest playback settles');
+  if (await page.evaluate(`!document.getElementById('overlay').hidden`)) await page.click(close);
   await assertPlayerAmounts(page, after);
-  if (await page.evaluate(visible(close))) await page.click(close);
   const activity = await readActivity(page);
   assert.ok(activity.includes(`Stefan collected ${amount} at Harvest.`));
   assert.equal(page.messages.slice(mark).some(entry => entry.type === 'chat'), false);
@@ -1003,6 +1038,26 @@ async function visibilityGame(origin, newPage) {
   await Promise.all([stefan, bob].map(dismissOnboarding));
   await assertVisibility(spectator, spectatorView, 'Spectator board');
 
+  await assertInstallable(stefan, origin, gamePath);
+  for (const [width, height] of [[915, 412], [844, 390], [667, 375], [915, 318]]) {
+    await settleBoard(stefan, width, height);
+    console.log(`PASS landscape ${await assertLandscape(stefan, 6)}`);
+    if (height === 412 || height === 375) await save(stefan, `v3/landscape-${width}x${height}`);
+  }
+  await stefan.call('Emulation.setSafeAreaInsetsOverride', { insets: { top: 8, right: 34, bottom: 12, left: 34 } });
+  try {
+    await settleBoard(stefan, 915, 412);
+    console.log(`PASS simulated safe areas ${await assertLandscape(stefan, 6, { safeHeight: 392 })}`);
+  } finally {
+    await stefan.call('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+  }
+  await settleBoard(stefan, 915, 412);
+  await stefan.click('#table-options-toggle');
+  await assertLandscape(stefan, 6, { optionsOpen: true });
+  await stefan.click('#pawn-style-menu summary');
+  await stefan.click('.pawn-style-menu-options button[aria-pressed="true"]');
+  await stefan.click('#table-options-toggle');
+
   const selectTheme = (page, theme) => page.evaluate(`(() => {
     const picker = document.getElementById('board-palette');
     picker.value = ${JSON.stringify(theme)};
@@ -1039,7 +1094,7 @@ async function visibilityGame(origin, newPage) {
         await stefan.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         await stefan.wait(`(() => {
           const name = document.querySelector('.board-piece.is-you[data-name-open] .piece-name');
-          return name?.textContent === 'Stefan' && name.getClientRects().length;
+          return name?.textContent === 'Stefan' && (${hitTest})(name);
         })()`, 'tapping a crowded pawn reveals its name');
         await tap(stefan, bounds.x, bounds.y);
         await stefan.wait(`document.querySelectorAll('.visit-line li').length === 6`, 'tapping the crowded tile reveals all visitors');
@@ -1076,7 +1131,7 @@ async function visibilityGame(origin, newPage) {
   await stefan.wait(visible('#dice[data-tumbling]'), 'dice tumble before the first hop');
   assert.ok(await stefan.evaluate(`document.querySelector('[data-action="roll"]').disabled &&
     !document.querySelector('[data-moving]') && !cartopolyClient.action({ type: 'end_turn' })`));
-  await stefan.wait(`document.querySelector('#dice').getAttribute('aria-label').startsWith('Dice:') &&
+  await stefan.wait(`${visible('#dice')} && document.querySelector('#dice').getAttribute('aria-label').startsWith('Dice:') &&
     !document.querySelector('[data-moving]')`, 'dice result is visible before the pawn moves');
   const syncMark = stefan.messages.length;
   await stefan.evaluate(`cartopolyClient.send({ type: 'sync' })`);
@@ -1086,8 +1141,9 @@ async function visibilityGame(origin, newPage) {
   await stefan.wait(`(() => {
     const piece = document.querySelector('.board-piece.is-you[data-moving]');
     const name = piece?.querySelector('.piece-name');
-    const named = name?.textContent === 'Stefan' && name.getClientRects().length;
-    return visitedSpaces.length >= Math.min(${pathLength}, 5) && piece && named && document.querySelector('.piece-trail');
+    const named = name?.textContent === 'Stefan' && (${hitTest})(name);
+    return visitedSpaces.length >= Math.min(${pathLength}, 5) && piece && named &&
+      [...document.querySelectorAll('.piece-trail')].some(trail => (${hitTest})(trail));
   })()`, 'piece steps with a visible trail and preview name');
   await save(stefan, 'visibility/mid-move-midnight-teal-1280x800');
   await stefan.wait(`document.querySelector('.game:not([data-playing])')?.dataset.seq === '${landed.seq}'`, 'piece lands and the queue settles');
@@ -1135,7 +1191,9 @@ async function visibilityGame(origin, newPage) {
       await assertPawns(stefan, side, `Six pawns on side tile ${position} at ${width}×${height}`);
     }
   }
-  console.log('PASS two- and six-player Harvest starts, crowded side tiles, turn and piece visibility, locating, movement, reduced motion, and spectator activity');
+  await settleBoard(stefan, 915, 412);
+  await assertFullscreen(stefan);
+  console.log('PASS two- and six-player Harvest starts, crowded side tiles, turn and piece visibility, locating, movement, reduced motion, spectator activity and fullscreen');
 }
 
 const viewportSizes = [[1280, 800], [1366, 768], [1920, 1080], [1024, 768], [390, 844], [844, 390]];
@@ -1506,10 +1564,13 @@ async function boardV2(origin, newPage) {
   for (const [theme, width, height] of captures) {
     await pickTheme(host, theme);
     await settleBoard(host, width, height);
-    assert.ok(await host.evaluate(`['#leave-match', '#board-palette', '#pawn-style-menu'].every(selector => {
-      const { left, right } = document.querySelector(selector).getBoundingClientRect();
-      return left >= 0 && right <= innerWidth;
-    })`), 'The live dock fits the leave button and both view pickers');
+    const menuToggle = '#table-options-toggle';
+    const sideMenu = await host.evaluate(visible(menuToggle));
+    if (sideMenu) await host.click(menuToggle);
+    for (const selector of ['#leave-match', '#board-palette', '#pawn-style-menu > summary']) {
+      assert.ok(await host.evaluate(visible(selector)), `${selector} is unobstructed at ${width}×${height}`);
+    }
+    if (sideMenu) await host.click(menuToggle);
     const name = `${theme}-${width}x${height}${pawnPreview === 'crew' ? '' : '-' + pawnPreview}`;
     await assertBoardLayout(host, name);
     await assertTextLayout(host, name);

@@ -4,26 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0d0a1c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Cartopoly · Cartofia Arcade</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../../assets/icons/icon-192.png">
   <link rel="icon" href="../../assets/icons/icon-192.png">
-  <link rel="stylesheet" href="../../assets/site.css">
-  <link rel="stylesheet" href="fonts.css?v=20261203b">
-  <link rel="stylesheet" href="presentation.css?v=20261203b">
-  <link rel="stylesheet" href="social.css?v=20261203b">
-  <script src="themes.js?v=20261203b" defer></script>
-  <script src="theme-dates.js?v=20261203b" defer></script>
-  <script src="theme-picker.js?v=20261203b" defer></script>
-  <script src="art/marks.js?v=20261203b" defer></script>
-  <script src="pawn-skins.js?v=20261203b" defer></script>
-  <script src="visuals.js?v=20261203b" defer></script>
-  <script src="social.js?v=20261203b" defer></script>
-  <link rel="stylesheet" href="game.css?v=20261203b">
-  <link rel="stylesheet" href="pawns.css?v=20261203b">
-  <link rel="stylesheet" href="theme-decorations.css?v=20261203b">
-  <script src="sfx.js?v=20261203b" defer></script>
-  <script src="rooms-view.js?v=20261203b" defer></script>
-  <script src="game-view.js?v=20261203b" defer></script>
-  <script src="client.js?v=20261203b" defer></script>
+  <link rel="stylesheet" href="../../assets/site.css?v=d20db48">
+  <link rel="stylesheet" href="fonts.css?v=d20db48">
+  <link rel="stylesheet" href="presentation.css?v=d20db48">
+  <link rel="stylesheet" href="social.css?v=d20db48">
+  <script>window.CARTOPOLY_BUILD = 'd20db48';</script>
+  <script src="asset-url.js?v=d20db48" defer></script>
+  <script src="themes.js?v=d20db48" defer></script>
+  <script src="theme-dates.js?v=d20db48" defer></script>
+  <script src="theme-picker.js?v=d20db48" defer></script>
+  <script src="art/marks.js?v=d20db48" defer></script>
+  <script src="pawn-skins.js?v=d20db48" defer></script>
+  <script src="visuals.js?v=d20db48" defer></script>
+  <script src="social.js?v=d20db48" defer></script>
+  <link rel="stylesheet" href="game.css?v=d20db48">
+  <link rel="stylesheet" href="pawns.css?v=d20db48">
+  <link rel="stylesheet" href="theme-decorations.css?v=d20db48">
+  <script src="sfx.js?v=d20db48" defer></script>
+  <script src="rooms-view.js?v=d20db48" defer></script>
+  <script src="game-view.js?v=d20db48" defer></script>
+  <script src="client.js?v=d20db48" defer></script>
 </head>
 <body class="cartopoly" data-live data-palette="midnight-teal">
   <header class="site-bar" id="site-bar">
@@ -43,15 +49,18 @@
         <div class="match-meta" id="match-meta"></div>
         <div class="header-table-tools">
           <div id="header-room-code"></div>
+          <button type="button" class="button fullscreen-toggle" id="header-fullscreen" data-fullscreen hidden></button>
+          <button type="button" class="button" id="table-options-toggle" aria-expanded="false" aria-controls="table-options" hidden>Menu</button>
           <details class="game-menu" id="game-menu" hidden>
             <summary class="button" aria-label="Game menu">Menu</summary>
-            <div class="panel game-menu-options">
+            <div class="panel game-menu-options" id="resign-options">
               <button type="button" class="button" id="resign-match">Resign</button>
             </div>
           </details>
         </div>
       </div>
     </header>
+    <div class="panel table-options" id="table-options" hidden></div>
     <div id="scene"></div>
   </main>
 
@@ -102,6 +111,7 @@
 
   <footer class="preview-dock live-dock">
     <div class="preview-inner">
+      <button type="button" class="button fullscreen-toggle" id="dock-fullscreen" data-fullscreen hidden></button>
       <button type="button" class="button" id="leave-match" hidden>Leave table</button>
       <button type="button" class="button" id="return-results" hidden>Final standings</button>
       <label class="palette-picker">
