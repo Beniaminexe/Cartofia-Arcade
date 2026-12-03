@@ -1,6 +1,6 @@
 const { tofi, number, gold, stateButton, actionButton, badge, readout, token, area, lot,
-  diceMarkup, sheetHead, sheetFoot, stage, boardPieces, locateButton,
-  locationText, setupRotationTip } = cartopolyVisuals;
+  diceMarkup, sheetHead, sheetFoot, stage, boardPieces, boardFocus, locateButton,
+  locationText } = cartopolyVisuals;
 const previews = [
   ['board', 'Board'], ['property', 'Property'], ['mortgage', 'Mortgage'], ['trade', 'Trade'],
   ['auction', 'Auction'], ['market', 'Market'], ['luck', 'Spud Luck'], ['pick', 'Tofi’s Pick'],
@@ -87,9 +87,12 @@ function playerPanel() {
 }
 
 function updateLocation() {
-  const location = locationText(spaces[players[0].space]);
+  const player = players[0];
+  const index = player.space;
+  const location = locationText(spaces[index]);
   byId('turn-location').textContent = location;
   scene.querySelector('.player-location').textContent = location;
+  scene.querySelector('.board-focus').innerHTML = boardFocus(spaces[index], index, 'Your space', player, moveMessage, 180);
 }
 
 function renderBoard() {
@@ -431,7 +434,6 @@ previewPicker.addEventListener('change', () => {
   navigate(previewPicker.value);
 });
 
-setupRotationTip();
 
 window.addEventListener('hashchange', renderRoute);
 window.addEventListener('keydown', (event) => {
@@ -447,7 +449,7 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('.player.is-you')) { piecesOnBoard.locate(); return; }
   const target = event.target.closest('button, [data-action="close"]');
   if (!target) return;
-  const { view: next, action, space } = target.dataset;
+  const { view: next, action, space = target.dataset.inspect } = target.dataset;
   if (next || space !== undefined) {
     if (overlay.hidden) lastFocus = target;
     if (space !== undefined) {

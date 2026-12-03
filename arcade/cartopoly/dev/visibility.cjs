@@ -1,15 +1,20 @@
 const assert = require('node:assert/strict');
 
-function inspectVisibility(seat, turn, positions, pawns, names, location, reduced) {
+async function inspectVisibility(seat, turn, positions, pawns, names, location, reduced) {
   const issues = [];
   const check = (success, detail) => { if (!success) issues.push(detail); };
-  const visible = (node) => node?.getBoundingClientRect().width > 0;
+  const visible = (node) => node?.getBoundingClientRect().width > 0 &&
+    node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const own = document.querySelector('.board-piece.is-you:not([hidden])');
   const current = document.querySelector('.board-piece.is-turn:not([hidden])');
   const panel = document.querySelector('.player.is-you');
   const active = document.querySelector('.player.is-active');
   const space = document.querySelector('.square.is-your-space');
   const pieces = [...document.querySelectorAll('.board-piece')];
+  const board = document.querySelector('.board').getBoundingClientRect();
+  const wideLandscape = innerWidth > innerHeight && innerWidth >= 1280;
+  const phonePortrait = innerWidth <= 680 && innerHeight >= innerWidth;
+  const fallbackMinimum = board.width < 536 ? 12 : 16;
   const part = (piece, selector) => piece?.querySelector(selector);
   const seatOf = (piece) => piece?.dataset.socialPiece;
   const area = (rect) => rect.width * rect.height;
@@ -45,16 +50,27 @@ function inspectVisibility(seat, turn, positions, pawns, names, location, reduce
     check(panel?.dataset.socialPlayer === String(seat) && panel.querySelector('.player-location').textContent === location,
       'own player panel shows the server location');
     check(document.querySelector('.turn-location').textContent === location &&
-      visible(document.querySelector('.turn-location')), 'turn bar shows the server location');
-    check(space?.dataset.space === String(positions[seat]) && getComputedStyle(space).boxShadow !== 'none' &&
-      getComputedStyle(space).borderTopColor === 'rgb(255, 245, 218)', 'own location has a glowing border');
-    const ring = part(own, '.pawn-ring');
-    check(visible(ring) && getComputedStyle(ring).borderTopColor === getComputedStyle(own).color &&
-      getComputedStyle(ring).animationName === (reduced ? 'none' : 'piece-ring-pulse'), 'player-colour ring respects motion preference');
-    if (own) {
-      check(pieces.filter(piece => piece !== own && visible(piece) && piece.dataset.pieceSpace === own.dataset.pieceSpace)
-        .every(piece => piece.offsetWidth < own.offsetWidth), 'own piece is larger than the other pieces on its tile');
+      (visible(document.querySelector('.turn-location')) ||
+        document.querySelector('.spotlight-name')?.textContent === location.slice('On: '.length)),
+      'turn bar or spotlight shows the server location');
+    check(space?.dataset.space === String(positions[seat]), 'own location is marked');
+    const flag = part(own, '.piece-you');
+    check(visible(flag) && flag.textContent === 'YOU', 'the local piece has a visible YOU flag');
+    if (visible(flag)) {
+      const { boundingClientRect: box, intersectionRect: clipped, isIntersecting } = await new Promise(resolve => {
+        const observer = new IntersectionObserver(([entry]) => {
+          observer.disconnect();
+          resolve(entry);
+        });
+        observer.observe(flag);
+      });
+      check(isIntersecting && inside(box, clipped), `space ${positions[seat]}: the whole YOU flag clears ancestor clipping and the viewport`);
+      const corners = [box.left + 2, box.right - 2].flatMap(x => [box.top + 2, box.bottom - 2].map(y => [x, y]));
+      check(corners.every(([x, y]) => flag.contains(document.elementFromPoint(x, y))),
+        `space ${positions[seat]}: all four inner corners hit the YOU flag`);
     }
+    if (reduced && own) check(!own.getAnimations({ subtree: true }).some(({ id }) => id.startsWith('piece-turn-')),
+      'turn pulse and flag bounce respect reduced motion');
   }
   check(seatOf(current) === String(turn) && visible(part(current, '.pawn-turn')) &&
     getComputedStyle(part(current, '.pawn-turn')).rotate === '45deg', 'current piece uses a gold diamond');
@@ -66,26 +82,43 @@ function inspectVisibility(seat, turn, positions, pawns, names, location, reduce
     check(piece.dataset.pieceSpace === String(position), `piece ${seatOf(piece)} is on server space ${position}`);
     const tile = document.querySelector(`.square[data-space="${position}"]`);
     check(piece.closest('.square') === tile, `piece ${playerSeat} belongs to space ${position}`);
+    const count = positions.filter(index => index === position).length;
+    const regularSize = count <= 3 && (wideLandscape || phonePortrait);
+    if (regularSize) check(visible(piece), `piece ${playerSeat} stays visible with ${count} on space ${position}`);
     if (!visible(piece)) continue;
     const bounds = piece.getBoundingClientRect();
     const tileBounds = tile.getBoundingClientRect();
-    check(bounds.width >= 16 && bounds.height >= 16, 'pawn art keeps its minimum size');
     check(inside(bounds, tileBounds) && inside(bounds, piece.parentElement.getBoundingClientRect()), 'the entire pawn is inside its tile and layer');
-    check(piece.dataset.pawn === pawns[playerSeat] && part(piece, '.pawn-art')?.naturalWidth > 0,
-      'the correct pawn illustration loads for each seat');
-    check(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)?.closest('.square') === tile,
-      `tapping pawn ${seatOf(piece)} targets its tile`);
+    const pawn = cartopolyVisuals.pawn(pawns[playerSeat]);
+    const face = part(piece, '.piece-face');
+    let minimum = fallbackMinimum;
+    if (regularSize) {
+      const [local, other] = wideLandscape ? [30, 26] : [20, 18];
+      minimum = piece === own ? local : other;
+    }
+    const faceBounds = face.getBoundingClientRect();
+    check(faceBounds.width >= minimum && faceBounds.height >= minimum,
+      `piece ${playerSeat} on space ${position} is ${faceBounds.width}×${faceBounds.height}px (minimum ${minimum}px)`);
+    const row = document.querySelector(`.player[data-social-player="${playerSeat}"] .pawn-token`);
+    const mark = part(face, '.pawn-mark path');
+    check(piece.dataset.pawn === pawn.id && mark?.getAttribute('d') === pawn.mark &&
+      part(row, '.pawn-mark path')?.getAttribute('d') === pawn.mark &&
+      getComputedStyle(face).getPropertyValue('--player') === getComputedStyle(row).getPropertyValue('--player'),
+      `piece ${playerSeat} matches its player-list counterpart`);
+    const disc = getComputedStyle(face, '::before');
+    const darkRing = disc.borderTopColor.match(/\d+/g)?.slice(0, 3).every(value => Number(value) <= 65);
+    const lightInset = [...disc.boxShadow.matchAll(/rgb\((\d+), (\d+), (\d+)\) 0px 0px 0px ([\d.]+)px inset/g)]
+      .some(([, red, green, blue, width]) => Number(width) >= 1 && [red, green, blue].every(value => Number(value) >= 228));
+    const whiteMark = mark && getComputedStyle(mark).fill === 'rgb(255, 255, 255)';
+    check(disc.borderTopStyle === 'solid' && parseFloat(disc.borderTopWidth) >= 1 && darkRing && lightInset &&
+      whiteMark, `piece ${playerSeat} has its white icon and two outlines`);
+    check(part(piece, '.piece-name')?.textContent === names[playerSeat], `piece ${playerSeat} carries its player name`);
+    const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    check(hit?.closest('.square') === tile,
+      `tapping pawn ${seatOf(piece)} targets its tile (hit ${hit?.tagName}.${hit?.className})`);
     if (own && own !== piece && own.dataset.pieceSpace === piece.dataset.pieceSpace) {
       check(Number(getComputedStyle(own).zIndex) > Number(getComputedStyle(piece).zIndex), 'own piece stacks above its neighbours');
     }
-    const name = tile.querySelector('.square-name');
-    check(name.getBoundingClientRect().height + .1 >= parseFloat(getComputedStyle(name).lineHeight),
-      `space ${position} keeps at least one readable line of its name`);
-    check(area(intersection(bounds, tile.querySelector('.square-caption').getBoundingClientRect())) < .1,
-      `pawn ${playerSeat} stays clear of the tile caption`);
-    const prices = [...tile.querySelectorAll('.portrait-price, .square-price')];
-    check(!prices.length || prices.some(visible) || visible(tile.querySelector('.buildings, .square-lock')),
-      'occupied space keeps its printed price, payout or property marker');
   }
   for (const tile of document.querySelectorAll('.square')) {
     const index = Number(tile.dataset.space);
@@ -131,36 +164,72 @@ async function assertVisibility(page, view, context, reduced = false) {
 
 function inspectOwnership(properties, pawns) {
   const issues = [];
+  const swatch = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  function showsPawnFlag(tile, flag) {
+    if (!flag?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+    const { left, top, right, bottom } = flag.getBoundingClientRect();
+    const bounds = tile.getBoundingClientRect();
+    if (right <= left || bottom <= top || left < bounds.left || top < bounds.top ||
+        right > bounds.right || bottom > bounds.bottom) return false;
+    if (tile.closest('[inert]')) return true;
+
+    // Hit-test the miniature against the board pieces in front of it.
+    const originalPointerEvents = flag.style.pointerEvents;
+    flag.style.pointerEvents = 'auto';
+    try {
+      const icon = flag.querySelector('.piece-face').getBoundingClientRect();
+      return [[.5, .5], [.25, .25], [.25, .75], [.75, .25], [.75, .75]].every(([xOffset, yOffset]) => {
+        const x = icon.left + icon.width * xOffset;
+        const y = icon.top + icon.height * yOffset;
+        if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return true;
+        const hit = document.elementsFromPoint(x, y).find(node => flag.contains(node) ||
+          node.closest('.board-piece, .pawn-overflow'));
+        return flag.contains(hit ?? null);
+      });
+    } finally {
+      flag.style.pointerEvents = originalPointerEvents;
+    }
+  }
   for (const [index, { owner, mortgaged }] of Object.entries(properties)) {
     const tile = document.querySelector(`.square[data-space="${index}"]`);
-    const badge = tile.querySelector('.square-owner .pawn-mark path');
+    if (!tile.querySelector('.square-group')) issues.push(`Purchasable space ${index} has no group bar`);
+    const flag = tile.querySelector('.square-owner');
+    const badge = flag?.querySelector('.piece-face .pawn-mark path');
     if (owner === null) {
-      if (tile.hasAttribute('data-owner') || badge) issues.push(`Unowned space ${index} has an owner badge`);
+      if (tile.hasAttribute('data-owner') || flag) issues.push(`Unowned space ${index} has an owner flag`);
       continue;
     }
     const pawn = cartopolyVisuals.pawn(pawns[owner]);
     const style = getComputedStyle(tile);
-    const swatch = getComputedStyle(document.querySelector(`.player[data-social-player="${owner}"] .pawn-token`));
     const frame = getComputedStyle(tile, '::after');
-    const pawnColor = `rgb(${pawn.color.slice(1).match(/../g).map(hex => parseInt(hex, 16)).join(', ')})`;
-    const framed = ['Top', 'Right', 'Bottom', 'Left'].every(side =>
-      parseFloat(frame[`${side.toLowerCase()}`]) === 0 &&
-      parseFloat(frame[`border${side}Width`]) >= 2 && frame[`border${side}Style`] === 'solid');
+    const channels = pawn.color.slice(1).match(/../g).map(hex => parseInt(hex, 16));
+    const pawnColor = `rgb(${channels.join(', ')})`;
+    const framed = ['Top', 'Right', 'Bottom', 'Left'].every(side => parseFloat(frame[`border${side}Width`]) >= 3 &&
+      frame[`border${side}Style`] === 'solid' && frame[`border${side}Color`] === pawnColor);
     if (tile.dataset.owner !== String(owner) || tile.dataset.ownerPawn !== pawn.id ||
-        badge?.getAttribute('d') !== pawn.mark || !framed ||
-        style.getPropertyValue('--player').trim() !== pawn.color ||
-        ((frame.borderTopColor !== pawnColor) !== mortgaged) ||
-        !style.backgroundImage.startsWith(mortgaged ? 'repeating-linear-gradient' : 'linear-gradient')) {
+        badge?.getAttribute('d') !== pawn.mark || !badge.getBoundingClientRect().width || !framed ||
+        style.getPropertyValue('--player').trim().toLowerCase() !== pawn.color.toLowerCase() ||
+        tile.classList.contains('mortgaged') !== mortgaged ||
+        style.backgroundImage.includes('repeating-linear-gradient') !== mortgaged) {
       issues.push(`Space ${index} does not show its owner's pawn, frame, or mortgage state`);
     }
-    if (!mortgaged && (parseFloat(swatch.borderTopWidth) < 2 || !style.backgroundImage.includes(swatch.borderTopColor))) {
-      issues.push(`Space ${index} does not match its owner's token ring`);
-    }
-    if (tile.matches('.district')) {
-      const stripe = getComputedStyle(tile, '::before');
-      if (parseFloat(stripe.top) <= parseFloat(frame.borderTopWidth) || stripe.backgroundColor === frame.borderTopColor) {
-        issues.push(`Space ${index} does not show a separate district stripe inside the ownership frame`);
-      }
+    const frameEdge = [...frame.boxShadow.matchAll(/rgb\((\d+), (\d+), (\d+)\) 0px 0px 0px ([\d.]+)px inset/g)]
+      .some(([, red, green, blue, width]) => Number(width) >= 1 && [red, green, blue].every(value => Number(value) <= 65));
+    if (!frameEdge) issues.push(`Space ${index} has no dark edge to distinguish ownership from the group bar`);
+    if (badge && !showsPawnFlag(tile, flag)) issues.push(`Space ${index} has an obscured owner flag`);
+
+    const fills = `${style.backgroundColor} ${style.backgroundImage}`;
+    // Computed colors can include gradients, named syntaxes, or CSS Color 4 functions.
+    const colorValues = fills.match(/(?:rgba?|oklch|oklab|lch|lab|hwb|hsla?|color)\([^()]+\)|#[0-9a-f]+/gi) || [];
+    const ownerFill = colorValues.some((color) => {
+      swatch.clearRect(0, 0, 1, 1);
+      swatch.fillStyle = color;
+      swatch.fillRect(0, 0, 1, 1);
+      const sample = swatch.getImageData(0, 0, 1, 1).data;
+      return sample[3] === 255 && channels.every((channel, n) => Math.abs(sample[n] - channel) <= 1);
+    });
+    if (ownerFill) {
+      issues.push(`Owned space ${index} uses full owner colour in its background`);
     }
   }
   return issues;
@@ -171,4 +240,122 @@ async function assertOwnership(page, view, context) {
   assert.deepEqual(await page.evaluate(`(${inspectOwnership})(${values.join(', ')})`), [], context);
 }
 
-module.exports = { assertVisibility, assertOwnership };
+function inspectBoardLayout() {
+  const issues = [];
+  const board = document.querySelector('.board');
+  if (!board) return ['Live board is missing'];
+  const boardRect = board.getBoundingClientRect();
+  const landscape = innerWidth > innerHeight;
+  const compactPortrait = !landscape && innerWidth <= 680;
+  const check = (pass, detail) => { if (!pass) issues.push(detail); };
+  const visible = (node) => node?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+
+  check(Math.abs(boardRect.width - boardRect.height) < 1, 'the board is square');
+  check(boardRect.left >= 0 && boardRect.right <= innerWidth + .1, 'the board fits the viewport width');
+  if (landscape) {
+    check(boardRect.top >= 0 && boardRect.bottom <= innerHeight + .1, 'the board fits the landscape viewport height');
+    for (const panel of document.querySelectorAll('.game .turn, .game .players')) {
+      check(panel.getBoundingClientRect().width >= 340, 'the landscape turn and players panels are at least 340px wide');
+    }
+  }
+  if (innerWidth === 1280 && innerHeight === 800) {
+    check(boardRect.width >= 660 && boardRect.height >= 660, 'the board is at least 660px square at 1280×800');
+  }
+  if (compactPortrait) {
+    check(boardRect.width >= innerWidth - 2, 'the portrait board spans the viewport width');
+  }
+
+  const texts = document.createTreeWalker(board, NodeFilter.SHOW_TEXT);
+  const names = new Map();
+  const range = document.createRange();
+  function paintedNameLines(lines, name, tile) {
+    for (let node = name; node && node !== tile; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      const box = node.getBoundingClientRect();
+      // A Range retains boxes for lines truncated by the compact tile's line clamp.
+      lines = lines.map(({ left, right, top, bottom }) => ({
+        left: style.overflowX === 'visible' ? left : Math.max(left, box.left),
+        right: style.overflowX === 'visible' ? right : Math.min(right, box.right),
+        top: style.overflowY === 'visible' ? top : Math.max(top, box.top),
+        bottom: style.overflowY === 'visible' ? bottom : Math.min(bottom, box.bottom),
+      })).filter(({ left, right, top, bottom }) => right > left && bottom > top);
+    }
+    return lines;
+  }
+  while (texts.nextNode()) {
+    const text = texts.currentNode;
+    if (!text.nodeValue.trim() || !visible(text.parentElement)) continue;
+    range.selectNodeContents(text);
+    const lines = [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
+    if (!lines.length) continue;
+    const name = text.parentElement.closest('.square-name');
+    const minimum = name && landscape && innerWidth >= 1280 ? 11 : 10;
+    const size = parseFloat(getComputedStyle(text.parentElement).fontSize);
+    check(size >= minimum, `"${text.nodeValue.trim()}" is ${size}px (minimum ${minimum}px)`);
+    if (name) {
+      const tile = name.closest('.square');
+      names.set(tile, [...(names.get(tile) || []), ...paintedNameLines(lines, name, tile)]);
+      const bounds = name.getBoundingClientRect();
+      const hyphens = [...text.nodeValue.matchAll(/\u00ad/g)].flatMap(({ index }) => {
+        range.setStart(text, index);
+        range.setEnd(text, index + 1);
+        return [...range.getClientRects()].filter(({ width }) => width > 0);
+      });
+      for (const { 0: word, index } of text.nodeValue.matchAll(/[\p{L}\p{M}\p{N}'’]+/gu)) {
+        range.setStart(text, index);
+        range.setEnd(text, index + word.length);
+        // Chromium can include the preceding rendered soft hyphen in this range.
+        const fragments = [...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0 &&
+          !hyphens.some(hyphen => rect.x === hyphen.x && rect.y === hyphen.y && rect.width === hyphen.width));
+        check(fragments.every(rect => Math.abs(rect.top - fragments[0].top) <= .5),
+          `space ${tile.dataset.space} breaks "${word}" without a hyphen`);
+        check(fragments.every(rect => rect.left >= bounds.left - .5 && rect.right <= bounds.right + .5),
+          `space ${tile.dataset.space} clips "${word}" horizontally`);
+      }
+    }
+  }
+
+  const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > .5 &&
+    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > .5;
+  const pieceParts = [...board.querySelectorAll('.board-piece:not([hidden]), .board-piece:not([hidden]) .piece-you, .board-piece:not([hidden]) .piece-name')]
+    .filter(visible).map(node => ({
+      seat: node.closest('.board-piece').dataset.socialPiece,
+      rect: node.getBoundingClientRect(),
+    }));
+  for (const tile of board.querySelectorAll('.square')) {
+    const index = tile.dataset.space;
+    const lines = names.get(tile) || [];
+    if (compactPortrait) {
+      check(!tile.querySelector('.square-caption')?.getClientRects().length, `space ${index} hides its caption in portrait`);
+    } else {
+      check(lines.length > 0, `space ${index} displays its name`);
+    }
+    for (const line of lines) {
+      for (const { seat, rect } of pieceParts) {
+        check(!overlap(rect, line), `piece ${seat} covers the name of space ${index}`);
+      }
+    }
+    const bar = tile.querySelector('.square-group');
+    if (!bar) continue;
+    const rect = tile.getBoundingClientRect();
+    const group = bar.getBoundingClientRect();
+    const edge = tile.dataset.edge;
+    const horizontal = edge === 'top' || edge === 'bottom';
+    const depth = horizontal ? group.height / rect.height : group.width / rect.width;
+    const distances = {
+      left: rect.right - group.right, right: group.left - rect.left,
+      top: rect.bottom - group.bottom, bottom: group.top - rect.top,
+    };
+    check(depth >= .18 && distances[edge] >= -.1 && distances[edge] <= 3.5,
+      `space ${index} has an inset group bar on its center-facing edge at least 18% of the tile depth`);
+    check(!['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(bar).backgroundColor),
+      `space ${index} has a solid group colour`);
+  }
+  return issues;
+}
+
+async function assertBoardLayout(page, context) {
+  assert.deepEqual(await page.evaluate(`(${inspectBoardLayout})()`), [], context);
+}
+
+module.exports = { assertBoardLayout, assertVisibility, assertOwnership };

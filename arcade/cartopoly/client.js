@@ -218,7 +218,7 @@ const cartopolyClient = (() => {
     cartopolyRooms.home(identity, prefill);
   }
 
-  function showMatch(events = []) {
+  function showMatch(events = [], starting = false) {
     if (!view || !board) return;
     updateSocial(view);
     if (result && !reviewingBoard) {
@@ -234,7 +234,7 @@ const cartopolyClient = (() => {
     }
     const round = `Round ${view.state.round}${view.settings.round_limit ? ` / ${view.settings.round_limit}` : ''}`;
     screen('board', 'Cartopoly', 'Property trading', [badge(`${presets[view.preset]} preset`, 'violet'), badge(round), badge(view.code)]);
-    cartopolyGame.render(view, board, events);
+    cartopolyGame.render(view, board, events, starting);
   }
 
   function clearPending() {
@@ -353,7 +353,8 @@ const cartopolyClient = (() => {
       }
       case 'match_start': {
         const previous = view;
-        const openingMarket = !previous && room?.code === message.code && message.seq === 0 && message.state.market;
+        const starting = !previous && room?.code === message.code && message.seq === 0;
+        const openingMarket = starting && message.state.market;
         const changedTable = (view ?? room)?.code !== message.code;
         if (view?.match_id !== message.match_id) {
           cartopolyGame.reset();
@@ -371,7 +372,7 @@ const cartopolyClient = (() => {
         cartopolySocial.setHistory(message.chat_history, changedTable);
         if (openingMarket) cartopolySfx.play('market', { level: 'other' });
         playTurnCue(previous, openingMarket ? .25 : 0);
-        showMatch();
+        showMatch([], starting);
         break;
       }
       case 'events': {
@@ -480,7 +481,6 @@ const cartopolyClient = (() => {
 
   function init() {
     byId('brand-mark').innerHTML = mark('grid');
-    cartopolyVisuals.setupRotationTip();
     byId('dismiss-error').innerHTML = mark('close');
     byId('dismiss-error').addEventListener('click', () => alertPlayer());
     byId('return-results').addEventListener('click', () => {

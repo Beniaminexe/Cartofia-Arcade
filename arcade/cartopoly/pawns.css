@@ -1,9 +1,3 @@
-.pawn-art {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
 .pawn-mark {
   display: block;
   width: 1em;
@@ -11,7 +5,6 @@
   flex: none;
   fill: currentColor;
 }
-.pawn-token .pawn-art { width: 95%; height: 95%; }
 .seats .token:not(.pawn-token) {
   border-style: dashed;
   border-color: var(--line-bright);
@@ -75,3 +68,128 @@
   .pawn-choice strong { font-size: 11px; }
   .pawn-preview { width: min(100%, 61px); }
 }
+/* A solid counter with a white food mark, shared across every player view. */
+.pawn-token {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.piece-face {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: #fff;
+}
+.piece-face::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 1.5px solid #111625;
+  border-radius: inherit;
+  background: var(--player);
+  box-shadow: inset 0 0 0 1.5px #fff7e7, inset 0 -3px #15122354, 0 1px 2px #0a0d18a0;
+  content: '';
+}
+.piece-face .pawn-mark {
+  position: absolute;
+  width: 58%;
+  height: 58%;
+}
+.piece-face .pawn-mark path {
+  paint-order: stroke;
+  stroke: #191827;
+  stroke-linejoin: round;
+  stroke-width: 1.8px;
+}
+.square-owner .piece-face::before { border-width: 1px; box-shadow: inset 0 0 0 1px #fff7e7; }
+.square-owner .piece-face .pawn-mark { width: 66%; height: 66%; }
+
+.piece-you, .piece-name {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  pointer-events: none;
+}
+.piece-you {
+  z-index: 3;
+  display: none;
+  left: calc(50% + var(--you-flag-shift, 0px));
+  bottom: calc(100% + 1px - max(var(--you-flag-overlap, 0px), var(--you-flag-rest-overlap, 0px)));
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: #fff7e7;
+  box-shadow: 0 0 0 1px #111625;
+  color: #111625;
+  font: 900 10px/1 var(--font-body);
+}
+.is-you .piece-you { display: block; pointer-events: auto; }
+.piece-name {
+  z-index: 4;
+  display: none;
+  max-width: min(148px, 40vw);
+  padding: 3px 6px;
+  border: 1px solid var(--player);
+  border-radius: 5px;
+  background: #111625;
+  box-shadow: 0 2px 5px #090815bc;
+  color: #fff7e7;
+  font: 750 11px/1.2 var(--font-body);
+  overflow-wrap: anywhere;
+}
+.square:is([data-edge="left"], [data-space="0"], [data-space="8"]) .piece-name {
+  left: var(--name-inline);
+  translate: none;
+}
+.square:is([data-edge="right"], [data-space="16"], [data-space="24"]) .piece-name {
+  right: var(--name-inline);
+  left: auto;
+  translate: none;
+}
+.square:is([data-edge="left"], [data-edge="right"]) .piece-name { top: 50%; translate: 0 -50%; }
+.square:is([data-edge="top"], [data-space="8"], [data-space="16"]) .piece-name { top: var(--name-block); }
+.square:is([data-edge="bottom"], [data-space="0"], [data-space="24"]) .piece-name { bottom: var(--name-block); }
+.board-piece:is([data-name-open], [data-moving]) .piece-name,
+.square:focus-visible .board-piece:not([hidden]):first-of-type .piece-name { display: block; }
+@media (hover: hover) {
+  .board-piece:hover .piece-name { display: block; }
+  .board .square:has(.board-piece:hover) { z-index: 4; }
+}
+@container (max-width: 535px) {
+  .board .piece-face::before { border-width: 1px; box-shadow: inset 0 0 0 1px #fff7e7, 0 1px 2px #0a0d18a0; }
+}
+@media (orientation: portrait) and (max-width: 680px) {
+  .board-piece .piece-you { --you-flag-rest-overlap: 6px; }
+}
+
+.piece-intro {
+  position: fixed;
+  z-index: 5;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+  width: min(390px, calc(100% - 30px));
+  padding: 25px;
+  border: 1px solid var(--player);
+  border-radius: 17px;
+  background: radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--player) 25%, #111827), #111827 68%);
+  box-shadow: inset 0 1px #ffffff35, 0 8px 0 -5px #090d19, 0 18px 45px #050814cc;
+  color: #fff7e7;
+  font-family: var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.piece-intro:focus-visible { outline: 2px solid #fff7e7; outline-offset: 4px; }
+.piece-intro .piece-face::before { border-width: 3px; box-shadow: inset 0 0 0 3px #fff7e7; }
+.piece-intro-copy { display: grid; gap: 5px; font-size: 14px; font-weight: 700; }
+.piece-intro-copy strong { font: 850 clamp(19px, 5vw, 27px)/1.08 var(--font-display); }
+.piece-intro-copy strong span { color: var(--player-ink, var(--player)); }
+.piece-intro-copy small { margin-top: 5px; color: #cac8d3; font-size: 11px; font-weight: 600; }

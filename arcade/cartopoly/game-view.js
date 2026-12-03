@@ -12,6 +12,7 @@ const cartopolyGame = (() => {
   const assets = new Set(['build', 'sell', 'mortgage', 'unmortgage']);
   const deckTitles = { luck: 'Spud Luck', pick: 'Tofi’s Pick' };
   const deckIds = { luck: 'spud_luck', pick: 'tofis_pick' };
+  const helpKey = 'cartopoly-how-to-play';
   let online = false;
   let board;
   let view;
@@ -30,6 +31,9 @@ const cartopolyGame = (() => {
   let draft;
   let bidEntry;
   let squareKeys = [];
+  let introTimer;
+  let introAfterHelp = false;
+  let helpSeen = false;
 
   const html = (value) => String(value ?? '').replace(/[&<>"']/g, (char) =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -72,13 +76,13 @@ const cartopolyGame = (() => {
     const table = game.querySelector('#table-board');
     for (const [index, space] of spaces.entries()) {
       const key = JSON.stringify([space.owner, space.level, space.mortgaged]);
-      let square = table.querySelector(`[data-space="${index}"]`);
+      let square = table.querySelector(`.square[data-space="${index}"]`);
       if (squareKeys[index] !== key) {
         if (squareKeys[index] !== undefined) {
           const focused = square === document.activeElement;
           const pawnLayer = square.querySelector('.tile-pawns');
           square.outerHTML = visuals.square(space, index, players, board.economy.harvest_payout);
-          square = table.querySelector(`[data-space="${index}"]`);
+          square = table.querySelector(`.square[data-space="${index}"]`);
           square.querySelector('.tile-pawns').replaceWith(pawnLayer);
           if (focused) square.focus({ preventScroll: true });
         }
@@ -86,6 +90,18 @@ const cartopolyGame = (() => {
       }
       square.classList.toggle('selected', active?.type === 'property' && active.index === index);
     }
+    updateBoardFocus();
+  }
+
+  function updateBoardFocus() {
+    const focus = game.querySelector('.board-focus');
+    const ownSpace = players[view.you_seat]?.space;
+    const inspecting = active?.type === 'property';
+    const index = inspecting ? active.index : ownSpace ?? players[state.current_seat]?.space;
+    const label = inspecting ? 'Inspecting' : ownSpace != null ? 'Your space' : 'Current space';
+    const chair = state.phase === 'finished' ? null : players[state.current_seat];
+    paint(focus, visuals.boardFocus(spaces[index], index, label, chair, history[0] || 'The match has started.',
+      board.economy.harvest_payout));
   }
 
   function seatStatus(seat, player) {
@@ -196,6 +212,7 @@ const cartopolyGame = (() => {
     const chair = players[state.decision_seat];
     const takingOver = state.phase !== 'finished' && state.seats[view.you_seat]?.autopilot;
     const controls = [
+      players[view.you_seat]?.space != null ? button('locate', 'Where am I?') : '',
       has('pay_compost') ? button('pay_compost', `Pay ${gold(board.economy.compost_fee)} to leave`, 'secondary', '', !online) : '',
       view.you.legal_actions.some((action) => assets.has(action.type)) ? button('assets', 'Manage titles', 'secondary', 'grid') : '',
       takingOver ? button('reclaim', 'Reclaim seat', 'primary', '', !online) : '',
@@ -208,7 +225,8 @@ const cartopolyGame = (() => {
     paint(turn, `<div class="turn-head">${chair ? token(chair) : ''}
       <div class="turn-identity"><div class="eyebrow">${state.phase === 'finished' ? 'Results' : 'Now playing'}</div><h2 id="turn-title"></h2>
         <span class="turn-location" hidden></span></div>
-      <div class="turn-clock"${state.deadline_ms === null ? ' hidden' : ''}>${mark('clock')}<span id="turn-time" role="timer"></span></div></div>
+      <div class="turn-clock"${state.deadline_ms === null ? ' hidden' : ''}>${mark('clock')}<span id="turn-time" role="timer"></span></div>
+      <button type="button" class="board-help" data-action="help" aria-label="How to play and title groups" aria-haspopup="dialog">?</button></div>
       <progress class="turn-timer" id="turn-progress" max="45" value="0" aria-label="Decision time remaining"${state.deadline_ms === null ? ' hidden' : ''}></progress>
       <div class="turn-actions">${dice}${mainAction()}${view.you.trade_targets.length ? button('trade', 'Trade', 'secondary turn-trade', 'trade', !online) : ''}</div>
       <p class="turn-note" id="turn-note"></p>${controls.length ? `<div class="turn-extra">${controls.join('')}</div>` : ''}`);
@@ -219,6 +237,42 @@ const cartopolyGame = (() => {
     const location = turn.querySelector('.turn-location');
     location.textContent = ownLocation();
     location.hidden = !location.textContent;
+  }
+
+  function hidePieceCard() {
+    clearTimeout(introTimer);
+    const card = game?.querySelector('.piece-intro');
+    if (card) {
+      card.hidden = true;
+      game.querySelector('.piece-intro-status').textContent = '';
+    }
+  }
+
+  function showPieceCard() {
+    const card = game.querySelector('.piece-intro');
+    const player = players[view.you_seat];
+    if (!card || player?.space == null) return;
+    clearTimeout(introTimer);
+    card.style.cssText = visuals.pawnStyle(player);
+    card.innerHTML = `${visuals.pieceFace(player)}<span class="piece-intro-copy"><span>You are the</span>
+      <strong><span>${player.colourName}</span> ${player.piece}</strong><small>Tap to dismiss</small></span>`;
+    card.hidden = false;
+    introTimer = setTimeout(hidePieceCard, 4000);
+    game.querySelector('.piece-intro-status').textContent = `You are the ${player.colourName} ${player.piece}.`;
+  }
+
+  function showFirstHelp(starting) {
+    if (helpSeen || view.you_seat === null || state.phase === 'finished') return false;
+    helpSeen = true;
+    try {
+      if (localStorage.getItem(helpKey) === 'seen') return false;
+      localStorage.setItem(helpKey, 'seen');
+    } catch {
+      // Keep the in-page reminder state when storage is unavailable.
+    }
+    introAfterHelp = starting;
+    setSheet('help', undefined, game.querySelector('.board-help'));
+    return true;
   }
 
   function updateClock() {
@@ -294,7 +348,7 @@ const cartopolyGame = (() => {
     history = history.slice(0, 35);
   }
 
-  function person(owner, fallback = 'Unowned') {
+  function person(owner, fallback = 'Bank') {
     return owner === null ? fallback : token(players[owner]) + nameSlot(owner);
   }
 
@@ -318,7 +372,11 @@ const cartopolyGame = (() => {
       case 'compost': return `Visiting is free. If you’re stuck, pay ${gold(economy.compost_fee)} before rolling or try to roll doubles.`;
       case 'thrown': return 'Go straight to the Compost without collecting Harvest.';
       case 'picnic': return 'Take a break at Tofi’s Picnic.';
-      case 'tax': return `Pay ${gold(space.amount)}. The levy rises by ${gold(space.rise_per_round)} each round after round ${space.rise_after_round}.`;
+      case 'tax': {
+        if (!space.rise_per_round) return `Pay ${gold(space.amount)}.`;
+        const amount = space.amount + Math.max(0, state.round - space.rise_after_round) * space.rise_per_round;
+        return `Pay ${gold(amount)}. The levy rises by ${gold(space.rise_per_round)} each round after round ${space.rise_after_round}.`;
+      }
       case 'card': return `Landing here draws a ${deckTitles[space.kind]} card.`;
       default: return '';
     }
@@ -332,24 +390,52 @@ const cartopolyGame = (() => {
     const improvement = space.tower ? `${mark('tower')} Spud Tower` : space.sprouts ?
       `${mark('sprout').repeat(space.sprouts)} ${space.sprouts} ${space.sprouts === 1 ? 'Sprout' : 'Sprouts'}` : 'Unbuilt';
     const utility = space.rulesKind === 'utility';
-    const baseRent = space.rents ? readout(utility ? 'Base dice multiplier' : 'Base rent',
-      utility ? `${space.rents[0]}×` : gold(space.rents[0])) : '';
     const rentNow = space.rentNow == null ? '' : readout('Rent now',
       utility ? `${number(space.rentNow)}× dice` : gold(space.rentNow));
     const mortgage = space.mortgaged ? `<p class="detail-note warn">${mark('lock')}<span><strong>Mortgaged</strong> · Rent is paused. Lift for ${gold(space.mortgage)} plus ${board.economy.mortgage_interest_percent}% interest, rounded up.</span></p>` : '';
     const market = state.market?.group === space.rulesGroup && state.market ?
       `<p class="detail-note event">${mark('festival')} <span>${html(state.market.text)}</span></p>` : '';
-    const details = space.price ? `<div class="sheet-owner"><span>Owner</span><strong>${person(space.owner)}</strong></div>
-      <div class="readouts property-values">${readout('List price', gold(space.price))}${baseRent}${rentNow}</div>
-      ${space.rulesKind === 'property' ? `<div class="improvement">${improvement}</div>` : ''}${mortgage}${market}` :
+    const group = space.rulesGroup || district.name;
+    const role = visuals.spaceRole(space, board.economy.harvest_payout) || group;
+    const details = space.price ? `<div class="deed-band" style="--area:${visuals.spaceColor(space)}"><span>${html(group)}</span></div>
+      <div class="sheet-owner"><span>Owner</span><strong>${person(space.owner)}</strong></div>
+      <div class="readouts property-values">${readout('List price', gold(space.price))}
+        ${readout('Build cost', space.build_cost ? gold(space.build_cost) + ' per level' : 'No buildings')}
+        ${readout('Mortgage value', gold(space.mortgage))}${rentNow}</div>
+      ${renderRentTable(space)}${space.rulesKind === 'property' ? `<div class="improvement">${improvement}</div>` : ''}${mortgage}${market}` :
       `<p class="space-note">${html(nonPropertyNote(space))}</p>`;
     const assetControls = actions.map(assetForm).join('');
     let related = '';
     if (state.buy_space === index) related = button('buy_sheet', 'View purchase', 'primary');
     if (state.auction?.space === index) related = button('auction_sheet', 'View auction', 'primary', 'auction');
     if (space.rulesKind === 'card') related = button(space.kind, 'View latest card', 'primary');
-    return sheetHead(html(space.name), html(space.rulesGroup || district.name), lot(space), district.color) +
+    return sheetHead(html(space.name), html(role), lot(space), district.color) +
       `<div class="sheet-body">${details}${visitors(index)}${assetControls}</div>` + sheetFoot(button('close', 'Back to board'), related);
+  }
+
+  function renderRentTable(space) {
+    const property = space.rulesKind === 'property';
+    const utility = space.rulesKind === 'utility';
+    const label = (index) => property
+      ? ['Empty lot', '1 Sprout', '2 Sprouts', '3 Sprouts', '4 Sprouts', 'Spud Tower'][index]
+      : `${index + 1} clear ${utility ? (index ? 'utilities' : 'utility') : (index ? 'stations' : 'station')}`;
+    const rows = space.rents.map((rent, index) => [label(index), utility ? `${number(rent)}× dice` : gold(rent)]);
+    if (property) rows.splice(1, 0, ['Empty lot, full clear group',
+      gold(space.rents[0] * board.economy.bare_group_rent_multiplier)]);
+    return `<table class="deed-rents"><caption>Rent schedule</caption><tbody>${rows.map(([name, amount]) =>
+      `<tr><th scope="row">${name}</th><td>${amount}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  function renderHelp() {
+    return sheetHead('How to play', 'Cartopoly', icon('grid'), 'var(--lemon)') +
+      `<div class="sheet-body">
+        <ol class="help-steps">
+          <li><strong>Roll and move</strong><p>Roll two dice and move clockwise by the total. Reach or pass Harvest to collect ${gold(board.economy.harvest_payout)} at the standard rate. Doubles usually give you another roll.</p></li>
+          <li><strong>Buy, collect rent and build</strong><p>Buy an available title when you land on it, or decline to send it to auction. Pay rent if another player owns the title and it’s clear. Own a full clear group to build Sprouts and Spud Towers.</p></li>
+          <li><strong>Win the match</strong><p>The last player standing wins. At the round limit, remaining players compare cash, title values after mortgage costs, and building resale value. The highest net worth wins. Tied leaders share the win.</p></li>
+        </ol>
+        <h3 class="help-groups-title">Title groups</h3>${visuals.groupKey()}
+      </div>` + sheetFoot(button('close', 'Back to board', 'primary'));
   }
 
   function assetForm(action) {
@@ -496,7 +582,7 @@ const cartopolyGame = (() => {
       property: () => renderProperty(index), buy: renderBuy, auction: renderAuction, trade: renderTrade,
       'trade-editor': renderTradeEditor, assets: renderAssets, debt: () => renderAssets(true),
       bankruptcy: renderBankruptcy, market: renderMarket, luck: () => renderCard('luck'),
-      pick: () => renderCard('pick'), history: renderHistory
+      pick: () => renderCard('pick'), history: renderHistory, help: renderHelp
     };
     overlay.dataset.view = type === 'trade-editor' ? 'trade' : type === 'property' && spaces[index].mortgaged ? 'mortgage' : type;
     paint(sheet, renderers[type]());
@@ -526,12 +612,22 @@ const cartopolyGame = (() => {
     siteBar.inert = false;
     sheet.removeAttribute('aria-modal');
     if (restore) {
+      const replacement = focusReturn?.matches('.square') ? game?.querySelector(`.square[data-space="${focusReturn.dataset.space}"]`)
+        : focusReturn?.matches('.board-spotlight') ? game?.querySelector('.board-spotlight') : null;
       const focus = focusReturn?.isConnected && focusReturn.getClientRects().length && !focusReturn.disabled
-        ? focusReturn : game?.querySelector('.turn-actions button');
+        ? focusReturn : replacement || game?.querySelector('.board-help');
       focus?.focus({ preventScroll: true });
     }
     focusReturn = null;
     game?.querySelector('.square.selected')?.classList.remove('selected');
+    if (game?.isConnected) updateBoardFocus();
+    if (introAfterHelp) {
+      introAfterHelp = false;
+      if (restore) {
+        showPieceCard();
+        if (view.you_seat === state.current_seat) pieces.cueTurn();
+      }
+    }
   }
 
   function emptyBundle() {
@@ -585,7 +681,7 @@ const cartopolyGame = (() => {
     }
   }
 
-  function render(message, publicBoard, events = []) {
+  function render(message, publicBoard, events = [], starting = false) {
     if (view && view.match_id !== message.match_id) reset();
     board = publicBoard;
     view = message;
@@ -612,7 +708,9 @@ const cartopolyGame = (() => {
           <button type="button" class="button" id="sound-mute" aria-label="Mute game sounds">Mute</button>
           <label>Volume <input type="range" id="sound-volume" min="0" max="100" step="1"></label>
         </div></section>
-        <section class="panel players" aria-labelledby="players-title"><div class="players-head"></div><ul class="players-list"></ul></section></div>`;
+        <section class="panel players" aria-labelledby="players-title"><div class="players-head"></div><ul class="players-list"></ul></section>
+        <button type="button" class="piece-intro" data-action="dismiss_piece_intro" hidden></button>
+        <p class="piece-intro-status sr-only" role="status"></p></div>`;
       game = scene.firstElementChild;
       syncAudioControls();
       game.querySelector('#sound-mute').addEventListener('click', () => {
@@ -641,6 +739,11 @@ const cartopolyGame = (() => {
       }));
     updatePlayers();
     updateTurn();
+    if (view.you_seat !== null && !showFirstHelp(starting)) {
+      if (starting) showPieceCard();
+      if ((starting && view.you_seat === state.current_seat) ||
+          events.some(({ type, seat, bonus }) => type === 'turn_started' && seat === view.you_seat && !bonus)) pieces.cueTurn();
+    }
     refreshDecision(events, movement);
     drawSheet();
     updateClock();
@@ -660,6 +763,7 @@ const cartopolyGame = (() => {
   }
 
   function reset() {
+    hidePieceCard();
     closeSheet(false);
     pieces?.dispose();
     pieces = undefined;
@@ -679,8 +783,9 @@ const cartopolyGame = (() => {
 
   document.addEventListener('click', (event) => {
     if (!game?.isConnected) return;
-    if (game.contains(event.target) && event.target.closest('.player.is-you[data-bankrupt="false"]')) {
+    if (!event.target.closest('button') && event.target.closest('.game .player.is-you[data-bankrupt="false"]')) {
       pieces.locate();
+      showPieceCard();
       return;
     }
     const target = event.target.closest('button, .scrim');
@@ -689,6 +794,9 @@ const cartopolyGame = (() => {
     if (space !== undefined) { setSheet('property', Number(space), target); return; }
     if (deck === 'luck' || deck === 'pick') { setSheet(deck, undefined, target); return; }
     switch (action) {
+      case 'inspect': setSheet('property', Number(target.dataset.inspect), target); break;
+      case 'locate': pieces.locate(); showPieceCard(); break;
+      case 'dismiss_piece_intro': hidePieceCard(); break;
       case 'close': closeSheet(); break;
       case 'trade': if (view.you.trade_targets.length) openTrade(false, target); break;
       case 'counter_trade': if (view.you.can_counter_trade) openTrade(true, target); break;
@@ -698,7 +806,7 @@ const cartopolyGame = (() => {
       case 'debt_sheet': if (state.phase === 'debt') setSheet('debt', undefined, target); break;
       case 'bankruptcy_confirm': if (has('declare_bankruptcy')) setSheet('bankruptcy', undefined, target); break;
       case 'reclaim': cartopolyClient.send({ type: 'reclaim' }); break;
-      case 'assets': case 'market': case 'history': case 'luck': case 'pick': setSheet(action, undefined, target); break;
+      case 'assets': case 'market': case 'history': case 'luck': case 'pick': case 'help': setSheet(action, undefined, target); break;
       default: if (action && has(action)) cartopolyClient.action({ type: action });
     }
   });
@@ -740,6 +848,7 @@ const cartopolyGame = (() => {
   });
 
   window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') hidePieceCard();
     if (!active || !game?.isConnected) return;
     if (event.key === 'Escape') { event.preventDefault(); closeSheet(); }
     if (event.key !== 'Tab') return;
@@ -756,5 +865,5 @@ const cartopolyGame = (() => {
   });
 
   window.setInterval(updateClock, 250);
-  return { render, reset, setOnline, describeEvent, suspend: () => { pieces?.dispose(); closeSheet(false); } };
+  return { render, reset, setOnline, describeEvent, suspend: () => { hidePieceCard(); pieces?.dispose(); closeSheet(false); } };
 })();

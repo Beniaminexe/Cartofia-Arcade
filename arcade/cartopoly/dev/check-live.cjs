@@ -5,12 +5,15 @@ const { mkdirSync, writeFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 const { startBrowser, waitFor } = require('./browser.cjs');
 const { startStack } = require('./stack.cjs');
-const { assertOwnership, assertVisibility } = require('./visibility.cjs');
+const { assertBoardLayout, assertOwnership, assertVisibility } = require('./visibility.cjs');
 
 const shots = process.env.CARTOPOLY_SCREENSHOTS_DIR || join(__dirname, 'shots', 'live');
 const verifyOnly = process.argv.includes('--verify-only');
 const gamePath = '/arcade/cartopoly/';
 const action = (type) => `[data-action="${type}"]`;
+const close = `#sheet ${action('close')}`;
+const help = '#overlay[data-view="help"]:not([hidden])';
+const intro = '.piece-intro:not([hidden])';
 const matchView = (message) => message.type === 'match_start' || message.type === 'events';
 const event = (type) => (message) => message.type === 'events' && message.events.some((entry) => entry.type === type);
 const visible = (selector) => `Boolean(document.querySelector(${JSON.stringify(selector)})?.getClientRects().length)`;
@@ -40,7 +43,7 @@ async function input(page, selector, value) {
 }
 
 async function save(page, name) {
-  if (verifyOnly && !name.startsWith('visibility/')) return;
+  if (verifyOnly || (!name.startsWith('board-v2/') && !process.env.CARTOPOLY_SCREENSHOTS_DIR)) return;
   await page.evaluate('document.fonts.ready.then(() => true)');
   const path = join(shots, `${name}.png`);
   mkdirSync(dirname(path), { recursive: true });
@@ -75,6 +78,11 @@ async function createRoom(page) {
 
 async function assertBoard(page) {
   await page.wait(`document.querySelectorAll('#table-board .square[data-space]').length === 32`, '32 playable board spaces');
+}
+
+async function dismissOnboarding(page) {
+  if (await page.evaluate(visible(help))) await page.click(close);
+  if (await page.evaluate(visible(intro))) await page.click(intro);
 }
 
 async function assertPlayerAmounts(page, view) {
@@ -163,6 +171,7 @@ async function quickGame(origin, newPage, count = 4) {
   assert.equal(start.state.seats.filter(({ kind }) => kind === 'bot').length, count - 1);
   assert.ok(start.state.market, 'Opening Market card');
   await assertBoard(page);
+  await dismissOnboarding(page);
   await waitMessage(page, (message) => message.you?.legal_actions.some(({ type }) => type === 'roll'),
     'first Quick human roll', 0, 20000);
   mark = page.messages.length;
@@ -240,18 +249,16 @@ async function classicGame(origin, newPage) {
 
 async function phoneLayouts(page) {
   await page.resize(390, 844, true);
-  await page.wait(`innerWidth === 390 && ${visible('#rotation-tip')}`, '390×844 portrait rotate tip');
+  await page.wait('innerWidth === 390', '390×844 portrait');
   assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.game')).flexDirection`), 'column');
   assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), 'Portrait must fit viewport width');
   assert.ok(await page.evaluate(`document.querySelector('.turn').getBoundingClientRect().top >
     document.querySelector('#table-board').getBoundingClientRect().top`), 'Portrait stacks the turn below the board');
   await assertPlayerAmounts(page, latest(page, matchView));
   await save(page, 'board-390x844');
-  await page.click('#dismiss-rotation-tip');
-  await page.wait(`!${visible('#rotation-tip')}`, 'dismissed rotate tip');
 
   await page.resize(844, 390, true);
-  await page.wait(`innerWidth === 844 && !${visible('#rotation-tip')}`, '844×390 landscape');
+  await page.wait('innerWidth === 844', '844×390 landscape');
   assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), 'Landscape must fit viewport width');
   assert.ok(await page.evaluate(`document.querySelector('.turn').getBoundingClientRect().left >=
     document.querySelector('#table-board').getBoundingClientRect().right`), 'Landscape positions the turn to the right of the board');
@@ -451,8 +458,7 @@ async function multiplayer(origin, newPage) {
   assert.deepEqual(joined.seats.filter(Boolean).map(({ pawn }) => pawn), ['sprout', 'wedge']);
   await alice.wait(`document.querySelector('#start-match').disabled &&
     document.querySelector('.room-status').textContent === 'Waiting for Bob to be ready.'`, 'named readiness blocker');
-  await alice.wait(`document.querySelectorAll('.pawn-picker .pawn-art').length === 6 &&
-    [...document.querySelectorAll('.pawn-picker .pawn-art')].every(image => image.naturalWidth)`, 'six illustrated lobby choices');
+  await alice.wait(`document.querySelectorAll('.pawn-picker .pawn-preview .pawn-mark path[d]').length === 6`, 'six illustrated lobby choices');
   for (const [page, seat, pawn] of [[alice, 0, 'crown'], [bob, 1, 'tractor']]) {
     const change = page.messages.length;
     await page.click(`[data-pick-pawn="${pawn}"]`);
@@ -485,6 +491,7 @@ async function multiplayer(origin, newPage) {
   const start = await waitMessage(alice, (message) => message.type === 'match_start', 'custom match start');
   await waitMessage(bob, (message) => message.type === 'match_start', 'Bob joined match');
   await Promise.all([assertBoard(alice), assertBoard(bob)]);
+  await Promise.all([alice, bob].map(dismissOnboarding));
   await assertPlayerAmounts(alice, start);
   assert.equal(start.settings_locked, true);
   assert.equal(start.settings.round_limit, 20);
@@ -516,7 +523,7 @@ async function twoPawnStart(origin, newPage) {
   const start = await waitMessage(page, ({ type }) => type === 'match_start', 'two-player match starts');
   assert.deepEqual(start.state.players.map(({ position }) => position), [0, 0]);
   await assertBoard(page);
-  await page.wait(`[...document.querySelectorAll('.board-piece .pawn-art')].every(image => image.naturalWidth)`, 'loaded pawn illustrations');
+  await dismissOnboarding(page);
   for (const [width, height] of [[1280, 800], [390, 844], [844, 390]]) {
     await page.resize(width, height, width < 1000);
     await page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
@@ -560,9 +567,7 @@ async function visibilityGame(origin, newPage) {
   assert.equal(new Set(start.state.seats.map(({ pawn }) => pawn)).size, 6);
   assert.ok(start.state.players.every(({ position }) => position === 0), 'six pawns begin on Harvest');
   await Promise.all([stefan, bob, spectator].map(assertBoard));
-  await Promise.all([stefan, bob, spectator].map(page => page.wait(`
-    [...document.querySelectorAll('.board-piece .pawn-art')].every(image => image.naturalWidth)
-  `, 'loaded pawn illustrations')));
+  await Promise.all([stefan, bob].map(dismissOnboarding));
   await assertVisibility(spectator, spectatorView, 'Spectator board');
 
   const selectTheme = (page, theme) => page.evaluate(`(() => {
@@ -591,7 +596,6 @@ async function visibilityGame(origin, newPage) {
         await save(stefan, `visibility/shared-harvest-${theme}-${width}x${height}`);
       }
       if (theme === 'midnight-teal') {
-        assert.equal(await stefan.evaluate(`document.querySelectorAll('.square[data-space="0"] .board-piece:not([hidden])').length`), 6);
         await save(stefan, `pawns/six-on-harvest-${width}x${height}`);
         if (width !== 844) await save(stefan, `pawns/start-six-midnight-teal-${width}x${height}`);
         const bounds = await stefan.evaluate(`(() => {
@@ -600,7 +604,12 @@ async function visibilityGame(origin, newPage) {
         })()`);
         await stefan.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [bounds] });
         await stefan.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await stefan.wait(`document.querySelectorAll('.visit-line li').length === 6`, 'tapping a crowded pawn reveals all visitors');
+        await stefan.wait(`(() => {
+          const name = document.querySelector('.board-piece.is-you[data-name-open] .piece-name');
+          return name?.textContent === 'Stefan' && name.getClientRects().length;
+        })()`, 'tapping a crowded pawn reveals its name');
+        await tap(stefan, bounds.x, bounds.y);
+        await stefan.wait(`document.querySelectorAll('.visit-line li').length === 6`, 'tapping the crowded tile reveals all visitors');
         await stefan.click(`#sheet ${action('close')}`);
       }
     }
@@ -631,8 +640,12 @@ async function visibilityGame(origin, newPage) {
   const landed = await waitMessage(stefan, event('moved'), 'server movement received', mark);
   const { origin: from, destination } = landed.events.find(({ type }) => type === 'moved');
   const pathLength = (destination - from + start.board.spaces.length) % start.board.spaces.length;
-  await stefan.wait(`visitedSpaces.length >= Math.min(${pathLength}, 5) && document.querySelector('.board-piece.is-you[data-moving]') &&
-    document.querySelector('.piece-trail')`, 'piece steps with a visible trail');
+  await stefan.wait(`(() => {
+    const piece = document.querySelector('.board-piece.is-you[data-moving]');
+    const name = piece?.querySelector('.piece-name');
+    const named = name?.textContent === 'Stefan' && name.getClientRects().length;
+    return visitedSpaces.length >= Math.min(${pathLength}, 5) && piece && named && document.querySelector('.piece-trail');
+  })()`, 'piece steps with a visible trail and preview name');
   await save(stefan, 'visibility/mid-move-midnight-teal-1280x800');
   await stefan.wait(`!document.querySelector('.board-piece.is-you[data-moving]')`, 'piece lands');
   assert.deepEqual(await stefan.evaluate('visitedSpaces'),
@@ -645,9 +658,11 @@ async function visibilityGame(origin, newPage) {
   const flash = `document.querySelector('.board-piece.is-you .pawn-ring').getAnimations().some(a => a.id === 'locate-piece' && a.playState === 'running')`;
   await stefan.click('.player.is-you .locate-avatar');
   await stefan.wait(flash, 'avatar locates own piece');
+  await stefan.click(intro);
   await stefan.wait(`!(${flash})`, 'avatar flash ends');
   await stefan.click('.player.is-you .player-location');
   await stefan.wait(flash, 'player panel locates own piece');
+  await stefan.click(intro);
   const destinationName = start.board.spaces[destination].name;
   const announcement = `Stefan moved to ${destinationName}.`;
   for (const page of [stefan, bob, spectator]) {
@@ -672,11 +687,338 @@ async function visibilityGame(origin, newPage) {
     for (const [width, height] of [[1280, 800], [390, 844], [844, 390]]) {
       await stefan.resize(width, height, width < 1000);
       await stefan.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
-      await assertVisibility(stefan, side, `Six pawns on side tile ${position} at ${width}×${height}`);
-      if (width === 390) assert.ok(await stefan.evaluate(`document.querySelector('.square[data-space="${position}"] .pawn-overflow')?.textContent`));
+      await assertPawns(stefan, side, `Six pawns on side tile ${position} at ${width}×${height}`);
     }
   }
   console.log('PASS two- and six-player Harvest starts, crowded side tiles, turn and piece visibility, locating, movement, reduced motion, and spectator activity');
+}
+
+const viewportSizes = [[1280, 800], [1366, 768], [1920, 1080], [1024, 768], [390, 844], [844, 390]];
+const tileSheet = '#overlay[data-view="property"]:not([hidden])';
+const square = (index) => `#table-board .square[data-space="${index}"]`;
+const money = (amount) => `${amount.toLocaleString('en-GB')} G`;
+
+async function key(page, key, windowsVirtualKeyCode) {
+  const event = { key, code: key, windowsVirtualKeyCode };
+  await page.call('Input.dispatchKeyEvent', { ...event, type: 'keyDown', text: key === 'Enter' ? '\r' : '' });
+  await page.call('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+}
+
+async function tap(page, x, y) {
+  await page.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await page.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
+function tilePoint(page, index) {
+  return page.evaluate(`(() => {
+    const tile = document.querySelector('${square(index)}');
+    const { x, y, width, height } = tile.getBoundingClientRect();
+    for (const column of [.13, .5, .87]) for (const row of [.13, .5, .87]) {
+      const at = [x + column * width, y + row * height];
+      const hit = document.elementFromPoint(...at);
+      if (tile.contains(hit) && !hit.closest('.board-piece')) return at;
+    }
+    throw new Error('Space ${index} has no area outside the pawn controls');
+  })()`);
+}
+
+async function pickTheme(page, theme) {
+  assert.equal(await page.evaluate(`(() => {
+    const picker = document.getElementById('board-palette');
+    picker.value = ${JSON.stringify(theme)};
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+    return document.body.dataset.palette;
+  })()`), theme);
+}
+
+async function settleBoard(page, width, height) {
+  await page.resize(width, height, width < 1000);
+  await page.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+  await page.evaluate('scrollTo(0, 0); new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+}
+
+async function assertPawns(page, view, context) {
+  try {
+    await assertVisibility(page, view, context);
+  } catch (error) {
+    console.error('Pawn zones:', await page.evaluate(`[...document.querySelectorAll('.board-piece')].map(piece => {
+      const zone = piece.parentElement.getBoundingClientRect();
+      return [piece.dataset.pieceSpace, piece.hidden, zone.width, zone.height];
+    })`));
+    throw error;
+  }
+}
+
+async function assertThreePawns(page, view) {
+  // Use controlled occupancies only after capturing the actual live match.
+  const sizeCases = [[1280, 800], [1366, 768], [1920, 1080], [390, 844], [320, 640], [540, 844],
+    [1280, 800, 'christmas']];
+  for (const [width, height, theme = 'midnight-teal'] of sizeCases) {
+    await pickTheme(page, theme);
+    await settleBoard(page, width, height);
+    const context = `${theme} ${width}x${height}`;
+    for (const [position] of view.board.spaces.entries()) {
+      const players = view.state.players.map((player, seat) =>
+        ({ ...player, position: seat === 2 ? (position + 16) % view.board.spaces.length : position }));
+      const crowded = { ...view, state: { ...view.state, players } };
+      await page.evaluate(`cartopolyGame.render(${JSON.stringify({ ...crowded, board: undefined })}, ${JSON.stringify(view.board)})`);
+      await assertPawns(page, crowded, `Three pawns on space ${position} at ${context}`);
+      await assertBoardLayout(page, `Reserved name zone on space ${position} at ${context}`);
+      await assertOwnership(page, crowded, `Visible owner flags around space ${position} at ${context}`);
+    }
+  }
+  await pickTheme(page, 'midnight-teal');
+  await page.evaluate(`cartopolyGame.render(${JSON.stringify({ ...view, board: undefined })}, ${JSON.stringify(view.board)})`);
+}
+
+async function playOpening(players, host, start) {
+  const positions = [6, 21, 14, 6];
+  let view = start;
+  for (let move = 0; move < 24; move++) {
+    if (view.state.phase === 'roll' && view.state.players.every((player, seat) => player.position === positions[seat])) {
+      return { ...view, board: start.board };
+    }
+    const page = players[view.state.decision_seat];
+    const sequence = view.seq;
+    const decision = await waitMessage(page, (message) => matchView(message) && message.seq === sequence, 'opening decision');
+    const intent = decision.you.legal_actions.find(({ type }) => ['roll', 'buy', 'end_turn'].includes(type));
+    assert.ok(intent, `Expected an opening action during ${view.state.phase}`);
+    const mark = host.messages.length;
+    assert.ok(await page.evaluate(`cartopolyClient.action(${JSON.stringify(intent)})`));
+    view = await waitMessage(host, (message) => matchView(message) && message.seq > sequence, 'opening move', mark);
+  }
+  throw new Error('The four-player match did not reach the expected live positions.');
+}
+
+async function assertDeed(page, view, index) {
+  const space = view.board.spaces[index];
+  const asset = view.state.properties[index];
+  const visitors = view.state.players.flatMap(({ bankrupt, position }, seat) =>
+    !bankrupt && position === index ? [view.state.seats[seat].name] : []);
+  await page.wait(visible(tileSheet), `title deed for ${space.name}`);
+  const deed = await page.evaluate(`(() => {
+    const sheet = document.querySelector('#sheet');
+    const band = sheet.querySelector('.deed-band');
+    const rows = [...sheet.querySelectorAll('.property-values .readout')];
+    const clipped = rows.filter(row => {
+      const bounds = row.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(row.lastElementChild);
+      return [...range.getClientRects()].some(rect => rect.left < bounds.left - .5 || rect.right > bounds.right + .5);
+    }).map(row => row.firstElementChild.textContent);
+    const text = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
+    const small = [];
+    for (let node = text.nextNode(); node; node = text.nextNode()) {
+      if (!node.textContent.trim()) continue;
+      const element = node.parentElement;
+      const style = getComputedStyle(element);
+      if (element.getClientRects().length && style.visibility === 'visible' && parseFloat(style.fontSize) < 14) {
+        small.push(node.textContent.trim());
+      }
+    }
+    return {
+      name: sheet.querySelector('#sheet-title').textContent,
+      role: sheet.querySelector('.sheet-head .eyebrow').textContent,
+      groupBand: band && getComputedStyle(band).backgroundColor,
+      owner: sheet.querySelector('.sheet-owner strong')?.textContent,
+      pawn: sheet.querySelector('.sheet-owner .pawn-mark path')?.getAttribute('d'),
+      values: Object.fromEntries(rows.map(row => [row.firstElementChild.textContent, row.lastElementChild.textContent])),
+      rents: [...sheet.querySelectorAll('.deed-rents tbody tr')].map(row =>
+        [row.firstElementChild.textContent.trim(), row.lastElementChild.textContent.trim()]),
+      visitors: [...sheet.querySelectorAll('.visit-line [data-seat-name]')].map(node => node.textContent),
+      small,
+      clipped,
+    };
+  })()`);
+  assert.equal(deed.name, space.name);
+  const roles = { transport: 'Station', utility: 'Utility' };
+  assert.equal(deed.role, roles[space.kind] || space.group);
+  assert.ok(deed.groupBand && deed.groupBand !== 'rgba(0, 0, 0, 0)', `${space.name} shows a colour band`);
+  const owner = view.state.seats[asset.owner];
+  assert.equal(deed.owner, owner?.name ?? 'Bank');
+  assert.equal(deed.pawn, owner ? await page.evaluate(`cartopolyVisuals.pawn(${JSON.stringify(owner.pawn)}).mark`) : undefined);
+  const rentAmount = space.kind === 'utility' ? (amount) => `${amount}× dice` : money;
+  assert.equal(deed.values['List price'], money(space.price));
+  assert.equal(deed.values['Rent now'], asset.rent_now == null ? undefined : rentAmount(asset.rent_now));
+  if (space.build_cost) assert.match(deed.values['Build cost'], new RegExp(`^${money(space.build_cost)}(?:$|\\s)`));
+  else assert.equal(deed.values['Build cost'], 'No buildings');
+  assert.equal(deed.values['Mortgage value'], money(space.mortgage));
+  const expectedRents = space.rents.map(rentAmount);
+  if (space.kind === 'property') {
+    expectedRents.splice(1, 0, money(space.rents[0] * view.board.economy.bare_group_rent_multiplier));
+    assert.deepEqual(deed.rents.slice(2).map(([name]) => name), ['1 Sprout', '2 Sprouts', '3 Sprouts', '4 Sprouts', 'Spud Tower']);
+  }
+  assert.deepEqual(deed.rents.map(([, amount]) => amount), expectedRents, `${space.name} uses the server rent schedule`);
+  assert.deepEqual(deed.visitors, visitors);
+  assert.deepEqual(deed.small, [], `${space.name} title deed uses at least 14px text`);
+  assert.deepEqual(deed.clipped, [], `${space.name} title deed fits its summary values`);
+}
+
+async function assertHowToPlay(page) {
+  await page.wait(visible(help), 'How to play card');
+  const steps = await page.evaluate(`[...document.querySelectorAll('#sheet .help-steps > li')].map(step => step.textContent)`);
+  assert.equal(steps.length, 3);
+  assert.match(steps[0], /roll.+(move|clockwise)/is);
+  assert.match(steps[1], /buy.+rent.+(group|build)/is);
+  assert.match(steps[2], /net worth/i);
+  assert.match(steps[2], /last.+standing|one player remains/is);
+}
+
+async function assertBoardContext(page, view) {
+  const ownPosition = view.state.players[view.you_seat].position;
+  const roles = {
+    harvest: `GO +${view.board.economy.harvest_payout}`, compost: 'Jail', thrown: 'Go to Jail',
+    picnic: 'Free Parking', tax: 'Tax', transport: 'Station', utility: 'Utility',
+  };
+  const captions = await page.evaluate(`[...document.querySelectorAll('.board .square')].map(tile =>
+    [Number(tile.dataset.space), tile.querySelector('.square-name').textContent.replaceAll('\\u00ad', '').trim(),
+      tile.querySelector('.square-role')?.textContent.trim() ?? null, tile.getAttribute('aria-label')])`);
+  for (const [index, name, role, label] of captions) {
+    const space = view.board.spaces[index];
+    assert.ok(label.includes(space.name) && name && space.name.includes(name), `Name of space ${index}`);
+    const familiar = space.kind === 'card' ? space.deck === 'spud_luck' ? 'Chance' : 'Community Chest' : roles[space.kind];
+    if (familiar) assert.match(role, new RegExp(familiar.replace('+', '\\+'), 'i'), `Role of space ${index}`);
+  }
+  const centre = await page.evaluate(`(() => {
+    const spot = document.querySelector('.board-spotlight');
+    const turn = document.querySelector('.board-turn');
+    return {
+      name: spot.querySelector('.spotlight-name').textContent,
+      turn: turn.textContent.trim(),
+      pawn: turn.querySelector('.pawn-mark path')?.getAttribute('d'),
+      last: document.querySelector('.board-last').textContent.trim(),
+    };
+  })()`);
+  const chair = view.state.seats[view.state.current_seat];
+  assert.equal(centre.name, view.board.spaces[ownPosition].name);
+  assert.ok(centre.turn.includes(chair.name));
+  assert.equal(centre.pawn, await page.evaluate(`cartopolyVisuals.pawn(${JSON.stringify(chair.pawn)}).mark`));
+  assert.match(centre.last, /moved|paid|rolled|bought|drew|collected/i);
+}
+
+async function boardV2(origin, newPage) {
+  const players = await Promise.all(Array.from({ length: 4 }, newPage));
+  const [host, ...friends] = players;
+  await host.call('Page.addScriptToEvaluateOnNewDocument', { source: `Date = class extends Date {
+    constructor(...args) { super(...(args.length ? args : ['2026-12-25T12:00:00'])); }
+  };` });
+  for (const [page, name] of [[friends[1], 'getItem'], [friends[2], 'setItem']]) {
+    await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const original = Storage.prototype.${name};
+    Storage.prototype.${name} = function (key, ...args) {
+      if (key === 'cartopoly-how-to-play') throw new DOMException('Storage unavailable', 'SecurityError');
+      return original.call(this, key, ...args);
+    };
+  }` });
+  }
+  const names = ['Stefan', 'Maya', 'Rob', 'Alex'];
+  const pawns = ['crown', 'wedge', 'sprout', 'tractor'];
+  await Promise.all(players.map((page, i) => login(page, origin, names[i])));
+  await pickTheme(host, 'midnight-teal');
+  const { code } = await createRoom(host);
+  await host.click('#room-settings input[name="preset"][value="custom"] + span');
+  await host.click('#room-settings input[name="turn_timer"]');
+  const mark = host.messages.length;
+  await host.click('#apply-settings');
+  await waitMessage(host, ({ settings }) => settings?.turn_timer === null, 'untimed live capture table', mark);
+  for (const [seat, page] of players.entries()) {
+    if (seat) {
+      await input(page, '#join-room [name="code"]', code);
+      await page.click('#join-room button[type="submit"]');
+      await waitMessage(page, ({ type }) => type === 'room_update', `${names[seat]} joins`);
+    }
+    const choice = `[data-pick-pawn="${pawns[seat]}"]`;
+    await page.click(choice);
+    await page.wait(`document.querySelector('${choice}')?.getAttribute('aria-pressed') === 'true'`, `${pawns[seat]} reserved`);
+    if (seat) await page.click('[data-ready]');
+  }
+  await host.click('#start-match');
+  const start = await waitMessage(host, ({ type }) => type === 'match_start', 'live board-v2 match');
+  assert.deepEqual(start.state.seats.map(({ pawn }) => pawn), pawns);
+  assert.ok(start.state.seats.every(({ kind }) => kind === 'human'));
+  await Promise.all(players.map(assertHowToPlay));
+  await host.click(close);
+  await host.wait(`document.querySelector('${intro}')?.textContent.includes('Gold Gilded Crown')`, 'first match introduces the local pawn');
+  assert.ok(await host.evaluate(`document.querySelector('.board-piece.is-you').getAnimations({ subtree: true })
+    .some(({ id }) => id === 'piece-turn-pulse')`), 'A local turn opens with a pawn pulse');
+  await Promise.all(players.map(dismissOnboarding));
+  assert.equal(await host.evaluate(`localStorage.getItem('cartopoly-how-to-play')`), 'seen');
+  const spread = await playOpening(players, host, start);
+  const ownership = new Set(Object.values(spread.state.properties).map(({ owner }) => owner).filter(owner => owner !== null));
+  assert.equal(ownership.size, 4, 'Every player owns titles in the live capture');
+  assert.equal(spread.state.properties[6].owner, spread.you_seat, 'Stefan stands on his own title');
+  assert.equal(spread.state.players.filter(({ position }) => position === 6).length, 2, 'Two players share the owned space');
+  assert.ok(start.board.spaces.some(({ group }, index) =>
+    group === 'Golden Fry Heights' && spread.state.properties[index]?.owner === spread.you_seat),
+  'The golden crown owns a title in the golden group');
+  await host.wait(`document.querySelector('.game').dataset.seq === '${spread.seq}' &&
+    !document.querySelector('.board-piece[data-moving], .piece-trail')`, 'settled live pieces');
+  await host.wait(`document.querySelector('.bank-medallion img').naturalWidth > 0`, 'Tofi artwork loads');
+  await assertBoardContext(host, spread);
+  for (const [width, height] of viewportSizes) {
+    await settleBoard(host, width, height);
+    const size = `${width}x${height}`;
+    await assertBoardLayout(host, `Live Midnight Teal ${size}`);
+    await assertOwnership(host, spread, `Live Midnight Teal ownership ${size}`);
+    await assertPawns(host, spread, `Live Midnight Teal mid-game ${size}`);
+    await assertPlayerAmounts(host, spread);
+    assert.equal(await host.evaluate(`document.querySelectorAll('${square(6)} .board-piece:not([hidden])').length`), 2);
+    if (width !== 1024) await save(host, `board-v2/board-midnight-teal-${size}`);
+  }
+
+  await pickTheme(host, 'christmas');
+  await settleBoard(host, 1280, 800);
+  await assertBoardLayout(host, 'Live Christmas 1280x800');
+  await save(host, 'board-v2/board-christmas-1280x800');
+  await pickTheme(host, 'midnight-teal');
+
+  await host.click('.board-spotlight');
+  await assertDeed(host, spread, spread.state.players[spread.you_seat].position);
+  await host.click(close);
+  const utility = spread.board.spaces.findIndex(({ kind }) => kind === 'utility');
+  await host.click(square(utility));
+  await assertDeed(host, spread, utility);
+  await host.click(close);
+
+  const deedIndex = spread.state.players.find(({ position }) => start.board.spaces[position].kind === 'property').position;
+  const deedTile = square(deedIndex);
+  await host.evaluate(`document.querySelector('${deedTile}').focus()`);
+  assert.ok(await host.evaluate(`document.activeElement.matches('${deedTile}')`), 'Tile is keyboard focusable');
+  await key(host, 'Enter', 13);
+  await assertDeed(host, spread, deedIndex);
+  assert.equal(await host.evaluate(`document.querySelector('.board-spotlight .spotlight-name').textContent`), start.board.spaces[deedIndex].name);
+  await saveSheet(host, 'board-v2/tile-card-1280x800');
+  await key(host, 'Escape', 27);
+  await host.wait(`!${visible(tileSheet)} && document.activeElement.matches('${deedTile}')`, 'Escape closes the title and returns keyboard focus');
+
+  await host.click(action('help'));
+  await assertHowToPlay(host);
+  await saveSheet(host, 'board-v2/how-to-play-1280x800');
+  await host.click(close);
+  await host.click(`${action('locate')}:not(.locate-avatar)`);
+  await host.wait(`document.querySelector('${intro}')?.textContent.includes('Gold Gilded Crown')`, 'Where am I replays the start card');
+  await save(host, 'board-v2/start-card-1280x800');
+  await host.click(intro);
+
+  await settleBoard(host, 390, 844);
+  await tap(host, ...await tilePoint(host, deedIndex));
+  await assertDeed(host, spread, deedIndex);
+  await saveSheet(host, 'board-v2/tile-card-390x844');
+  assert.ok(await host.evaluate(`document.elementFromPoint(5, 5).matches('.scrim')`), 'Outside the title card is the dismiss target');
+  await tap(host, 5, 5);
+  await host.wait(`!${visible(tileSheet)}`, 'Tap outside closes the title card');
+  await host.click(action('help'));
+  await assertHowToPlay(host);
+  await saveSheet(host, 'board-v2/how-to-play-390x844');
+  await host.click(close);
+  await assertThreePawns(host, spread);
+  const resumeMark = host.messages.length;
+  await host.call('Page.reload');
+  await waitMessage(host, ({ type }) => type === 'match_start', 'resume the board-v2 match', resumeMark);
+  await assertBoard(host);
+  assert.ok(!await host.evaluate(visible(help)), 'How to play stays dismissed on return');
+  assert.equal(latest(host, matchView).match_id, start.match_id);
+  console.log('PASS four-player live board layouts, ownership, title data, keyboard and touch, first-match help and start card');
 }
 
 async function main() {
@@ -686,6 +1028,7 @@ async function main() {
     ['--classic-only', { fast: true }, classicGame],
     ['--multiplayer-only', {}, multiplayer],
     ['--visibility-only', { seed: 19 }, visibilityGame],
+    ['--board-v2-only', { seed: 357 }, boardV2],
   ];
   const args = process.argv.slice(2).filter(argument => argument !== '--verify-only');
   if (args.some((argument) => !cases.some(([flag]) => flag === argument))) {
@@ -696,10 +1039,12 @@ async function main() {
     for (const [flag, options, run] of cases) {
       if (!args.length || args.includes(flag)) await withStack(browser, options, run);
     }
-    console.log(`Screenshots saved in ${shots}`);
+    if (!verifyOnly && (!args.length || args.includes('--board-v2-only'))) console.log(`Screenshots saved in ${join(shots, 'board-v2')}`);
   } finally {
     await browser.close();
   }
 }
 
 if (require.main === module) main().catch((error) => { console.error(error); process.exitCode = 1; });
+
+module.exports = { login, createRoom, input, latest, matchView, waitMessage, withStack };

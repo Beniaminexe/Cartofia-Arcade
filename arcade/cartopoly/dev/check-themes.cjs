@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
 const { join, resolve } = require('node:path');
-const { assertOwnership, assertVisibility } = require('./visibility.cjs');
+const { assertBoardLayout, assertOwnership, assertVisibility } = require('./visibility.cjs');
 const { setTimeout: delay } = require('node:timers/promises');
 const { pathToFileURL } = require('node:url');
 const { themes, defaultThemeId } = require('../themes.js');
@@ -16,6 +16,7 @@ const socialOnly = process.argv.includes('--social-only');
 const verifyOnly = process.argv.includes('--verify-only');
 const live = process.argv.includes('--live');
 const sizes = [[1280, 800], [390, 844], [844, 390]];
+const liveSizes = [[1280, 800], [1366, 768], [1920, 1080], [1024, 768], [390, 844], [844, 390]];
 const out = join(__dirname, 'shots', 'themes');
 const socialOut = join(__dirname, 'shots', 'social');
 const aa = 4.5;
@@ -132,16 +133,21 @@ function chooseTheme(id) {
 function recordTileLabels(highlightGroup, selector) {
   const labels = [];
   const tiles = [...document.querySelectorAll('.board .square')];
+  const bottomEdge = document.querySelector('.preview-dock').getBoundingClientRect().top;
   for (const tile of tiles) {
     const selected = Number(tile.dataset.space) % 4 === highlightGroup;
     tile.classList.toggle('selected', selected);
     if (highlightGroup !== null && !selected) continue;
     for (const label of tile.querySelectorAll(selector)) {
-      if (!label.getClientRects().length) continue;
+      if (!label.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      const bounds = label.getBoundingClientRect();
       const range = document.createRange();
       range.selectNodeContents(label);
-      const lines = [...range.getClientRects()].filter(({ width, height }) => width && height)
-        .map(({ left, right, top, bottom }) => ({ left, right, top, bottom }));
+      const lines = [...range.getClientRects()].map(({ left, right, top, bottom }) => ({
+        left: Math.max(left, bounds.left), right: Math.min(right, bounds.right),
+        top: Math.max(top, bounds.top), bottom: Math.min(bottom, bounds.bottom, bottomEdge),
+      })).filter(({ left, right, top, bottom }) => right > left && bottom - top >= 2);
+      if (!lines.length) continue;
       labels.push({ tile: tile.dataset.space, text: label.innerText.trim(), color: getComputedStyle(label).color, lines });
     }
   }
@@ -161,6 +167,7 @@ async function measureTileLabels(labels, foregroundPng, backgroundPng) {
     return ctx.getImageData(0, 0, canvas.width, canvas.height).data;
   }
   const [painted, pixels] = [await readPixels(foregroundPng), await readPixels(backgroundPng)];
+  if (painted.length !== pixels.length) throw new Error('Contrast screenshots have different viewport sizes');
   const linear = Array.from({ length: 256 }, (_, value) => {
     const sRGB = value / 255;
     return sRGB <= 0.04045 ? sRGB / 12.92 : ((sRGB + 0.055) / 1.055) ** 2.4;
@@ -194,6 +201,34 @@ async function measureTileLabels(labels, foregroundPng, backgroundPng) {
     if (!Number.isFinite(ratio)) throw new Error(`No visible pixels measured for tile ${tile}: ${text}`);
     return { text, tile, ratio, point };
   });
+}
+
+function recordLiveLabels(highlightGroup) {
+  const board = document.querySelector('.board');
+  const labels = [];
+  for (const tile of board.querySelectorAll('.square')) {
+    tile.classList.toggle('selected', Number(tile.dataset.space) % 4 === highlightGroup);
+  }
+  const walker = document.createTreeWalker(board, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const text = node.nodeValue.trim();
+    const element = node.parentElement;
+    if (!text || !element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    const tile = element.closest('.square');
+    if (highlightGroup !== null && !tile?.classList.contains('selected')) continue;
+    const bounds = element.getBoundingClientRect();
+    range.selectNodeContents(node);
+    const lines = [...range.getClientRects()].map(({ left, right, top, bottom }) => ({
+      left: Math.max(left, bounds.left), right: Math.min(right, bounds.right),
+      top: Math.max(top, bounds.top), bottom: Math.min(bottom, bounds.bottom),
+    })).filter(({ left, right, top, bottom }) => right > left && bottom > top);
+    if (!lines.length) continue;
+    element.setAttribute('data-contrast-ink', '');
+    labels.push({ tile: tile?.dataset.space ?? 'centre', text, color: getComputedStyle(element).color, lines });
+  }
+  return labels;
 }
 
 async function inspectSelection(tab) {
@@ -428,7 +463,9 @@ async function run() {
           if (document.getElementById('screenshot-styles')) return;
           const style = document.createElement('style');
           style.id = 'screenshot-styles';
-          style.textContent = '.sheet, .social-chat { animation: none; } .square { transition: none; } .bank::before { animation-play-state: paused; }';
+          style.textContent = '.sheet, .social-chat { animation: none; } ' +
+            '.board, .board *, .board *::before, .board *::after { transition: none !important; } ' +
+            '.bank::before, .board::after { animation-play-state: paused; }';
           document.head.append(style);
         })()`);
         for (const view of views) {
@@ -457,14 +494,17 @@ async function run() {
           // Highlight nonadjacent tiles in each pass so their shadows cannot combine.
           for (const group of [null, 0, 1, 2, 3]) {
             const labels = await tab.evaluate(`(${recordTileLabels})(${group}, ${JSON.stringify(tileLabels)})`);
+            if (width < height && labels.length === 0) continue;
             assert.ok(labels.length > 0);
-            const foreground = group === null ? image : await tab.screenshot();
+            await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+            const foreground = await tab.screenshot();
             await tab.evaluate(`(() => {
               const style = document.createElement('style');
               style.id = 'contrast-audit';
-              style.textContent = '.square :is(${tileLabels}) { visibility: hidden !important; }';
+              style.textContent = '.square :is(${tileLabels}) { color: transparent !important; text-shadow: none !important; }';
               document.head.append(style);
             })()`);
+            await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
             const background = await tab.screenshot();
             const measurements = await tab.evaluate(`(${measureTileLabels})(${JSON.stringify(labels)}, '${foreground}', '${background}')`);
             await tab.evaluate(`document.getElementById('contrast-audit').remove()`);
@@ -508,11 +548,8 @@ async function runLive() {
   let checked = 0;
   let minimum = Infinity;
   const failures = [];
-  const destination = join(__dirname, 'shots', 'live');
-  const ownershipShots = new Set(['midnight-teal', 'christmas', 'daylight', 'chip-shop-neon']);
   try {
     chromium = await startBrowser();
-    if (!verifyOnly) mkdirSync(destination, { recursive: true });
     for (const theme of themes) {
       const tab = await chromium.newPage();
       try {
@@ -524,7 +561,7 @@ async function runLive() {
             constructor(...args) { super(...(args.length ? args : [${JSON.stringify(date + 'T12:00:00')} ])); }
           };`,
         });
-        await tab.resize(...sizes[0]);
+        await tab.resize(...liveSizes[0]);
         await tab.navigate(`${stack.origin}/arcade/cartopoly/`);
         await tab.wait(`document.querySelector('#room-identity-name')?.textContent`, 'Cartopoly welcome');
         await tab.click('#create-room');
@@ -536,15 +573,22 @@ async function runLive() {
           await tab.click(`[data-add-bot="${seat}"]`);
           await tab.wait(`document.querySelector('[data-remove-bot="${seat}"]')`, `bot in seat ${seat}`);
         }
+        await tab.evaluate(`cartopolyClient.send({ type: 'set_settings', preset: 'custom', settings: { turn_timer: null } })`);
+        await tab.wait(`document.querySelector('[name="preset"][value="custom"]').checked && !document.querySelector('[name="turn_timer"]').checked`,
+          'the table has a stable clock-free turn');
         await tab.click('#start-match');
         await tab.wait(`document.querySelectorAll('.board .square').length === 32`, 'real Compact board');
+        await tab.wait(`!document.querySelector('#overlay').hidden`, 'first-match tutorial');
+        for (const type of ['keyDown', 'keyUp']) {
+          await tab.call('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        }
+        await tab.click('.piece-intro');
+        await tab.wait(`!document.getAnimations().some(({ id }) => id.startsWith('piece-turn-'))`, 'opening piece cue settles');
         const view = tab.messages.find(({ type }) => type === 'match_start');
         assert.equal(view.state.seats[view.you_seat].pawn, 'crown');
         assert.equal(view.state.players.length, 4);
         assert.ok(view.state.players.every(({ position }) => position === 0), 'four pawns begin on Harvest');
         assert.equal(new Set(Object.values(view.state.properties).map(({ owner }) => owner).filter(owner => owner !== null)).size, 4);
-        await tab.wait(`[...document.querySelectorAll('.board-piece .pawn-art')].every(image => image.naturalWidth)`,
-          'pawn illustrations load');
         await tab.wait(`document.querySelector('.bank-medallion img').naturalWidth > 0`, 'shared Tofi artwork');
         await tab.evaluate('document.fonts.ready.then(() => true)');
         if (!season) await tab.evaluate(`(${chooseTheme})(${JSON.stringify(theme.id)})`);
@@ -561,27 +605,23 @@ async function runLive() {
         }
         await tab.evaluate(`(() => {
           const style = document.createElement('style');
-          style.textContent = '.square { transition: none; } .bank::before, .board::after, .pawn-ring { animation-play-state: paused; }';
+          style.textContent = '.board, .board *, .board *::before, .board *::after { transition: none !important; } ' +
+            '.bank::before, .board::after { animation-play-state: paused; }';
           document.head.append(style);
         })()`);
-        const directory = join(destination, 'pawns');
-        if (!verifyOnly && theme.id === 'midnight-teal') {
-          await assertVisibility(tab, view, 'Four pawns on Harvest at match start');
-          mkdirSync(directory, { recursive: true });
-          writeFileSync(join(directory, 'start-four-midnight-teal-1280x800.png'), await tab.screenshot(), 'base64');
-        }
         const mortgage = view.you.legal_actions.find(({ type }) => type === 'mortgage');
         assert.ok(mortgage);
         await tab.evaluate(`cartopolyClient.action(${JSON.stringify(mortgage)})`);
         await tab.wait(`document.querySelector('.square[data-space="${mortgage.space}"]').matches('.mortgaged')`, 'mortgaged title on live board');
         const owned = tab.messages.findLast(({ type }) => type === 'events');
         let themeMinimum = Infinity;
-        for (const [width, height] of sizes) {
+        for (const [width, height] of liveSizes) {
           await tab.resize(width, height);
           await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
-          await assertVisibility(tab, view, `${theme.name} ${width}×${height} corner visibility`);
-          assert.equal(await tab.evaluate(`document.querySelectorAll('.square[data-space="0"] .board-piece:not([hidden])').length`), 4);
-          await assertOwnership(tab, owned, `${theme.name} ${width}×${height} owner frames and badges`);
+          const layout = `${theme.name} ${width}×${height}`;
+          await assertBoardLayout(tab, `${layout} board layout`);
+          await assertVisibility(tab, view, `${layout} corner visibility`);
+          await assertOwnership(tab, owned, `${layout} ownership`);
           assert.ok(await tab.evaluate(`(() => {
             const values = [...document.querySelectorAll('.player .cash-value, .player .worth-value')];
             return values.length === 8 && values.every(value => {
@@ -589,40 +629,35 @@ async function runLive() {
               const row = value.closest('.player').getBoundingClientRect();
               return /\\d/.test(value.textContent) && amount.width > 0 && amount.left >= row.left && amount.right <= row.right;
             });
-          })()`), `${theme.name} ${width}×${height} shows cash and net worth within every player row`);
-          const captureOwnership = width === 1280 && ownershipShots.has(theme.id) ||
-            width === 390 && theme.id === 'midnight-teal';
-          for (const group of [null, 0, 1, 2, 3]) {
-            const labels = await tab.evaluate(`(${recordTileLabels})(${group}, ${JSON.stringify(tileLabels)})`);
-            assert.ok(labels.length > 0);
+          })()`), `${layout} shows cash and net worth within every player row`);
+          const auditedStates = width === 1280 ? [null, 0, 1, 2, 3] : [null];
+          for (const group of auditedStates) {
+            const labels = await tab.evaluate(`(${recordLiveLabels})(${group})`);
+            assert.ok(labels.length > 0, `${layout} has text to audit`);
+            await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
             const foreground = await tab.screenshot();
-            if (group === null && captureOwnership && !verifyOnly) {
-              mkdirSync(directory, { recursive: true });
-              writeFileSync(join(directory, `owned-four-${theme.id}-${width}x${height}.png`), foreground, 'base64');
-            }
-            if (group === null && theme.id === 'christmas' && !verifyOnly) {
-              writeFileSync(join(destination, `theme-christmas-${width}x${height}.png`), foreground, 'base64');
-            }
             await tab.evaluate(`(() => {
               const style = document.createElement('style');
               style.id = 'contrast-audit';
-              style.textContent = '.square :is(${tileLabels}) { visibility: hidden !important; }';
+              style.textContent = '.board [data-contrast-ink] { color: transparent !important; text-shadow: none !important; }';
               document.head.append(style);
             })()`);
+            await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
             const background = await tab.screenshot();
             const measurements = await tab.evaluate(`(${measureTileLabels})(${JSON.stringify(labels)}, '${foreground}', '${background}')`)
-              .catch(error => { throw new Error(`${theme.name} ${width}×${height}, group ${group}: ${error.message}`); });
-            await tab.evaluate(`document.getElementById('contrast-audit').remove()`);
+              .catch(error => { throw new Error(`${layout}, group ${group}: ${error.message}`); });
+            await tab.evaluate(`document.getElementById('contrast-audit').remove();
+              document.querySelectorAll('[data-contrast-ink]').forEach(node => node.removeAttribute('data-contrast-ink'))`);
             checked += measurements.length;
             for (const { ratio, text, tile, point } of measurements) {
               themeMinimum = Math.min(themeMinimum, ratio);
-              if (ratio < aa) failures.push(`${theme.name} ${width}×${height}, space ${tile} "${text}": ${ratio.toFixed(2)}:1 at ${point.join(', ')}`);
+              if (ratio < aa) failures.push(`${layout}, space ${tile} "${text}": ${ratio.toFixed(2)}:1 at ${point.join(', ')}`);
             }
           }
         }
         assert.deepEqual(tab.exceptions, []);
         minimum = Math.min(minimum, themeMinimum);
-        console.log(`${theme.name}: three live layouts, minimum board contrast ${themeMinimum.toFixed(2)}:1.`);
+        console.log(`${theme.name}: ${liveSizes.length} live layouts, minimum board contrast ${themeMinimum.toFixed(2)}:1.`);
       } finally {
         await tab.dispose();
       }

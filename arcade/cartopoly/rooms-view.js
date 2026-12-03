@@ -216,12 +216,12 @@ const cartopolyRooms = (() => {
   }
 
   function pawnPicker(list) {
-    const { pieces, pawnArt, pawnMark, pawnStyle } = cartopolyVisuals;
+    const { pieces, pieceFace, pawnStyle } = cartopolyVisuals;
     list.innerHTML = pieces.map((pawn) => `<button type="button" class="pawn-choice" data-pick-pawn="${pawn.id}"
       style="${pawnStyle(pawn)}" aria-pressed="false" aria-disabled="true"
       aria-labelledby="pawn-name-${pawn.id}" aria-describedby="pawn-holder-${pawn.id}">
-      <span class="pawn-preview" aria-hidden="true">${pawnArt(pawn)}</span>
-      <strong id="pawn-name-${pawn.id}">${pawnMark(pawn)}${pawn.piece}</strong>
+      <span class="pawn-preview" aria-hidden="true">${pieceFace(pawn)}</span>
+      <strong id="pawn-name-${pawn.id}">${pawn.piece}</strong>
       <span class="pawn-holder" id="pawn-holder-${pawn.id}"></span>
     </button>`).join('');
     list.addEventListener('click', (event) => {

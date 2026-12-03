@@ -36,7 +36,7 @@ const spaces = [
   { name: 'Mash Hall', group: 'mash', art: 'hall', price: 220, rent: 22, owner: 1 },
   { name: 'Gnocchi Terrace', group: 'riviera', art: 'terrace', price: 240, rent: 24, owner: 1 },
   { name: 'Rösti Promenade', group: 'riviera', art: 'promenade', price: 260, rent: 26, owner: 5 },
-  { name: 'Thrown in the Compost', label: 'Thrown in|the Compost', kind: 'compost', art: 'thrown', note: 'Move straight to Stuck in the Compost. Skip the Harvest payout.' },
+  { name: 'Thrown in the Compost', kind: 'compost', rulesKind: 'thrown', art: 'thrown', note: 'Move straight to Stuck in the Compost. Skip the Harvest payout.' },
   { name: 'Hash Brown Pier', label: 'Hash|Brown Pier', group: 'riviera', art: 'pier', price: 280, rent: 28 },
   { name: 'Homelab Datacentre', label: 'Homelab|Datacentre', kind: 'utility', art: 'server', price: 130, owner: 2 },
   { name: 'Spud Express · Airship', label: 'Airship', kind: 'transport', art: 'airship', price: 150, owner: 4 },

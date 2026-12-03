@@ -1034,7 +1034,6 @@
     border-radius: 10px;
     box-shadow: 0 0 18px var(--board-glow);
   }
-  .square-name { overflow-wrap: anywhere; }
 
   .event-banner, .turn, .players { grid-column: 2; border-radius: 10px; }
   .event-banner { padding: 4px 9px; gap: 7px; min-height: 38px; }
