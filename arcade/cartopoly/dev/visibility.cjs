@@ -241,6 +241,7 @@ function inspectBoardLayout(dockOnly, onTop) {
   if (!board) return ['Live board is missing'];
   const boardRect = board.getBoundingClientRect();
   const landscape = innerWidth > innerHeight;
+  const phoneLandscape = document.body.hasAttribute('data-live') && landscape && innerWidth <= 1000 && innerHeight <= 500;
   const narrowLandscape = landscape && innerHeight <= 500 && innerWidth <= 689;
   const wideLandscape = landscape && innerWidth >= 1280;
   const compactPortrait = !landscape && innerWidth <= 680;
@@ -255,11 +256,12 @@ function inspectBoardLayout(dockOnly, onTop) {
       `the bottom bar (${control.id || control.className}) clears the board`);
   }
   if (dockOnly) return issues;
-  check(Math.abs(boardRect.width - boardRect.height) < 1, 'the board is square');
+  check(phoneLandscape ? boardRect.width > boardRect.height && boardRect.width / boardRect.height <= 1.901
+    : Math.abs(boardRect.width - boardRect.height) < 1, 'the board fits its responsive aspect ratio');
   check(boardRect.left >= 0 && boardRect.right <= innerWidth + .1, 'the board fits the viewport width');
   if (landscape) {
     check(boardRect.top >= 0 && boardRect.bottom <= innerHeight + .1, 'the board fits the landscape viewport height');
-    for (const panel of document.querySelectorAll('.game .turn, .game .players')) {
+    for (const panel of phoneLandscape ? [] : document.querySelectorAll('.game .turn, .game .players')) {
       const minimum = narrowLandscape ? 220 : 340;
       check(panel.getBoundingClientRect().width >= minimum, `the landscape turn and players panels are at least ${minimum}px wide`);
     }
@@ -362,7 +364,7 @@ async function assertBoardLayout(page, context, { dockOnly = false } = {}) {
   assert.deepEqual(await page.evaluate(`(${inspectBoardLayout})(${dockOnly}, ${hitTest})`), [], context);
 }
 
-function inspectTextLayout() {
+function inspectTextLayout(hit) {
   const issues = [];
   const range = document.createRange();
   const boxes = [];
@@ -379,15 +381,23 @@ function inspectTextLayout() {
       if (element.closest('.sr-only') || getComputedStyle(element).clipPath === 'inset(50%)') continue;
 
       range.selectNodeContents(text);
-      const lines = [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
+      let lines = [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
       if (!lines.length) continue;
-      const container = element.closest('.square, .player, .players-head, .bank') || root;
+      const nearest = element.closest('.square, .player, .players-head, .bank');
+      const container = nearest?.getClientRects().length ? nearest : root;
       const context = JSON.stringify(label) + (container.matches('.square') ? ` on space ${container.dataset.space}`
         : container.matches('.player') ? ` in player row ${container.dataset.socialPlayer}` : '');
       const allowed = element.matches('.piece-you') &&
         matchMedia('(max-width: 680px), (orientation: landscape) and (max-width: 1000px) and (max-height: 500px)').matches
         ? root : container;
       const bounds = allowed.getBoundingClientRect();
+      const ellipsis = getComputedStyle(element).textOverflow === 'ellipsis' && element.scrollWidth > element.clientWidth;
+      if (ellipsis) {
+        const box = element.getBoundingClientRect();
+        if (!hit(element, box, true)) issues.push(`${context} hides its ellipsis`);
+        lines = lines.map(line => ({ left: Math.max(line.left, box.left), right: Math.min(line.right, box.right),
+          top: line.top, bottom: line.bottom }));
+      }
       if (!fits(element.getBoundingClientRect(), bounds)) issues.push(`${context} has a box outside its container`);
       for (const line of lines.filter(line => !fits(line, bounds))) {
         const outside = [bounds.left - line.left, line.right - bounds.right, bounds.top - line.top, line.bottom - bounds.bottom];
@@ -395,7 +405,8 @@ function inspectTextLayout() {
       }
       for (let node = element; node; node = node.parentElement) {
         const style = getComputedStyle(node);
-        if (node.clientWidth && node.scrollWidth > node.clientWidth && (node === element || style.overflowX !== 'visible')) {
+        if (node.clientWidth && node.scrollWidth > node.clientWidth && !(ellipsis && node === element) &&
+            (node === element || style.overflowX !== 'visible')) {
           issues.push(`${context} overflows ${node.className} horizontally`);
         }
         if (node.clientHeight && style.overflowY !== 'visible' && node.scrollHeight > node.clientHeight) {
@@ -419,7 +430,7 @@ function inspectTextLayout() {
 }
 
 async function assertTextLayout(page, context) {
-  assert.deepEqual(await page.evaluate(`(${inspectTextLayout})()`), [], context);
+  assert.deepEqual(await page.evaluate(`(${inspectTextLayout})(${hitTest})`), [], context);
 }
 
 module.exports = { assertBoardLayout, assertVisibility, assertOwnership, assertTextLayout };

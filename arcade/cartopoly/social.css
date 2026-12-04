@@ -227,7 +227,6 @@
   .cartopoly { --dock: 76px; }
   .cartopoly[data-scene="board"] { padding-bottom: var(--dock); }
   .preview-buttons { grid-template-columns: repeat(10, minmax(0, 1fr)); }
-  .game:has(.social-chat[open]) { grid-template-columns: minmax(0, 1.55fr) minmax(270px, 1fr) minmax(240px, .82fr); }
   .social-chat {
     position: static;
     grid-column: 3;

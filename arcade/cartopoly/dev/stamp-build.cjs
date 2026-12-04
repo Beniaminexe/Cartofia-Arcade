@@ -35,6 +35,7 @@ function htmlUrls(html, visit) {
     return open.replace(attributes, (attribute, name, doubleQuoted, singleQuoted, unquoted) => {
       const url = doubleQuoted ?? singleQuoted ?? unquoted;
       if (name.toLowerCase() !== kind || !localAsset(url)) return attribute;
+      if (/(?:^|\/)assets\/site\.(?:css|js)(?:[?#]|$)/i.test(url)) return attribute;
       if (kind === 'href' && !/\b(?:stylesheet|modulepreload)\b/i.test(rel ?? '') && !/\.(?:css|m?js)(?:[?#]|$)/i.test(url)) {
         return attribute;
       }

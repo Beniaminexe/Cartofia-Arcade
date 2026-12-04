@@ -1,9 +1,11 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Minecraft console · Cartofia</title>
+<link rel="stylesheet" href="/assets/site.css?v=8">
 <style>
 :root{color-scheme:dark;font:16px/1.5 "DM Sans",system-ui,sans-serif;background:#100c20;color:#f6f2ff}
 *{box-sizing:border-box}body{max-width:52rem;margin:0 auto;padding:clamp(1rem,4vw,3rem)}
@@ -14,7 +16,18 @@ select,input{color:inherit;background:#130f20;border:1px solid #83778e}button{co
 button:disabled{opacity:.55;cursor:wait}.entry{display:flex;gap:.6rem}.entry input{flex:1;min-width:0}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font: .91rem/1.6 "IBM Plex Mono",monospace;background:#120e1b;border-radius:.5rem;padding:1rem;min-height:11rem;max-height:46vh;overflow:auto}
 @media(max-width:26rem){.entry{flex-direction:column}}
+body{padding-top:calc(56px + clamp(1rem,4vw,3rem))}
 </style>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+  <meta name="theme-color" content="#0d0a1c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Cartofia">
+<script src="/assets/site.js?v=11" defer></script>
+</head>
+<body>
+<header data-site-header></header>
 <main>
  <a href="/minecraft/">← Minecraft</a>
  <h1>Server console</h1>
@@ -29,4 +42,5 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font: .91rem/1.6 "IBM Plex Mono"
  </form>
 </main>
 <script src="console.js" defer></script>
+</body>
 </html>

@@ -3,7 +3,7 @@
   "short_name": "Cartofia",
   "start_url": "/",
   "scope": "/",
-  "display": "browser",
+  "display": "standalone",
   "background_color": "#0d0a1c",
   "theme_color": "#0d0a1c",
   "icons": [
@@ -25,5 +25,6 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "id": "/"
 }

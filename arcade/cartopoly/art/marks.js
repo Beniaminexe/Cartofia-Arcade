@@ -42,6 +42,7 @@ const marks = {
   lock: '<rect x="7" y="14" width="18" height="13" rx="3"/><path d="M11 14V9a5 5 0 1 1 10 0v5m-5 5v3"/>',
   coin: '<circle class="tint" cx="16" cy="16" r="12"/><circle cx="16" cy="16" r="12"/><path d="m16 9 6 7-6 7-6-7z"/>',
   grid: '<rect class="fill" x="5" y="5" width="9" height="9" rx="2"/><rect class="fill" x="18" y="5" width="9" height="9" rx="2" opacity=".6"/><rect class="fill" x="5" y="18" width="9" height="9" rx="2" opacity=".6"/><rect class="fill" x="18" y="18" width="9" height="9" rx="2"/>',
+  compass: '<circle cx="16" cy="16" r="10"/><path d="M16 3v5m0 16v5M3 16h5m16 0h5"/><circle class="fill" cx="16" cy="16" r="3"/>',
   clock: '<circle cx="16" cy="17" r="10"/><path d="M13 3h6m-3 6v8l4 2"/>',
   trade: '<path d="M5 11h22l-6-6m6 16H5l6 6"/>',
   auction: '<path class="tint" d="m13 5 9 9-5 5-9-9z"/><path d="m13 5 9 9-5 5-9-9zm-4 3-3 3m14 4 3 3m-7-3L5 26m10 1h12"/>',

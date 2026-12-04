@@ -26,6 +26,7 @@ const intro = '.piece-intro:not([hidden])';
 const matchView = (message) => message.type === 'match_start' || message.type === 'events';
 const event = (type) => (message) => message.type === 'events' && message.events.some((entry) => entry.type === type);
 const visible = (selector) => `(${hitTest})(document.querySelector(${JSON.stringify(selector)}))`;
+const landscapeSizes = [[915, 412], [915, 318], [844, 390], [667, 375]];
 
 function latest(page, predicate) {
   return page.messages.findLast(predicate);
@@ -57,9 +58,10 @@ async function input(page, selector, value) {
 }
 
 async function save(page, name) {
-  if (verifyOnly || (!name.startsWith('v3/') && !process.env.CARTOPOLY_SCREENSHOTS_DIR)) return;
+  const batch = name.startsWith('game/');
+  if (verifyOnly || (!batch && !name.startsWith('v3/') && !process.env.CARTOPOLY_SCREENSHOTS_DIR)) return;
   await page.evaluate('document.fonts.ready.then(() => true)');
-  const path = join(shots, `${name}.png`);
+  const path = join(batch && !process.env.CARTOPOLY_SCREENSHOTS_DIR ? join(shots, 'v4') : shots, `${name}.png`);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, Buffer.from(await page.screenshot(), 'base64'));
 }
@@ -68,6 +70,20 @@ async function saveSheet(page, name) {
   await page.wait(`${visible('#sheet')} &&
     document.querySelector('#sheet').getAnimations().every(animation => animation.playState !== 'running')`, 'settled decision sheet');
   await save(page, name);
+}
+
+async function captureLandscape(page, state) {
+  for (const [width, height] of landscapeSizes) {
+    const size = `${width}x${height}`;
+    await settleBoard(page, width, height);
+    console.log(`PASS landscape ${size} ${state}: ${await assertLandscape(page, 6, state)}`);
+    await save(page, `game/landscape-${size}-${state}`);
+    if (state !== 'turn') continue;
+    await page.click('#table-options-toggle');
+    console.log(`PASS landscape ${size} menu: ${await assertLandscape(page, 6, 'menu')}`);
+    await save(page, `game/landscape-${size}-menu`);
+    await page.click('#close-table-options');
+  }
 }
 
 async function login(page, origin, name) {
@@ -154,11 +170,14 @@ async function assertRoomCode(page, code, lobby = false) {
     assert.ok(button.onTop, `${width}×${height} room code centre is unobstructed`);
     assert.ok(button.height >= 44 && button.width >= 44 && button.size >= 16 && button.weight >= 700 &&
       button.spacing > 1 && button.font.includes('monospace'), `${width}×${height} room code: ${JSON.stringify(button)}`);
-    if (!lobby) {
+    if (!lobby && width > height) {
+      assert.ok(await page.evaluate(visible('.board-wordmark')), 'the room code clears the landscape board title');
+    } else if (!lobby) {
       assert.equal(await page.evaluate(`(() => {
+        const heading = document.querySelector('#page-title');
         const title = document.createRange();
-        title.selectNodeContents(document.querySelector('#page-title'));
-        return title.getClientRects().length;
+        title.selectNodeContents(heading);
+        return (${hitTest})(heading) ? title.getClientRects().length : 0;
       })()`), 1, 'the room code leaves the game title on one line');
     }
     if (width === 390 && !lobby) await save(page, 'v3/room-code-390x844');
@@ -683,10 +702,12 @@ async function multiplayer(origin, newPage) {
   assert.deepEqual(start.state.seats.map(({ pawn }) => pawn), ['crown', 'tractor']);
   assert.equal(await alice.evaluate(`document.querySelector('.pawn-picker')`), null);
   await assertOwnership(alice, start, 'the board uses the chosen pawns for ownership');
+  await alice.click('#table-options-toggle');
   await alice.click('#sound-mute');
   await input(alice, '#sound-volume', 27);
   assert.deepEqual(await alice.evaluate('[cartopolySfx.muted, cartopolySfx.volume]'), [true, .27]);
   await alice.click('#sound-mute');
+  await alice.click('#close-table-options');
   assert.ok(start.state.deadline_ms - Date.now() >= 40000 && start.state.deadline_ms - Date.now() <= 45000,
     'Ordinary game starts with a 45-second clock');
   await save(alice, 'board-1280x800');
@@ -745,7 +766,9 @@ async function startTable(host, friend) {
 async function building(origin, newPage) {
   const { host, friend } = await openTwoPlayerTable(origin, newPage, { legacyFriend: true });
   const [start] = await startTable(host, friend);
-  assert.equal(await friend.evaluate(visible('#game-menu')), false, 'legacy welcome keeps Resign hidden');
+  await friend.click('#table-options-toggle');
+  assert.equal(await friend.evaluate(visible('#resign-match')), false, 'legacy welcome keeps Resign hidden');
+  await friend.click('#close-table-options');
   const group = 'Mash Quarter';
   const [first, second, last] = start.board.spaces.flatMap((space, index) => space.group === group ? [index] : []);
   assert.equal(start.state.current_seat, start.you_seat);
@@ -788,7 +811,7 @@ async function building(origin, newPage) {
       return (badges.length ? 'badges' : 'no badges') + '; hidden: ' + hidden.join(',');
     })()`), 'badges; hidden: ', `every build badge is on top at ${width}x${height}`);
     if (width === 915) {
-      await assertLandscape(host, 2);
+      await assertLandscape(host, 2, 'build');
       await save(host, 'v3/landscape-915x412-build-mode');
     } else {
       await save(host, `v3/build-mode-${width}x${height}`);
@@ -836,7 +859,7 @@ async function resignAndRematch(origin, newPage) {
   }
   const confirm = '#resign-dialog';
   async function openResign(page) {
-    await page.click('#game-menu > summary');
+    await page.click('#table-options-toggle');
     await page.click('#resign-match');
     await page.wait(visible(`${confirm}[open]`), 'resignation confirmation dialog');
   }
@@ -854,7 +877,7 @@ async function resignAndRematch(origin, newPage) {
   assert.equal(resigned.state.players[resigned.you_seat].cash, 0);
   assert.equal(resigned.state.seats[resigned.you_seat].autopilot, false);
   await friend.wait(`document.querySelector('#match-meta').textContent.includes('You resigned') &&
-    !${visible('#game-menu')} && !document.querySelector('.board-piece.is-you:not([hidden])')`, 'resigned spectator state');
+    document.querySelector('#resign-match').hidden && !document.querySelector('.board-piece.is-you:not([hidden])')`, 'resigned spectator state');
   await settleBoard(friend, 390, 844);
   await save(friend, 'v3/resigned-spectator-390x844');
   await friend.click('[data-social="chat"]');
@@ -929,7 +952,11 @@ async function harvest(origin, newPage, fixture) {
   await assertBoard(page);
   await dismissOnboarding(page);
   await assertPlayerAmounts(page, before);
-  if (fixture === 'land') await page.click('#sound-mute');
+  if (fixture === 'land') {
+    await page.click('#table-options-toggle');
+    await page.click('#sound-mute');
+    await page.click('#close-table-options');
+  }
   await page.evaluate(`(() => {
     const audio = cartopolySfx.play;
     window.harvestSounds = [];
@@ -1000,6 +1027,89 @@ async function twoPawnStart(origin, newPage) {
   }
 }
 
+async function checkDesktopChat(host, friend) {
+  const chatToggle = '[data-social="chat"]';
+  const closeChat = '[data-social="close-chat"]';
+  const inspect = () => host.evaluate(`(() => {
+    const hit = ${hitTest};
+    const get = selector => document.querySelector(selector);
+    const rect = selector => get(selector).getBoundingClientRect().toJSON();
+    const controls = [...document.querySelectorAll('.board .square, .turn :is(button, input), .players .player, .players .player button')]
+      .filter(node => node.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+    return {
+      board: rect('.board'), turn: rect('.turn'), players: rect('.players'), dock: rect('.live-dock'),
+      sidebar: rect('.game-sidebar'), chat: rect('#table-chat'),
+      tabs: hit(get('#players-tab')) && hit(get('#chat-tab')),
+      hitChat: hit(get('#table-chat')) && hit(get('.social-chat-form input')) && hit(get('.social-chat-form button')),
+      rows: [...document.querySelectorAll('.players .player')].filter(node => hit(node)).length,
+      checked: controls.length,
+      blocked: controls.filter(node => !hit(node)).map(node => node.dataset.space ?? node.dataset.action ?? node.className),
+    };
+  })()`);
+  await host.click(chatToggle);
+  await host.click(closeChat);
+  await friend.click(chatToggle);
+  await input(friend, '#table-chat [name="message"]', 'Anyone want to trade after this round?');
+  await friend.click('#table-chat button[type="submit"]');
+  await host.wait(visible(`${chatToggle} .social-unread`), 'Unread badge on closed chat');
+  await friend.click(closeChat);
+
+  const sizes = [[1920, 1080], [1440, 900], [1366, 768], [1280, 720], [1280, 1296]];
+  for (const [width, height] of sizes) {
+    const size = `${width}x${height}`;
+    await settleBoard(host, width, height);
+    const before = await inspect();
+    assert.deepEqual(before.blocked, [], `${size} with chat closed`);
+    assert.equal(before.rows, 6);
+    assert.equal(before.tabs, before.sidebar.bottom - before.players.height - before.sidebar.top - 8 < 220, `${size} uses the free-space threshold`);
+    await host.click(chatToggle);
+    const opened = await inspect();
+    assert.ok(opened.hitChat, `${size} chat and its compose controls are reachable`);
+    assert.deepEqual(opened.blocked, [], `${size} board and turn controls with chat open`);
+    assert.deepEqual(opened.board, before.board, `${size} board stays fixed`);
+    assert.deepEqual(opened.turn, before.turn, `${size} turn panel stays fixed`);
+    assert.deepEqual(opened.players, before.players, `${size} Players panel keeps its bounds`);
+    assert.ok(opened.chat.left >= opened.board.right && Math.abs(opened.chat.bottom - opened.dock.top) < 1,
+      `${size} chat fits above the bottom bar and clears the board`);
+    if (opened.tabs) {
+      await host.click('#players-tab');
+      const roster = await inspect();
+      assert.equal(await host.evaluate("document.querySelector('#table-chat').open"), true);
+      assert.equal(roster.rows, 6, `${size} Players tab shows all six rows with chat open`);
+      assert.deepEqual(roster.blocked, [], `${size} board, turn and roster controls with Players selected`);
+      await host.click('#chat-tab');
+    } else {
+      assert.ok(opened.chat.top > opened.players.bottom && opened.rows === 6, `${size} chat docks below the full roster`);
+    }
+    const shots = { '1920x1080': 'chat-docked-1920x1080', '1366x768': 'chat-docked-1366x768', '1280x720': 'chat-tabs-1280x720' };
+    if (shots[size]) await save(host, `game/${shots[size]}`);
+    console.log(`PASS desktop chat ${size}: ${opened.tabs ? 'tabs' : 'docked'}, ${opened.chat.height}px chat, ${before.checked} simultaneous board and panel targets`);
+    await host.click(closeChat);
+  }
+
+  await host.click(chatToggle);
+  await host.evaluate(`(() => {
+    for (let index = 1; index <= 30; index++) {
+      cartopolySocial.receiveLine({ seat: 1, name: 'Bob', text: 'Message ' + index + ' from the table.' });
+    }
+  })()`);
+  assert.ok(await host.evaluate(`(() => {
+    const log = document.querySelector('.social-chat-log');
+    const form = document.querySelector('.social-chat-form');
+    const bottom = form.getBoundingClientRect().bottom;
+    log.scrollTop = 0;
+    return log.scrollHeight > log.clientHeight && bottom === form.getBoundingClientRect().bottom && (${hitTest})(form);
+  })()`), 'Scrolling messages keeps the compose box at the bottom');
+
+  for (const open of [true, false]) {
+    const mark = host.messages.length;
+    await host.call('Page.reload');
+    await waitMessage(host, message => message.type === 'match_start', 'resumed six-player match', mark);
+    await host.wait(`${visible('.board')} && ${visible('#table-chat')} === ${open}`, `chat stays ${open ? 'open' : 'closed'} after reload`);
+    if (open) await host.click(closeChat);
+  }
+}
+
 async function visibilityGame(origin, newPage) {
   await twoPawnStart(origin, newPage);
   const stefan = await newPage();
@@ -1039,24 +1149,57 @@ async function visibilityGame(origin, newPage) {
   await assertVisibility(spectator, spectatorView, 'Spectator board');
 
   await assertInstallable(stefan, origin, gamePath);
-  for (const [width, height] of [[915, 412], [844, 390], [667, 375], [915, 318]]) {
-    await settleBoard(stefan, width, height);
-    console.log(`PASS landscape ${await assertLandscape(stefan, 6)}`);
-    if (height === 412 || height === 375) await save(stefan, `v3/landscape-${width}x${height}`);
+  await checkDesktopChat(stefan, bob);
+  await captureLandscape(stefan, 'turn');
+  const group = 'Mash Quarter';
+  const buildingView = structuredClone(start);
+  for (const [index, space] of start.board.spaces.entries()) {
+    if (space.group === group) buildingView.state.properties[index].owner = start.you_seat;
   }
+  buildingView.you.legal_actions = [{ type: 'build', group, count: 1 },
+    ...buildingView.you.legal_actions.filter(action => action.type !== 'build')];
+  await stefan.evaluate(`cartopolyGame.render(${JSON.stringify(buildingView)}, ${JSON.stringify(start.board)})`);
+  await stefan.click('.turn [data-action="build_mode"]');
+  await captureLandscape(stefan, 'build');
+  await stefan.click('.build-guide [data-action="exit_build"]');
+  await stefan.evaluate(`cartopolyGame.render(${JSON.stringify(start)}, ${JSON.stringify(start.board)})`);
+  await settleBoard(stefan, 667, 375);
+  await stefan.click('#table-options-toggle');
+  for (const type of ['keyDown', 'keyUp']) {
+    await stefan.call('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 });
+  }
+  assert.equal(await stefan.evaluate('document.activeElement.id'), 'leave-match', 'Shift+Tab wraps inside the table menu');
+  for (const type of ['keyDown', 'keyUp']) {
+    await stefan.call('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  }
+  await stefan.wait(`!${visible('#table-options')} && document.activeElement.id === 'table-options-toggle'`, 'Escape restores focus');
+  await stefan.click('#table-options-toggle');
+  assert.equal(await stefan.evaluate("document.elementFromPoint(2, 2).id"), 'table-options');
+  await tap(stefan, 2, 2);
+  await stefan.wait(`!${visible('#table-options')}`, 'tapping outside dismisses the table menu');
+  await stefan.click('#table-options-toggle');
+  await stefan.click('#menu-site');
+  await stefan.wait(`${visible('#cartofia-menu')} && ${visible('#cartofia-menu a[href="/arcade/"]')}`, 'shared navigation opens from the table menu');
+  await stefan.click('#cartofia-menu .site-menu-close');
+  await stefan.wait(`${visible('#table-options-toggle')} && document.activeElement.id === 'table-options-toggle'`, 'site menu restores focus to the table');
+  await settleBoard(stefan, 390, 844);
+  await stefan.click('#table-options-toggle');
+  await assertLandscape(stefan, 6, 'menu');
+  await save(stefan, 'game/portrait-menu-390x844');
+  await stefan.click('#close-table-options');
   await stefan.call('Emulation.setSafeAreaInsetsOverride', { insets: { top: 8, right: 34, bottom: 12, left: 34 } });
   try {
     await settleBoard(stefan, 915, 412);
-    console.log(`PASS simulated safe areas ${await assertLandscape(stefan, 6, { safeHeight: 392 })}`);
+    console.log(`PASS simulated safe areas ${await assertLandscape(stefan, 6, 'turn', { safeHeight: 392 })}`);
   } finally {
     await stefan.call('Emulation.setSafeAreaInsetsOverride', { insets: {} });
   }
   await settleBoard(stefan, 915, 412);
   await stefan.click('#table-options-toggle');
-  await assertLandscape(stefan, 6, { optionsOpen: true });
+  await assertLandscape(stefan, 6, 'menu');
   await stefan.click('#pawn-style-menu summary');
   await stefan.click('.pawn-style-menu-options button[aria-pressed="true"]');
-  await stefan.click('#table-options-toggle');
+  await stefan.click('#close-table-options');
 
   const selectTheme = (page, theme) => page.evaluate(`(() => {
     const picker = document.getElementById('board-palette');
@@ -1565,12 +1708,11 @@ async function boardV2(origin, newPage) {
     await pickTheme(host, theme);
     await settleBoard(host, width, height);
     const menuToggle = '#table-options-toggle';
-    const sideMenu = await host.evaluate(visible(menuToggle));
-    if (sideMenu) await host.click(menuToggle);
+    await host.click(menuToggle);
     for (const selector of ['#leave-match', '#board-palette', '#pawn-style-menu > summary']) {
       assert.ok(await host.evaluate(visible(selector)), `${selector} is unobstructed at ${width}×${height}`);
     }
-    if (sideMenu) await host.click(menuToggle);
+    await host.click('#close-table-options');
     const name = `${theme}-${width}x${height}${pawnPreview === 'crew' ? '' : '-' + pawnPreview}`;
     await assertBoardLayout(host, name);
     await assertTextLayout(host, name);

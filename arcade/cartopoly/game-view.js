@@ -51,6 +51,9 @@ const cartopolyGame = (() => {
   const button = (action, label, style = 'secondary', art = '', disabled = false) =>
     actionButton(action, label, style, art).replace('<button ',
       `<button ${disabled || playback && !['close', 'locate', 'help', 'history'].includes(action) ? 'disabled ' : ''}`);
+  const compactButton = (action, label, short, style, art) => button(action, label, style, art)
+    .replace('<button ', `<button aria-label="${label}" `)
+    .replace(`>${label}</button>`, `><span class="full-label">${label}</span><span class="short-label" aria-hidden="true">${short}</span></button>`);
   const icon = (art) => `<span class="sheet-icon">${mark(art)}</span>`;
   const ownLocation = () => visuals.locationText(spaces[players[view.you_seat]?.space]);
 
@@ -322,7 +325,7 @@ const cartopolyGame = (() => {
     if (state.phase === 'auction') return button('auction_sheet', 'View auction', ownDecision() ? 'primary' : 'secondary', 'auction');
     if (state.phase === 'trade') return button('trade_sheet', 'View trade', ownDecision() ? 'primary' : 'secondary', 'trade');
     if (has('roll')) return button('roll', state.extra_roll ? 'Bonus roll' : 'Roll dice', 'primary roll', '', !online);
-    if (has('end_turn')) return button('end_turn', 'End turn', 'primary', '', !online);
+    if (has('end_turn')) return button('end_turn', 'End turn', 'primary turn-main', '', !online);
     if (state.phase === 'debt') return button('debt_sheet', 'View debt', ownDecision() ? 'primary' : 'secondary');
     return '';
   }
@@ -353,10 +356,12 @@ const cartopolyGame = (() => {
   function updateTurn() {
     const chair = players[state.decision_seat];
     const takingOver = state.phase !== 'finished' && state.seats[view.you_seat]?.autopilot;
+    const canManage = view.you.legal_actions.some((action) => assets.has(action.type));
     const controls = [
-      players[view.you_seat]?.space != null ? button('locate', 'Where am I?') : '',
+      players[view.you_seat]?.space != null ? compactButton('locate', 'Where am I?', 'Locate', 'secondary', 'compass') : '',
       has('pay_compost') ? button('pay_compost', `Pay ${gold(board.economy.compost_fee)} to leave`, 'secondary', '', !online) : '',
-      view.you.legal_actions.some((action) => assets.has(action.type)) ? button('assets', 'Manage titles', 'secondary', 'grid') : '',
+      players[view.you_seat]?.space != null && state.phase !== 'finished'
+        ? compactButton('assets', 'Manage titles', 'Titles', canManage ? 'secondary' : 'secondary landscape-only', 'grid') : '',
       takingOver ? button('reclaim', 'Reclaim seat', 'primary', '', !online) : '',
       history.length ? button('history', 'Activity', 'secondary') : ''
     ].filter(Boolean);
@@ -370,7 +375,9 @@ const cartopolyGame = (() => {
       <div class="turn-clock"${state.deadline_ms === null ? ' hidden' : ''}>${mark('clock')}<span id="turn-time" role="timer"></span></div>
       <button type="button" class="board-help" data-action="help" aria-label="How to play and title groups" aria-haspopup="dialog">?</button></div>
       <progress class="turn-timer" id="turn-progress" max="45" value="0" aria-label="Decision time remaining"${state.deadline_ms === null ? ' hidden' : ''}></progress>
-      <div class="turn-actions${has('build') ? ' can-build' : ''}">${dice}${mainAction()}${has('build') ? button('build_mode', 'Build', 'build-trigger', '', !online) : ''}${view.you.trade_targets.length ? button('trade', 'Trade', 'secondary turn-trade', 'trade', !online) : ''}</div>
+      <div class="turn-actions${has('build') ? ' can-build' : ''}">${dice}${mainAction()}${has('build') ? button('build_mode', 'Build', 'build-trigger', '', !online) : ''}
+        ${view.you.trade_targets.length ? button('trade', 'Trade', 'secondary turn-trade', 'trade', !online)
+          : view.you_seat !== null && state.phase !== 'finished' ? button('trade', 'Trade', 'secondary turn-trade landscape-only', 'trade', true) : ''}</div>
       <p class="turn-note" id="turn-note"></p>${controls.length ? `<div class="turn-extra">${controls.join('')}</div>` : ''}`);
     const heading = turn.querySelector('#turn-title');
     heading.textContent = turnTitle();
@@ -493,13 +500,6 @@ const cartopolyGame = (() => {
 
   function person(owner, fallback = 'Bank') {
     return owner === null ? fallback : token(players[owner]) + nameSlot(owner);
-  }
-
-  function syncAudioControls() {
-    const mute = game.querySelector('#sound-mute');
-    mute.setAttribute('aria-pressed', String(cartopolySfx.muted));
-    mute.textContent = cartopolySfx.muted ? 'Unmute' : 'Mute';
-    game.querySelector('#sound-volume').value = Math.round(cartopolySfx.volume * 100);
   }
 
   function visitors(index) {
@@ -786,7 +786,7 @@ const cartopolyGame = (() => {
 
   function setSheet(type, index, opener) {
     if (!active) focusReturn = opener || document.activeElement;
-    cartopolySocial.dismiss();
+    cartopolySocial.dismiss({ keepDock: true });
     active = { type, index };
     overlay.hidden = false;
     main.inert = true;
@@ -1010,29 +1010,24 @@ const cartopolyGame = (() => {
       pieces?.dispose();
       scene.innerHTML = `<div class="game">${visuals.stage(spaces, players)}
         <button type="button" class="event-banner" data-action="market" aria-haspopup="dialog"></button>
-        <section class="panel turn" aria-labelledby="turn-title"><div class="turn-body"></div><p class="move-notice" role="status" hidden></p><div class="sound-controls">
-          <button type="button" class="button" id="sound-mute" aria-label="Mute game sounds">Mute</button>
-          <label><span>Volume</span> <input type="range" id="sound-volume" aria-label="Volume" min="0" max="100" step="1"></label>
-        </div></section>
-        <section class="panel players" aria-labelledby="players-title"><div class="players-head"></div><ul class="players-list"></ul></section>
+        <section class="panel turn" aria-labelledby="turn-title"><div class="turn-body"></div><p class="move-notice" role="status" hidden></p></section>
+        <aside class="game-sidebar" aria-label="Table players and chat">
+          <div class="game-sidebar-tabs" role="tablist" aria-label="Table sidebar" hidden>
+            <button class="button" id="players-tab" type="button" role="tab" aria-controls="table-players" aria-selected="true">Players</button>
+            <button class="button" id="chat-tab" type="button" role="tab" aria-controls="table-chat" aria-selected="false" tabindex="-1">Chat <span class="social-unread" hidden></span></button>
+          </div>
+          <section class="panel players" id="table-players" aria-labelledby="players-title"><div class="players-head"></div><ul class="players-list"></ul></section>
+        </aside>
         <button type="button" class="piece-intro" data-action="dismiss_piece_intro" hidden></button>
         <p class="piece-intro-status sr-only" role="status"></p></div>`;
       game = scene.firstElementChild;
-      syncAudioControls();
-      game.querySelector('#sound-mute').addEventListener('click', () => {
-        cartopolySfx.setMuted(!cartopolySfx.muted);
-        syncAudioControls();
-      });
-      game.querySelector('#sound-volume').addEventListener('input', (event) => {
-        cartopolySfx.setVolume(event.currentTarget.valueAsNumber / 100);
-      });
       pieces = visuals.boardPieces(game.querySelector('#table-board'));
       squareKeys = [];
       for (const [kind, name] of Object.entries(deckTitles)) {
         game.querySelector(`.deck-${kind}`).setAttribute('aria-label', `View latest ${name} card`);
       }
       updatePlayers();
-      cartopolySocial.mount(game);
+      cartopolySocial.mount(game.querySelector('.game-sidebar'));
     }
     game.dataset.phase = state.phase;
     game.dataset.seq = String(view.seq);
@@ -1219,5 +1214,7 @@ const cartopolyGame = (() => {
   });
 
   window.setInterval(updateClock, 250);
-  return { render, play, setPlaying, reset, setOnline, describeEvent, suspend: () => { hidePieceCard(); pieces?.dispose(); closeSheet(false); } };
+  return { render, play, setPlaying, reset, setOnline, describeEvent,
+    showHelp: (opener) => setSheet('help', undefined, opener),
+    suspend: () => { hidePieceCard(); pieces?.dispose(); closeSheet(false); } };
 })();

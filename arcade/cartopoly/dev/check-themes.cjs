@@ -729,6 +729,7 @@ async function runLive() {
         }
         for (const [width, height] of socialSizes) {
           await tab.resize(width, height, width < 1000);
+          await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
           await tab.evaluate(`cartopolySocial.setHistory(${JSON.stringify([
             ...view.state.seats.map(({ name, pawn }, seat) => ({ name, pawn, seat, text: 'Anyone selling in Mash Quarter?' })),
             { system: true, name: 'Tofi', text: 'Trade proposed: Alice offers Root Cellar.' },

@@ -215,6 +215,7 @@ const cartopolyClient = (() => {
 
   function screen(name, title, section, tags = [], code) {
     if (currentScreen !== name) {
+      setTableOptions(false);
       cartopolySocial.dismiss();
       document.body.dataset.scene = name;
       currentScreen = name;
@@ -231,43 +232,44 @@ const cartopolyClient = (() => {
     }
     byId('return-results').hidden = !(name === 'board' && result);
     byId('leave-match').hidden = name !== 'board' || Boolean(result);
-    const menu = byId('game-menu');
     const resign = byId('resign-match');
     resign.hidden = name !== 'board' || !supports('resign') || !view || view.you_seat === null
       || view.state.phase === 'finished' || view.state.players[view.you_seat]?.bankrupt
       || view.state.pending_resignations?.includes(view.you_seat);
-    if (resign.hidden) {
-      menu.open = false;
-      if (byId('resign-dialog').open) byId('resign-dialog').close('cancel');
-    }
+    if (resign.hidden && byId('resign-dialog').open) byId('resign-dialog').close('cancel');
     placeTableTools();
   }
 
   const sideTools = () => currentScreen === 'board' && phoneLandscape.matches;
 
   function setTableOptions(open) {
+    const dialog = byId('table-options');
+    if (dialog.open === open) return;
+    if (open) {
+      placeLookControls(true);
+      dialog.showModal();
+      dialog.querySelector('.table-menu-body').scrollTop = 0;
+    } else {
+      dialog.close();
+      byId('pawn-style-menu').open = false;
+      placeLookControls(false);
+    }
     byId('table-options-toggle').setAttribute('aria-expanded', String(open));
-    byId('table-options').hidden = !open;
-    if (!open) byId('pawn-style-menu').open = false;
+  }
+
+  function placeLookControls(inMenu) {
+    const target = document.querySelector(inMenu || sideTools() ? '.table-menu-look' : '.live-dock .preview-inner');
+    const theme = byId('board-palette').closest('label');
+    if (theme.parentElement !== target) target.append(theme, byId('pawn-style-menu'));
   }
 
   function placeTableTools() {
-    const side = sideTools();
-    const panel = byId('table-options');
-    const dock = document.querySelector('.live-dock');
-    const controls = document.querySelector('.live-dock .preview-inner, .table-options .preview-inner');
-    const menu = byId('game-menu');
-    const resign = byId('resign-match');
-    const target = side ? panel : dock;
-    if (controls.parentElement !== target) {
-      setTableOptions(false);
-      menu.open = false;
-      target.append(controls);
-      (side ? controls : byId('resign-options')).append(resign);
-    }
-    dock.hidden = side;
-    menu.hidden = side || resign.hidden;
-    byId('table-options-toggle').hidden = !side;
+    const roomCode = byId('header-room-code');
+    const target = document.querySelector(sideTools() ? '.landscape-room-code' : '.header-table-tools');
+    if (roomCode.parentElement !== target) target.prepend(roomCode);
+    placeLookControls(byId('table-options').open);
+    document.querySelector('.live-dock').hidden = sideTools() || currentScreen === 'home';
+    byId('table-options-toggle').hidden = currentScreen !== 'board';
     updateFullscreenButtons();
   }
 
@@ -276,14 +278,21 @@ const cartopolyClient = (() => {
     const supported = document.fullscreenEnabled && !(installedFullscreen.matches && !active);
     const label = active ? 'Exit full screen' : 'Full screen';
     for (const button of document.querySelectorAll('[data-fullscreen]')) {
-      button.hidden = !supported || (button.id === 'dock-fullscreen' && sideTools());
+      button.hidden = !supported;
       if (button.getAttribute('aria-label') === label) continue;
       button.setAttribute('aria-label', label);
       button.setAttribute('aria-pressed', String(active));
       button.title = label;
       button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${
         active ? 'M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5' : 'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5'
-      }"/></svg>`;
+      }"/></svg>${button.id === 'menu-fullscreen' ? `<span>${label}</span>` : ''}`;
+    }
+  }
+
+  async function enterFullscreen() {
+    await document.documentElement.requestFullscreen();
+    if (/Android/i.test(navigator.userAgent)) {
+      try { await window.screen.orientation.lock('landscape'); } catch {}
     }
   }
 
@@ -292,7 +301,7 @@ const cartopolyClient = (() => {
       button.addEventListener('click', async () => {
         try {
           if (document.fullscreenElement) await document.exitFullscreen();
-          else await document.documentElement.requestFullscreen();
+          else await enterFullscreen();
         } catch {
           alertPlayer('Full screen is unavailable here.');
         }
@@ -309,11 +318,13 @@ const cartopolyClient = (() => {
     if (recall(fullscreenKey)) {
       const restore = (event) => {
         if (!event.isTrusted || currentScreen !== 'board') return;
-        document.removeEventListener('click', restore);
+        document.removeEventListener('click', restore, true);
         if (event.target.closest('[data-fullscreen], a') || byId('header-fullscreen').hidden || document.fullscreenElement) return;
-        document.documentElement.requestFullscreen().catch(() => {});
+        if (byId('table-options').open) setTableOptions(false);
+        if (event.target === byId('table-options-toggle')) event.stopImmediatePropagation();
+        enterFullscreen().catch(() => {});
       };
-      document.addEventListener('click', restore);
+      document.addEventListener('click', restore, true);
     }
   }
 
@@ -717,7 +728,6 @@ const cartopolyClient = (() => {
   }
 
   function init() {
-    byId('brand-mark').innerHTML = mark('grid');
     byId('dismiss-error').innerHTML = mark('close');
     byId('dismiss-error').addEventListener('click', () => alertPlayer());
     byId('return-results').addEventListener('click', () => {
@@ -731,18 +741,56 @@ const cartopolyClient = (() => {
     });
     phoneLandscape.addEventListener('change', placeTableTools);
     const optionsToggle = byId('table-options-toggle');
-    optionsToggle.addEventListener('click', () => setTableOptions(byId('table-options').hidden));
-    byId('table-options').addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      event.stopPropagation();
+    const menu = byId('table-options');
+    optionsToggle.addEventListener('click', () => setTableOptions(true));
+    byId('close-table-options').addEventListener('click', () => setTableOptions(false));
+    menu.addEventListener('cancel', (event) => {
+      event.preventDefault();
       setTableOptions(false);
-      optionsToggle.focus({ preventScroll: true });
     });
-    const menu = byId('game-menu');
+    menu.addEventListener('click', (event) => {
+      if (event.target !== menu) return;
+      const { left, top, right, bottom } = menu.getBoundingClientRect();
+      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) setTableOptions(false);
+    });
+    menu.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const controls = [...menu.querySelectorAll('button, select, input, summary')]
+        .filter((control) => !control.disabled && control.getClientRects().length);
+      const index = controls.indexOf(document.activeElement);
+      if ((!event.shiftKey && index === controls.length - 1) || (event.shiftKey && index <= 0)) {
+        event.preventDefault();
+        controls[event.shiftKey ? controls.length - 1 : 0]?.focus();
+      }
+    });
+    byId('menu-help').addEventListener('click', () => {
+      setTableOptions(false);
+      cartopolyGame.showHelp(optionsToggle);
+    });
+    byId('menu-site').addEventListener('click', () => {
+      setTableOptions(false);
+      window.cartofiaSite?.openMenu(optionsToggle);
+    });
+    const mute = byId('sound-mute');
+    const volume = byId('sound-volume');
+    const syncMute = () => {
+      mute.setAttribute('aria-pressed', String(cartopolySfx.muted));
+      mute.textContent = cartopolySfx.muted ? 'Unmute' : 'Mute';
+    };
+    mute.addEventListener('click', () => {
+      cartopolySfx.setMuted(!cartopolySfx.muted);
+      syncMute();
+    });
+    volume.addEventListener('input', () => cartopolySfx.setVolume(volume.valueAsNumber / 100));
+    volume.value = Math.round(cartopolySfx.volume * 100);
+    syncMute();
     const resign = byId('resign-dialog');
     const resignButton = byId('resign-match');
     resignButton.addEventListener('click', () => {
-      menu.open = false;
       setTableOptions(false);
       resign.returnValue = '';
       resign.showModal();
@@ -751,7 +799,7 @@ const cartopolyClient = (() => {
       if (resign.returnValue === 'resign' && !resignButton.hidden && !action({ type: 'resign' }) && online()) {
         alertPlayer('Wait for your last action to finish, then try again.');
       }
-      if (!resignButton.hidden) (sideTools() ? optionsToggle : menu.querySelector('summary')).focus({ preventScroll: true });
+      if (!optionsToggle.hidden) optionsToggle.focus({ preventScroll: true });
     });
     initFullscreen();
     showHome();

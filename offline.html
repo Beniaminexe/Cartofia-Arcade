@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d0a1c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Cartofia">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+  <title>Offline · Cartofia</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font: 1rem/1.5 system-ui, sans-serif; color: #f5eeff; background: #0d0a1c; min-height: 100dvh; margin: 0; padding: 16px; display: grid; place-items: center; }
+    main { width: min(100%, 440px); border: 1px solid #423851; border-radius: 18px; background: #201731; padding: clamp(20px, 6vw, 40px); }
+    h1 { margin: 6px 0 0; font-size: clamp(28px, 7vw, 40px); line-height: 1.1; }
+    p { color: #c2b7d4; }
+    .brand { font-weight: 750; color: #ffac94; }
+    button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 10px; font: inherit; font-weight: 750; background: #ffdc80; color: #30200b; cursor: pointer; }
+    button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="brand">Cartofia</span>
+    <h1>You're offline</h1>
+    <p>Reconnect to load this page.</p>
+    <button type="button" onclick="location.reload()">Retry</button>
+  </main>
+</body>
+</html>

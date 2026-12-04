@@ -91,6 +91,7 @@ async function assertSocialPanels(page, context) {
 
 async function assertChat(page, context) {
   const selector = '#table-chat';
+  await page.wait(`(${hitTest})(document.querySelector(${JSON.stringify(selector)}))`, `${context} chat centre`);
   await assertPanel(page, selector, context);
   const issues = await page.evaluate(`(() => {
     const chat = document.querySelector(${JSON.stringify(selector)});

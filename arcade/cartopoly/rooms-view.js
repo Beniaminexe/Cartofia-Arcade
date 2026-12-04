@@ -12,7 +12,10 @@ const cartopolyRooms = (() => {
   function updateIdentity(home, identity) {
     home.querySelector('.room-identity').hidden = !identity;
     home.querySelector('.room-guest').hidden = !identity?.guest;
+    home.querySelector('.room-signed-in').hidden = Boolean(identity?.guest);
     home.querySelector('#room-identity-name').textContent = identity?.name ?? '';
+    const field = home.querySelector('.room-guest [name="name"]');
+    if (identity?.guest && document.activeElement !== field) field.value = identity.name;
   }
 
   function home(identity, prefillCode = '') {
@@ -25,32 +28,37 @@ const cartopolyRooms = (() => {
       return;
     }
     scene.innerHTML = `<div class="room-home scene-grid">
-      <section class="panel scene-panel lobby-settings">
+      <section class="panel scene-panel room-create">
         <h2>Start a new table</h2>
         <p>Choose your rules, invite friends and fill any open seats with bots.</p>
         <button type="button" class="button primary" id="create-room">Create room</button>
       </section>
-      <section class="panel scene-panel lobby-settings">
+      <section class="panel scene-panel room-join">
         <h2>Join a table</h2>
         <form id="join-room">
           <label class="select-setting">Room code
             <input name="code" type="text" maxlength="4" minlength="4" pattern="[A-Za-z0-9]{4}"
               autocomplete="off" autocapitalize="characters" spellcheck="false" required>
           </label>
+          <button class="button secondary" type="submit">Join room</button>
           <label class="room-checkbox"><input type="checkbox" name="spectate"> Watch as a spectator</label>
-          <button class="button primary" type="submit">Join room</button>
         </form>
       </section>
-      <section class="panel scene-panel room-identity" hidden>
-        <p>Playing as <strong id="room-identity-name"></strong></p>
+      <section class="room-identity" hidden>
+        <p class="room-signed-in">Playing as <strong id="room-identity-name"></strong></p>
         <form class="room-guest" hidden>
           <label class="select-setting">Guest name <input name="name" type="text" maxlength="20" autocomplete="off" required></label>
           <button type="submit" class="button">Set name</button>
         </form>
       </section>
+      <a class="room-help-link" href="#room-help" aria-haspopup="dialog">How to play</a>
     </div>`;
     updateIdentity(scene, identity);
     scene.querySelector('#create-room').addEventListener('click', () => cartopolyClient.send({ type: 'create_room' }));
+    scene.querySelector('.room-help-link').addEventListener('click', (event) => {
+      event.preventDefault();
+      document.getElementById('room-help').showModal();
+    });
     const join = scene.querySelector('#join-room');
     join.elements.code.value = code;
     join.addEventListener('submit', (event) => {

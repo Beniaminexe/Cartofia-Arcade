@@ -1,4 +1,49 @@
 (function () {
+  const mobileNav = matchMedia('(max-width: 760px), (orientation: landscape) and (max-width: 1000px) and (max-height: 500px)');
+  const standalone = matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)');
+  let installPrompt;
+  let siteMenu;
+  let openSiteMenu;
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    installPrompt = event;
+  });
+
+  function initApp() {
+    function metadata(tag, attribute, value, attributes) {
+      const node = document.head.querySelector(`${tag}[${attribute}="${value}"]`) || document.createElement(tag);
+      for (const [key, content] of Object.entries({ [attribute]: value, ...attributes })) {
+        node.setAttribute(key, content);
+      }
+      if (!node.isConnected) document.head.append(node);
+    }
+    metadata('link', 'rel', 'manifest', { href: '/manifest.webmanifest' });
+    metadata('link', 'rel', 'apple-touch-icon', { href: '/assets/icons/icon-192.png' });
+    metadata('meta', 'name', 'apple-mobile-web-app-capable', { content: 'yes' });
+    metadata('meta', 'name', 'apple-mobile-web-app-status-bar-style', { content: 'black-translucent' });
+    metadata('meta', 'name', 'apple-mobile-web-app-title', { content: 'Cartofia' });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+
+  function renderSharedHeader() {
+    const slot = document.querySelector('[data-site-header]');
+    if (!slot) return;
+    slot.classList.add('nav');
+    slot.innerHTML = `<a class="nav-brand" href="/">
+      <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" opacity=".55"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
+        <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5" opacity=".55"/>
+      </svg> Cartofia</a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/">Home</a><a href="/arcade/">Arcade</a><a href="/minecraft/">Minecraft</a><a href="/forum/">Forum</a>
+        <a href="/#tab-messages" class="has-soon">Messages<span class="nav-soon-pill">soon</span></a>
+      </nav>
+      <div class="nav-right"><div class="account-menu" data-account-menu>
+        <button class="nav-avatar" type="button" aria-haspopup="menu" aria-expanded="false" data-account-toggle>CA</button>
+        <div class="account-dropdown hidden" role="menu" data-account-dropdown></div>
+      </div></div>`;
+  }
   /* OIDC configuration */
   var OIDC_USERINFO_URL = "/application/o/userinfo/";
   var OIDC_TOKEN_URL    = "/application/o/token/";
@@ -448,52 +493,140 @@
     });
   }
 
-  /* Phones: the header links collapse behind a menu button (CSS in
-     site.css "MOBILE NAV MENU"), so Forum/Minecraft stay reachable on every
-     page instead of being hidden or clipped. */
   function initMobileNav() {
-    var header = document.querySelector("header.nav");
-    if (!header || header.querySelector(".nav-menu-btn")) return;
-    var links = header.querySelector(".nav-links");
+    const header = document.querySelector('header.nav');
+    const links = header?.querySelector('.nav-links');
     if (!links) return;
-    if (!links.id) links.id = "site-nav-links";
-    var btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "nav-menu-btn";
-    btn.setAttribute("aria-controls", links.id);
-    btn.setAttribute("aria-expanded", "false");
-    btn.setAttribute("aria-label", "Open menu");
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'nav-menu-btn';
+    btn.setAttribute('aria-controls', 'cartofia-menu');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-label', 'Open site menu');
+    btn.setAttribute('aria-haspopup', 'dialog');
     btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
-    var right = header.querySelector(".nav-right");
-    if (right) right.appendChild(btn); else header.appendChild(btn);
-    function setOpen(open) {
-      header.classList.toggle("nav-open", open);
-      btn.setAttribute("aria-expanded", open ? "true" : "false");
-      btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    const navTools = header.querySelector('.nav-right') || header;
+    navTools.append(btn);
+
+    function placeMenuButton() {
+      const float = mobileNav.matches && !header.getClientRects().length && !document.getElementById('table-options-toggle');
+      const target = float ? document.body : navTools;
+      btn.classList.toggle('site-menu-float', float);
+      if (btn.parentElement !== target) target.append(btn);
     }
-    btn.addEventListener("click", function (e) {
-      e.stopPropagation();
-      setOpen(!header.classList.contains("nav-open"));
+    placeMenuButton();
+    window.addEventListener('resize', placeMenuButton);
+    new MutationObserver(placeMenuButton).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+    const linkPosition = document.createComment('Primary navigation');
+    links.before(linkPosition);
+    const path = location.pathname.replace(/index\.html$/, '');
+    const primary = [...links.querySelectorAll('a')].find((link) => link.classList.contains('active')) ||
+      [...links.querySelectorAll('a[href^="/"]:not([href*="#"])')].find((link) =>
+        link.pathname === '/' ? path === '/' : path.startsWith(link.pathname));
+    if (primary) {
+      primary.classList.add('active');
+      primary.setAttribute('aria-current', primary.pathname === path ? 'page' : 'location');
+    }
+    const accountLink = document.createElement('a');
+    accountLink.className = 'site-menu-account';
+    accountLink.href = '/account/';
+    accountLink.textContent = 'Account';
+    if (path === '/account/') accountLink.setAttribute('aria-current', 'page');
+    links.append(accountLink);
+
+    siteMenu = document.createElement('dialog');
+    siteMenu.id = 'cartofia-menu';
+    siteMenu.className = 'site-menu';
+    siteMenu.setAttribute('aria-labelledby', 'cartofia-menu-title');
+    siteMenu.innerHTML = `<header class="site-menu-head">
+      <div><h2 id="cartofia-menu-title">Cartofia</h2><p class="site-menu-current"></p></div>
+      <button type="button" class="site-menu-close" autofocus>Close</button>
+    </header>
+    <div class="site-menu-body"></div>
+    <button type="button" class="site-menu-install" hidden>Install app</button>
+    <p class="site-menu-install-help" role="status" hidden></p>`;
+    const title = document.title.split(/\s[·—–|]\s/).find((part) => part !== 'Cartofia');
+    siteMenu.querySelector('.site-menu-current').textContent = primary?.getAttribute('aria-current') === 'page'
+      ? primary.textContent : title || 'Cartofia';
+    document.body.append(siteMenu);
+    const close = siteMenu.querySelector('.site-menu-close');
+    const install = siteMenu.querySelector('.site-menu-install');
+    const help = siteMenu.querySelector('.site-menu-install-help');
+    let opener;
+
+    function updateInstall() {
+      install.hidden = standalone.matches || navigator.standalone === true;
+      if (install.hidden) help.hidden = true;
+    }
+    standalone.addEventListener('change', updateInstall);
+    window.addEventListener('appinstalled', () => {
+      installPrompt = null;
+      install.hidden = help.hidden = true;
     });
-    links.addEventListener("click", function (e) {
-      if (e.target.closest && e.target.closest("a")) setOpen(false);
+    install.addEventListener('click', async () => {
+      if (installPrompt) {
+        const prompt = installPrompt;
+        installPrompt = null;
+        try {
+          await prompt.prompt();
+          if ((await prompt.userChoice).outcome === 'accepted') {
+            install.hidden = true;
+            close.focus();
+          }
+          return;
+        } catch {
+          // The browser can withdraw the prompt before the user taps Install.
+        }
+      }
+      const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      help.textContent = apple ? 'In Safari, tap Share, then Add to Home Screen.'
+        : /Android/.test(navigator.userAgent) ? 'In Chrome, open the menu, then tap Install app.'
+        : 'Open your browser menu and choose Install app if available.';
+      help.hidden = false;
+      help.scrollIntoView({ block: 'nearest' });
     });
-    document.addEventListener("click", function (e) {
-      if (!header.contains(e.target)) setOpen(false);
+
+    openSiteMenu = (from) => {
+      if (siteMenu.open) return;
+      opener = from;
+      updateInstall();
+      help.hidden = true;
+      siteMenu.querySelector('.site-menu-body').append(links);
+      siteMenu.showModal();
+      siteMenu.scrollTop = 0;
+      btn.setAttribute('aria-expanded', 'true');
+    };
+    btn.addEventListener('click', () => openSiteMenu(btn));
+    close.addEventListener('click', () => siteMenu.close());
+    siteMenu.addEventListener('click', (event) => {
+      if (event.target !== siteMenu) return;
+      const { left, top, right, bottom } = siteMenu.getBoundingClientRect();
+      if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) siteMenu.close();
     });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && header.classList.contains("nav-open")) { setOpen(false); btn.focus(); }
+    links.addEventListener('click', (event) => {
+      if (siteMenu.open && event.target.closest('a')) siteMenu.close();
     });
-    window.addEventListener("resize", function () {
-      if (window.innerWidth > 760) setOpen(false);
+    siteMenu.addEventListener('close', () => {
+      linkPosition.after(links);
+      btn.setAttribute('aria-expanded', 'false');
+      opener?.focus({ preventScroll: true });
+    });
+    mobileNav.addEventListener('change', (event) => {
+      if (!event.matches && siteMenu.open) siteMenu.close();
     });
   }
 
   function init() {
+    initApp();
+    renderSharedHeader();
     const menus = document.querySelectorAll("[data-account-menu]");
     menus.forEach(initAccountMenu);
     initMobileNav();
   }
+
+  window.cartofiaSite = { openMenu: (opener) => openSiteMenu?.(opener) };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);

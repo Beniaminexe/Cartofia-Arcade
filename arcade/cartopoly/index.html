@@ -7,37 +7,36 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Cartopoly · Cartofia Arcade</title>
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="../../assets/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-title" content="Cartofia">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
   <link rel="icon" href="../../assets/icons/icon-192.png">
-  <link rel="stylesheet" href="../../assets/site.css?v=d20db48">
-  <link rel="stylesheet" href="fonts.css?v=d20db48">
-  <link rel="stylesheet" href="presentation.css?v=d20db48">
-  <link rel="stylesheet" href="social.css?v=d20db48">
-  <script>window.CARTOPOLY_BUILD = 'd20db48';</script>
-  <script src="asset-url.js?v=d20db48" defer></script>
-  <script src="themes.js?v=d20db48" defer></script>
-  <script src="theme-dates.js?v=d20db48" defer></script>
-  <script src="theme-picker.js?v=d20db48" defer></script>
-  <script src="art/marks.js?v=d20db48" defer></script>
-  <script src="pawn-skins.js?v=d20db48" defer></script>
-  <script src="visuals.js?v=d20db48" defer></script>
-  <script src="social.js?v=d20db48" defer></script>
-  <link rel="stylesheet" href="game.css?v=d20db48">
-  <link rel="stylesheet" href="pawns.css?v=d20db48">
-  <link rel="stylesheet" href="theme-decorations.css?v=d20db48">
-  <script src="sfx.js?v=d20db48" defer></script>
-  <script src="rooms-view.js?v=d20db48" defer></script>
-  <script src="game-view.js?v=d20db48" defer></script>
-  <script src="client.js?v=d20db48" defer></script>
+  <link rel="stylesheet" href="../../assets/site.css?v=8">
+  <link rel="stylesheet" href="/assets/notifications.css?v=3d774e3">
+  <script src="/assets/site.js?v=11" defer></script>
+  <link rel="stylesheet" href="fonts.css?v=3d774e3">
+  <link rel="stylesheet" href="presentation.css?v=3d774e3">
+  <link rel="stylesheet" href="social.css?v=3d774e3">
+  <script>window.CARTOPOLY_BUILD = '3d774e3';</script>
+  <script src="asset-url.js?v=3d774e3" defer></script>
+  <script src="themes.js?v=3d774e3" defer></script>
+  <script src="theme-dates.js?v=3d774e3" defer></script>
+  <script src="theme-picker.js?v=3d774e3" defer></script>
+  <script src="art/marks.js?v=3d774e3" defer></script>
+  <script src="pawn-skins.js?v=3d774e3" defer></script>
+  <script src="visuals.js?v=3d774e3" defer></script>
+  <script src="social.js?v=3d774e3" defer></script>
+  <link rel="stylesheet" href="game.css?v=3d774e3">
+  <link rel="stylesheet" href="pawns.css?v=3d774e3">
+  <link rel="stylesheet" href="theme-decorations.css?v=3d774e3">
+  <link rel="stylesheet" href="layouts.css?v=3d774e3">
+  <script src="sfx.js?v=3d774e3" defer></script>
+  <script src="rooms-view.js?v=3d774e3" defer></script>
+  <script src="game-view.js?v=3d774e3" defer></script>
+  <script src="client.js?v=3d774e3" defer></script>
 </head>
 <body class="cartopoly" data-live data-palette="midnight-teal">
-  <header class="site-bar" id="site-bar">
-    <div class="site-inner">
-      <div class="site-brand"><span class="brand-chip" id="brand-mark" aria-hidden="true"></span>Cartofia</div>
-      <a class="site-arcade" href="../index.html">Arcade</a>
-    </div>
-  </header>
+  <header id="site-bar" data-site-header></header>
 
   <main class="layout" id="main">
     <header class="page-head">
@@ -50,17 +49,11 @@
         <div class="header-table-tools">
           <div id="header-room-code"></div>
           <button type="button" class="button fullscreen-toggle" id="header-fullscreen" data-fullscreen hidden></button>
-          <button type="button" class="button" id="table-options-toggle" aria-expanded="false" aria-controls="table-options" hidden>Menu</button>
-          <details class="game-menu" id="game-menu" hidden>
-            <summary class="button" aria-label="Game menu">Menu</summary>
-            <div class="panel game-menu-options" id="resign-options">
-              <button type="button" class="button" id="resign-match">Resign</button>
-            </div>
-          </details>
+          <button type="button" class="button" id="table-options-toggle" aria-expanded="false" aria-controls="table-options" aria-haspopup="dialog" hidden>Menu</button>
         </div>
       </div>
     </header>
-    <div class="panel table-options" id="table-options" hidden></div>
+    <div class="landscape-room-code"></div>
     <div id="scene"></div>
   </main>
 
@@ -77,6 +70,46 @@
     <section class="sheet" id="sheet" role="dialog" aria-labelledby="sheet-title" tabindex="-1"></section>
   </div>
   <p class="sr-only" id="announcement" role="status"></p>
+
+  <dialog class="panel table-options" id="table-options" aria-labelledby="table-options-title">
+    <header class="table-menu-head">
+      <h2 id="table-options-title">Table menu</h2>
+      <button type="button" class="button" id="close-table-options" autofocus>Close</button>
+    </header>
+    <div class="table-menu-body">
+      <section class="table-menu-group" aria-labelledby="table-menu-game">
+        <h3 id="table-menu-game">Game</h3>
+        <div class="table-menu-actions">
+          <button type="button" class="button fullscreen-toggle" id="menu-fullscreen" data-fullscreen hidden></button>
+          <button type="button" class="button" id="menu-help">How to play</button>
+          <button type="button" class="button" id="menu-site">Site navigation</button>
+          <button type="button" class="button" id="resign-match" hidden>Resign</button>
+          <button type="button" class="button" id="return-results" hidden>Final standings</button>
+        </div>
+      </section>
+      <section class="table-menu-group" aria-labelledby="table-menu-look">
+        <h3 id="table-menu-look">Look</h3>
+        <div class="table-menu-look"></div>
+      </section>
+      <section class="table-menu-group" aria-labelledby="table-menu-sound">
+        <h3 id="table-menu-sound">Sound</h3>
+        <div class="sound-controls">
+          <button type="button" class="button" id="sound-mute" aria-label="Mute game sounds">Mute</button>
+          <label><span>Volume</span> <input type="range" id="sound-volume" min="0" max="100" step="1"></label>
+        </div>
+      </section>
+      <footer class="table-menu-footer"><button type="button" class="button" id="leave-match" hidden>Leave table</button></footer>
+    </div>
+  </dialog>
+
+  <dialog class="panel table-options room-help" id="room-help" aria-labelledby="room-help-title">
+    <header class="table-menu-head"><h2 id="room-help-title">How to play Cartopoly</h2><form method="dialog"><button class="button" autofocus>Close</button></form></header>
+    <ol>
+      <li>Roll the dice and move around the board. Collect gold when you pass Harvest.</li>
+      <li>Buy titles and charge rent. Own a full colour group to build and earn more.</li>
+      <li>Trade with other players. Win by being the last player standing or having the highest net worth at the round limit.</li>
+    </ol>
+  </dialog>
 
   <dialog class="panel resign-dialog" id="resign-dialog" aria-labelledby="resign-title" aria-describedby="resign-description">
     <h2 id="resign-title">Resign from this game?</h2>
@@ -111,9 +144,6 @@
 
   <footer class="preview-dock live-dock">
     <div class="preview-inner">
-      <button type="button" class="button fullscreen-toggle" id="dock-fullscreen" data-fullscreen hidden></button>
-      <button type="button" class="button" id="leave-match" hidden>Leave table</button>
-      <button type="button" class="button" id="return-results" hidden>Final standings</button>
       <label class="palette-picker">
         <span>Board theme</span>
         <select id="board-palette" aria-label="Board theme"></select>

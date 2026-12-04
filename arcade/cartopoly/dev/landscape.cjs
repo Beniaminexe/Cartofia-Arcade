@@ -1,62 +1,141 @@
 const assert = require('node:assert/strict');
 const { hitTest } = require('./hit-test.cjs');
 
-function measureLandscape(hit, optionsOpen) {
-  const board = document.querySelector('.board');
-  const bounds = board.getBoundingClientRect();
-  const { paddingTop, paddingRight, paddingBottom, paddingLeft } = getComputedStyle(document.body);
-  const [top, right, bottom, left] = [paddingTop, paddingRight, paddingBottom, paddingLeft].map(parseFloat);
-  const safeHeight = innerHeight - top - bottom;
-  const players = document.querySelector('.players').getBoundingClientRect();
-  const rows = [...document.querySelectorAll('.players-list .player')];
-  const controls = [...document.querySelectorAll('.turn :is(button, input)')]
-    .filter(node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
-  const selectorList = ['.board', '#players-title', '#turn-title', '#table-options-toggle'];
-  if (optionsOpen) selectorList.push('#table-options', '#leave-match', '#board-palette', '#pawn-style-menu summary', '#resign-match');
-  const targets = selectorList.map(selector => [selector, document.querySelector(selector)]);
-  rows.forEach((row, index) => {
-    targets.push([`Player ${index + 1}`, row]);
-    for (const selector of ['.pawn-name', '.cash-value', '.worth-value']) {
-      targets.push([`Player ${index + 1} ${selector}`, row.querySelector(selector)]);
+
+function inspectLandscape(state, hit) {
+  const get = selector => document.querySelector(selector);
+  const problems = [];
+  const targets = [];
+  const check = (ok, message) => { if (!ok) problems.push(message); };
+  const fits = (rect, box) => rect.left >= box.left - .5 && rect.right <= box.right + .5 &&
+    rect.top >= box.top - .5 && rect.bottom <= box.bottom + .5;
+
+  function target(node, label, minimum = 0) {
+    const rect = node?.getBoundingClientRect();
+    const size = rect ? Math.min(rect.width, rect.height) : 0;
+    check(hit(node), `${label} centre is obscured`);
+    if (minimum) {
+      check(size >= minimum, `${label} target is ${size}px, minimum ${minimum}px`);
+      targets.push(size);
     }
-  });
-  controls.forEach(control => targets.push([control.textContent || control.id, control]));
-  const obscured = targets.filter(([, node]) => !hit(node)).map(([label, node]) => {
-    if (!node) return `${label} is missing`;
-    const { x, y, width, height } = node.getBoundingClientRect();
-    const centre = [x + width / 2, y + height / 2];
-    const blocker = document.elementFromPoint(...centre);
-    return `${label} at ${centre.map(Math.round).join(', ')} hits ${blocker?.getAttribute('class') || blocker?.tagName || 'outside the viewport'}`;
-  });
-  return {
-    width: innerWidth, height: innerHeight, board: bounds.height, safeHeight, rows: rows.length,
-    controls: controls.length, obscured, fits: bounds.top >= top - .1 && bounds.bottom <= innerHeight - bottom + .1 &&
-      bounds.left >= left - .1 && bounds.right <= innerWidth - right + .1 &&
-      document.documentElement.scrollWidth <= innerWidth + 1,
-    rosterFits: players.top >= top && players.bottom <= innerHeight - bottom + .1,
-    optionsOpen: hit(document.querySelector('#table-options')),
-    dock: hit(document.querySelector('.live-dock')),
-    bands: Object.fromEntries(['.page-head', '.event-banner', '.turn', '.turn-extra', '.players', '.players-head',
-      ...(optionsOpen ? ['#table-options', '#table-options .preview-inner', '#leave-match', '#board-palette', '#pawn-style-menu', '#resign-match'] : [])].map(selector => {
-      const { top, width, height } = document.querySelector(selector)?.getBoundingClientRect() || {};
-      return [selector, [top, width, height].map(Math.round)];
-    })),
-  };
+  }
+
+  function textFits(node, oneLine = false) {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const lines = [...range.getClientRects()];
+    const box = node.getBoundingClientRect();
+    return lines.length > 0 && (!oneLine || lines.length === 1) && lines.every(line =>
+      line.left >= box.left - .5 && line.right <= box.right + .5 && hit(node, line));
+  }
+
+  const board = get('.board');
+  const box = board.getBoundingClientRect();
+  const list = get('.players-list');
+  const rows = [...list.children];
+  if (state === 'menu') {
+    const menu = get('#table-options');
+    check(fits(menu.getBoundingClientRect(), { left: 0, right: innerWidth, top: 0, bottom: innerHeight }), 'Menu fits the viewport');
+    check(menu.contains(document.activeElement), 'Menu owns keyboard focus');
+    target(menu, 'Menu');
+    for (const selector of ['#close-table-options', '#menu-fullscreen', '#menu-help', '#menu-site', '#resign-match', '#board-palette',
+      '#pawn-style-menu summary', '#sound-mute', '#sound-volume', '#leave-match']) {
+      const node = get(selector);
+      node?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      target(node, selector, 40);
+    }
+    get('.table-menu-body').scrollTop = 0;
+    return { problems, count: rows.length, minimum: Math.min(...targets) };
+  }
+
+  const style = getComputedStyle(document.body);
+  const [top, right, bottom, left] = ['Top', 'Right', 'Bottom', 'Left'].map(side => parseFloat(style['padding' + side]));
+  const safeHeight = innerHeight - top - bottom;
+  check(fits(box, { top, left, right: innerWidth - right, bottom: innerHeight - bottom }), 'Board fits inside the safe area');
+  check(Math.abs(box.height - safeHeight) < 1, 'Board fills the available height');
+  check(Math.abs((box.left + box.right) / 2 - (innerWidth + left - right) / 2) < 1, 'Board is centred');
+  check(box.width > box.height && box.width / box.height <= 1.901, 'Board aspect is wider than 1:1 and capped at 1.9:1');
+  check(get('.players').getBoundingClientRect().right <= box.left &&
+    get('.turn').getBoundingClientRect().left >= box.right, 'Panels flank the board');
+  const { scrollHeight, scrollWidth } = document.documentElement;
+  check(scrollHeight <= innerHeight + 1 && scrollWidth <= innerWidth + 1,
+    `Page has no viewport scrolling (${scrollWidth}x${scrollHeight} on ${innerWidth}x${innerHeight})`);
+  check(!hit(get('#site-bar')) && !hit(get('.live-dock')), 'Site bar and dock collapse');
+  target(board, 'Board');
+
+  for (const selector of ['#header-room-code button', '#header-fullscreen', '#table-options-toggle', '[data-social="emotes"]',
+    '[data-social="chat"]', '.turn [data-action="locate"]', '.turn [data-action="trade"]', '.turn [data-action="assets"]']) {
+    target(get(selector), selector, 40);
+  }
+  const buttons = [...document.querySelectorAll('.turn .button:not([hidden]), .event-banner:not([hidden])')]
+    .filter(button => button.checkVisibility());
+  for (const [index, button] of buttons.entries()) {
+    target(button, button.dataset.action, 40);
+    const box = button.getBoundingClientRect();
+    for (const other of buttons.slice(index + 1)) {
+      const bounds = other.getBoundingClientRect();
+      check(Math.min(box.right, bounds.right) - Math.max(box.left, bounds.left) <= .5 ||
+        Math.min(box.bottom, bounds.bottom) - Math.max(box.top, bounds.top) <= .5,
+      `${button.dataset.action} clears ${other.dataset.action}`);
+    }
+  }
+  target(get('#turn-title'), 'Turn heading');
+  check(textFits(get('#turn-title')), 'Turn heading fits in full');
+  const eventName = get('.event-copy strong');
+  if (eventName?.checkVisibility()) check(textFits(eventName), 'Market event name fits in full');
+  target(get('#players-title'), 'Players heading');
+
+  const primary = get('.turn .roll, .turn .turn-main');
+  target(primary, 'Primary action', 44);
+  check(primary && primary.getBoundingClientRect().bottom >= innerHeight - bottom - 16, 'Primary action is low in the right column');
+
+  const fullRoster = innerWidth === 915 && innerHeight === 412 && safeHeight === innerHeight;
+  const scrollTop = list.scrollTop;
+  check(list.scrollWidth <= list.clientWidth + 1, 'Player rows fit without horizontal scrolling');
+  if (fullRoster) check(list.scrollHeight <= list.clientHeight + 1, 'All six players fit at 915x412 without scrolling');
+  for (const row of rows) {
+    if (!fullRoster) row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    target(row, `Player ${row.dataset.socialPlayer}`);
+    const avatar = row.firstElementChild;
+    target(avatar, 'Player avatar', avatar.matches('button') ? 40 : 0);
+    const parts = [...row.querySelectorAll('.pawn-name, .cash-value, .worth-value, .turn-tag:not([hidden])')];
+    parts.forEach(part => target(part, `Player ${row.dataset.socialPlayer} ${part.className}`));
+    const [cash, worth] = row.querySelectorAll('.cash-value, .worth-value');
+    check(textFits(cash, true) && textFits(worth, true) &&
+      Math.abs(cash.getBoundingClientRect().top - worth.getBoundingClientRect().top) <= .5, 'Cash and worth share one line');
+  }
+  list.scrollTop = scrollTop;
+
+  if (state === 'build') {
+    target(get('.build-guide [data-action="exit_build"]'), 'Done building', 40);
+    const badges = [...board.querySelectorAll('.build-price')];
+    check(badges.length > 0, 'Board has a build badge');
+    badges.forEach(badge => target(badge, 'Build price'));
+  } else {
+    target(get('.board-spotlight'), 'Your space', 40);
+  }
+
+  const cards = [get('.deck-luck'), get('.board-focus'), get('.deck-pick')];
+  let previous;
+  for (const card of cards) {
+    const bounds = card.getBoundingClientRect();
+    target(card, card.className, card.matches('button') ? 40 : 0);
+    check(fits(bounds, box), `${card.className} stays on the board`);
+    if (previous) check(previous.right <= bounds.left + .5, 'The three centre cards sit side by side');
+    previous = bounds;
+  }
+
+  return { problems, count: rows.length, safeHeight, width: Math.round(box.width), height: Math.round(box.height),
+    minimum: Math.min(...targets) };
 }
 
-async function assertLandscape(page, rows, { optionsOpen = false, safeHeight } = {}) {
-  const measurement = await page.evaluate(`(${measureLandscape})(${hitTest}, ${optionsOpen})`);
-  const label = `${measurement.width}×${measurement.height}`;
-  assert.ok(measurement.fits, `${label}: the board and interface fit without horizontal scrolling`);
-  if (safeHeight !== undefined) assert.equal(measurement.safeHeight, safeHeight, `${label}: safe area is reserved`);
-  assert.ok(measurement.board >= measurement.safeHeight * .96, `${label}: board height ${measurement.board}px of ${measurement.safeHeight}px`);
-  assert.equal(measurement.rows, rows, `${label}: all player rows were inspected`);
-  if (!optionsOpen) assert.ok(measurement.rosterFits, `${label}: the full roster fits (${JSON.stringify(measurement.bands)})`);
-  assert.ok(measurement.controls >= 3, `${label}: checked the turn controls`);
-  assert.deepEqual(measurement.obscured, [], `${label}: centres must be in view and unobscured (${JSON.stringify(measurement.bands)})`);
-  assert.equal(measurement.optionsOpen, optionsOpen, `${label}: menu follows its expanded state`);
-  assert.equal(measurement.dock, false, `${label}: no visible dock`);
-  return `${label} → ${measurement.board}px (${(100 * measurement.board / measurement.safeHeight).toFixed(1)}%), ${rows} players, ${measurement.controls} turn controls`;
+async function assertLandscape(page, rows, state = 'turn', { safeHeight } = {}) {
+  const result = await page.evaluate(`(${inspectLandscape})(${JSON.stringify(state)}, ${hitTest})`);
+  assert.equal(result.count, rows);
+  assert.deepEqual(result.problems, [], state);
+  if (safeHeight !== undefined) assert.equal(result.safeHeight, safeHeight);
+  return state === 'menu' ? `${result.count} players, ${result.minimum}px minimum menu target`
+    : `${result.width}x${result.height}px board, ${result.count} players, ${result.minimum}px minimum target`;
 }
 
 async function assertInstallable(page, origin, gamePath) {
@@ -66,17 +145,19 @@ async function assertInstallable(page, origin, gamePath) {
       manifest: await (await fetch(link.href)).json(),
       apple: document.querySelector('meta[name="apple-mobile-web-app-capable"]').content,
       status: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').content,
-      serviceWorker: navigator.serviceWorker ? Boolean(await navigator.serviceWorker.getRegistration()) : false,
+      serviceWorker: Boolean(await navigator.serviceWorker.ready),
     };
   })()`);
-  assert.equal(manifest.name, 'Cartopoly');
-  assert.equal(manifest.orientation, 'landscape');
+  assert.equal(manifest.name, 'Cartofia');
+  assert.equal(manifest.short_name, 'Cartofia');
+  assert.equal(manifest.orientation, undefined);
   assert.equal(manifest.display, 'standalone');
-  assert.deepEqual(manifest.display_override, ['fullscreen', 'standalone']);
-  assert.equal(new URL(manifest.start_url, `${origin}${gamePath}manifest.webmanifest`).pathname, gamePath);
+  assert.equal(manifest.start_url, '/');
+  assert.equal(manifest.scope, '/');
+  assert.equal(manifest.icons.filter(({ purpose }) => purpose === 'maskable').length, 1);
   assert.equal(apple, 'yes');
   assert.equal(status, 'black-translucent');
-  assert.equal(serviceWorker, false);
+  assert.equal(serviceWorker, true);
   const { errors } = await page.call('Page.getAppManifest');
   assert.deepEqual(errors, [], 'Chromium parses the linked manifest without errors');
   const icons = manifest.icons.map(({ src, sizes }) => ({ src: new URL(src, `${origin}${gamePath}`).href, sizes }));
@@ -95,7 +176,7 @@ async function assertFullscreen(page) {
     sessionStorage.getItem('cartopoly-fullscreen') === 'true' &&
     document.querySelector('#header-fullscreen').getAttribute('aria-label') === 'Exit full screen'`, 'entered fullscreen');
   await page.resize(390, 844, true);
-  await page.click('#dock-fullscreen');
+  await page.click('#header-fullscreen');
   await page.wait(`!document.fullscreenElement && sessionStorage.getItem('cartopoly-fullscreen') === 'false' &&
     document.querySelector('#header-fullscreen').getAttribute('aria-label') === 'Full screen'`, 'exited fullscreen from the dock');
   await page.resize(915, 412, true);
@@ -106,6 +187,7 @@ async function assertFullscreen(page) {
     !document.fullscreenElement && sessionStorage.getItem('cartopoly-fullscreen') === 'true'`, 'kept fullscreen choice after reload');
   await page.click('#table-options-toggle');
   await page.wait('document.fullscreenElement === document.documentElement', 'restored fullscreen on the next gesture');
+  await page.wait("document.querySelector('#header-fullscreen').getAttribute('aria-label') === 'Exit full screen'");
   await page.click('#header-fullscreen');
   await page.wait(`!document.fullscreenElement && sessionStorage.getItem('cartopoly-fullscreen') === 'false'`, 'cleared the fullscreen preference after exit');
 }
