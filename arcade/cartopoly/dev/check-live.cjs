@@ -649,11 +649,13 @@ async function multiplayer(origin, newPage) {
   await Promise.all([login(alice, origin, 'Alice'), login(bob, origin, 'Bob')]);
   const room = await createRoom(alice);
   await assertRoomCode(alice, room.code, true);
-  await alice.click('#room-settings input[name="preset"][value="custom"] + span');
-  await alice.click('#room-settings input[name="twist"][value="classic"] + span');
   let mark = alice.messages.length;
-  await alice.click('#apply-settings');
+  // Presets stay editable: switching market events off turns Quick into custom rules at once.
+  await alice.click('#room-settings input[name="twist"] ~ .switch');
   const custom = await waitMessage(alice, (message) => message.preset === 'custom', 'custom settings', mark);
+  await alice.wait(`!document.querySelector('#room-settings .rules-edited').hidden
+    && document.querySelector('#room-settings .edited-text').textContent.includes('Edited from Quick')
+    && document.querySelector('#room-settings .rules-saved').textContent === 'Saved'`, 'edited badge and saved note');
   assert.equal(custom.seats.length, 6);
   assert.equal(custom.settings.round_limit, null);
   assert.equal(custom.settings.twist, 'classic');
@@ -873,7 +875,7 @@ async function resignAndRematch(origin, newPage) {
   await addBots(host, [2]);
   await host.evaluate(`cartopolyClient.send({ type: 'set_settings', preset: 'custom',
     settings: { round_limit: 20, turn_timer: null, twist: 'market', dealt_properties: 2 } })`);
-  await host.wait(`document.querySelector('[name="preset"][value="custom"]').checked`, 'custom rematch settings');
+  await host.wait(`!document.querySelector('#room-settings .rules-edited').hidden`, 'custom rematch settings');
   await friend.click('[data-ready="true"]');
   const [start] = await startTable(host, friend);
   for (const page of [host, friend]) {
@@ -1439,7 +1441,8 @@ async function phonePages(origin, newPage) {
   };
   await checkLobby(host, 390, 844, '#start-match', 'lobby-host-390x844');
   assert.match(await host.evaluate(`document.querySelector('#rules-summary').textContent`), /Quick · Compact 32 · 20 rounds · Market events/);
-  assert.ok(await host.evaluate(`!document.querySelector('.lobby-rules').open && document.querySelector('#start-match').disabled`));
+  // The host edits the rules, so they start open for the host on phones; guests get them folded.
+  assert.ok(await host.evaluate(`document.querySelector('.lobby-rules').open && document.querySelector('#start-match').disabled`));
   await checkLobby(host, 915, 412, '#start-match', 'lobby-915x412');
   await checkLobby(host, 1280, 800, '#start-match', 'lobby-1280x800');
   const friend = await newPage();
@@ -2175,11 +2178,8 @@ async function boardV2(origin, newPage) {
   await Promise.all(players.map((page, i) => login(page, origin, names[i])));
   await pickTheme(host, 'midnight-teal');
   const { code } = await createRoom(host);
-  await host.click('#room-settings input[name="preset"][value="custom"] + span');
-  await host.click('#room-settings input[name="twist"][value="market"] + span');
-  await host.click('#room-settings input[name="turn_timer"]');
   const mark = host.messages.length;
-  await host.click('#apply-settings');
+  await host.click('#room-settings input[name="turn_timer"] ~ .switch');
   await waitMessage(host, ({ settings }) => settings?.turn_timer === null, 'untimed live capture table', mark);
   for (const [seat, page] of players.entries()) {
     if (seat) {

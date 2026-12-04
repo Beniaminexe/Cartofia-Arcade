@@ -134,7 +134,7 @@ async function check() {
         await waitFor(() => page.messages.some(message => message.seats?.[seat]?.kind === 'bot'), `bot seat ${seat}`);
       }
       await page.evaluate(`cartopolyClient.send({ type: 'set_settings', preset: 'custom', settings: { turn_timer: null } })`);
-      await page.wait(`document.querySelector('[name="preset"][value="custom"]').checked && !document.querySelector('[name="turn_timer"]').checked`, 'clock-free fixture');
+      await page.wait(`!document.querySelector('#room-settings .rules-edited').hidden && !document.querySelector('[name="turn_timer"]').checked`, 'clock-free fixture');
       await page.click('#start-match');
       const start = await waitFor(() => page.messages.find(({ type }) => type === 'match_start'), 'match start');
       assert.equal(start.state.current_seat, start.you_seat, 'the fixture stays on the human turn');

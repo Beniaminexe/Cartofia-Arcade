@@ -699,11 +699,11 @@
   border: 1px solid #b197e4a0;
   border-radius: 14px;
   color: #d5b9ff;
-  background: url('art/field-lines.svg?v=43ff5de') center / cover, radial-gradient(circle, #614488, #25193f);
+  background: url('art/field-lines.svg?v=ddf3103') center / cover, radial-gradient(circle, #614488, #25193f);
   box-shadow: inset 0 0 0 4px #160d2772;
 }
 .reveal-art .mark { width: 75px; height: 75px; stroke-width: 1.2; }
-.reveal-art.pick { border-color: #e9b56da0; background: url('art/field-lines.svg?v=43ff5de') center / cover, radial-gradient(circle, #845c42, #2c1b38); }
+.reveal-art.pick { border-color: #e9b56da0; background: url('art/field-lines.svg?v=ddf3103') center / cover, radial-gradient(circle, #845c42, #2c1b38); }
 .reveal-art img { width: 111px; height: auto; filter: drop-shadow(0 6px 4px #170d23); }
 .reveal-body h3 { color: #f5e8ff; font: 800 22px/1.15 var(--font-display); letter-spacing: -.05em; }
 .reveal-body p { max-width: 29ch; color: #e0cdec; font-size: 15px; }
@@ -766,7 +766,7 @@
   gap: 7px;
   min-height: 350px;
   border-color: #b6a06257;
-  background: url('art/field-lines.svg?v=43ff5de') center / cover, radial-gradient(ellipse at 50% 42%, #5a3b4d, #231831 72%);
+  background: url('art/field-lines.svg?v=ddf3103') center / cover, radial-gradient(ellipse at 50% 42%, #5a3b4d, #231831 72%);
   text-align: center;
 }
 .winner-art {
@@ -1095,8 +1095,10 @@
   .scene-grid { gap: 8px; }
   .scene-panel { padding: 9px; border-radius: 11px; }
   .scene-panel h2 { font-size: 15px; }
-  .lobby-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; }
-  .lobby-settings h2 { grid-column: 1 / -1; }
+  .lobby-settings { gap: 5px 8px; }
+  .lobby .style-face { padding: 7px; }
+  .lobby .style-face small { font-size: 11px; }
+  .lobby .rule-row { padding-block: 6px; }
   .segments span { padding: 3px 5px; font-size: 11px; }
   .setting legend, .select-setting, .extras label { font-size: 11px; }
   .extras { gap: 3px 8px; }
@@ -1148,4 +1150,69 @@
 @media (prefers-reduced-motion: reduce) {
   .cartopoly *, .cartopoly *::before, .cartopoly *::after { animation: none !important; transition: none !important; }
   html { scroll-behavior: auto; }
+}
+
+/* Table rules: style cards, switches and steppers. Presets are starting points;
+   every rule stays editable for the host and saves as soon as it changes. */
+.style-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.style-card { position: relative; display: block; cursor: pointer; }
+.style-card input, .rule-switch input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.style-face {
+  display: grid; justify-items: start; align-content: start; gap: 3px; height: 100%; padding: 10px;
+  border: 1px solid var(--line-bright); border-radius: 14px; background: #ffffff08;
+  transition: transform .16s ease, border-color .16s, background .16s;
+}
+.style-card:hover .style-face { transform: translateY(-2px); border-color: #b897f290; }
+.style-card :checked + .style-face { border-color: #ffd27a; background: #4d356e; box-shadow: 0 0 0 2px #ffd27a40; }
+.style-card.is-base .style-face { border-style: dashed; border-color: #ffd27aa0; }
+.style-card :focus-visible + .style-face { outline: 2px solid var(--lemon, #ffe27a); outline-offset: 2px; }
+.style-card :disabled + .style-face { cursor: default; transform: none; }
+.style-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: #ffd27a24; color: #ffd27a; }
+.style-icon svg { width: 19px; height: 19px; }
+.style-face strong { color: var(--paper); font-size: 15px; }
+.style-face small { color: var(--dim); font-size: 12px; line-height: 1.3; }
+.rules-edited { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; color: var(--dim); font-size: 12px; }
+.edited-badge { padding: 2px 8px; border-radius: 999px; color: #3a2400; background: #ffd27a; font-weight: 800; }
+.link-button { padding: 0; border: 0; color: #ffd27a; background: none; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.rule-list { display: grid; }
+.rule-row { position: relative; display: flex; align-items: center; gap: 10px; padding: 9px 2px; border-top: 1px solid var(--line); }
+.rule-row[hidden] { display: none; }
+.rule-icon { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: #d9c5f1; background: #ffffff0f; }
+.rule-icon svg { width: 17px; height: 17px; }
+.rule-text { flex: 1; min-width: 0; display: grid; }
+.rule-text strong { color: var(--paper); font-size: 14px; }
+.rule-text small { color: var(--dim); font-size: 12px; }
+.rule-row.is-warning .rule-text small { color: #ffb38a; }
+.stepper { flex: none; display: flex; align-items: center; gap: 4px; }
+.stepper button {
+  width: 36px; height: 36px; border: 1px solid var(--line-bright); border-radius: 10px;
+  color: var(--paper); background: #ffffff10; font-size: 19px; font-weight: 800; cursor: pointer;
+}
+.stepper button:hover:not(:disabled) { background: #ffffff1f; }
+.stepper button:disabled { opacity: .4; cursor: default; }
+.stepper output { min-width: 62px; color: var(--paper); font-weight: 800; text-align: center; }
+.rule-switch { cursor: pointer; }
+.switch { flex: none; position: relative; width: 44px; height: 26px; border-radius: 13px; background: #ffffff2e; transition: background .18s; }
+.switch::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff3dd; box-shadow: 0 1px 3px #0006; transition: transform .18s ease;
+}
+.rule-switch :checked ~ .switch { background: #4fbfa8; }
+.rule-switch :checked ~ .switch::after { transform: translateX(18px); }
+.rule-switch :focus-visible ~ .switch { outline: 2px solid var(--lemon, #ffe27a); outline-offset: 2px; }
+.rule-switch :disabled ~ .switch { opacity: .55; }
+.rule-switch:has(:disabled) { cursor: default; }
+.rules-note { margin: 0; min-height: 1.2em; color: var(--dim); font-size: 12px; }
+.rules-saved { color: #67dbca; font-weight: 700; }
+.rules-saved.pulse { display: inline-block; animation: rules-saved .5s ease-out; }
+@keyframes rules-saved { from { transform: scale(1.2); } }
+@media (max-width: 420px) {
+  .style-face { padding: 8px; }
+  .style-face small { font-size: 11px; }
+  .stepper output { min-width: 54px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .style-face, .switch, .switch::after { transition: none; }
+  .style-card:hover .style-face { transform: none; }
+  .rules-saved.pulse { animation: none; }
 }

@@ -2,11 +2,8 @@ const cartopolyRooms = (() => {
   const scene = document.getElementById('scene');
   const presets = [['quick', 'Quick'], ['classic', 'Classic'], ['party', 'Party'], ['custom', 'Custom']];
   const endModes = [['round_limit', 'Round limit'], ['last_standing', 'Last player standing']];
-  const twists = [['classic', 'Classic'], ['market', 'Market events']];
   const seatKeys = new WeakMap();
   let lobbyCode;
-  let settingsKey;
-  let settingsSubmission;
   let seated;
   const compactLobby = matchMedia('(max-width: 680px), (orientation: landscape) and (max-width: 1000px) and (max-height: 500px)');
 
@@ -93,96 +90,177 @@ const cartopolyRooms = (() => {
     });
   }
 
-  function options(key, label, choices, value, disabled = false) {
-    return `<fieldset class="setting" ${disabled ? 'disabled' : ''}><legend>${label}</legend><div class="segments">
-      ${choices.map(([choice, caption]) => `<label><input type="radio" name="${key}" value="${choice}"
-        ${value === choice ? 'checked' : ''}><span>${caption}</span></label>`).join('')}
-    </div></fieldset>`;
-  }
-
-  function customSettings(form) {
-    const fields = form.elements;
-    return {
-      board: 'compact', end_mode: fields.end_mode.value,
-      round_limit: fields.end_mode.value === 'last_standing' || fields.round_limit.value === ''
-        ? null : Number(fields.round_limit.value),
-      twist: fields.twist.value, dealt_properties: Number(fields.dealt_properties.value),
-      turn_timer: fields.turn_timer.checked ? 45 : null, speed_die: fields.speed_die.checked
-    };
-  }
-
-  function customEdits(form, room) {
-    if (!room.you_host || form.elements.preset.value !== 'custom') return false;
-    const { dealt_properties: titles, round_limit: rounds } = form.elements;
-    return room.preset !== 'custom' || !titles.validity.valid || (!rounds.disabled && !rounds.validity.valid)
-      || Object.entries(customSettings(form))
-      .some(([key, value]) => room.settings[key] !== value);
+  function autoRounds(room) {
+    return [20, 20, 20, 20, 15, 12, 12][room.seats.filter(Boolean).length];
   }
 
   function updateStart(table, room) {
     const start = table.querySelector('#start-match');
-    const dirty = customEdits(table.querySelector('#room-settings'), room);
-    start.disabled = !room.can_start || dirty;
-    table.querySelector('#apply-settings').disabled = !dirty;
+    start.disabled = !room.can_start;
     const yourSeat = room.seats[room.you_seat];
-    table.querySelector('#room-start-status').textContent = dirty ? 'Apply your settings before starting the match.'
-      : !yourSeat && !room.you_host ? 'You are watching as a spectator.'
+    table.querySelector('#room-start-status').textContent = !yourSeat && !room.you_host ? 'You are watching as a spectator.'
       : room.start_blocker?.message
         ?? (room.you_host ? 'Everyone is ready to play.' : 'Waiting for the host to start the match.');
   }
 
-  function settings(form, room) {
-    const current = room.settings;
-    const canEdit = room.you_host;
-    form.innerHTML = `${options('preset', 'Preset', presets, room.preset, !canEdit)}
-      ${options('board', 'Board', [['compact', 'Compact · 32']], 'compact', true)}
-      <div class="room-custom">
-        ${options('end_mode', 'Game ends', endModes, current.end_mode)}
-        ${options('twist', 'Twist', twists, current.twist)}
-        <div class="select-settings">
-          <label class="select-setting">Round limit<input type="number" name="round_limit" min="1"
-            max="${Number.MAX_SAFE_INTEGER}" step="1" placeholder="Auto" aria-describedby="round-setting-help"></label>
-          <label class="select-setting">Titles per player<input type="number" name="dealt_properties" min="0"
-            max="${Number.MAX_SAFE_INTEGER}" step="1" required></label>
-        </div>
-        <fieldset class="setting settings-extras"><legend>Extras</legend><div class="extras">
-          <label><input name="turn_timer" type="checkbox" ${current.turn_timer === 45 ? 'checked' : ''}>45-second turn timer</label>
-          <label><input name="speed_die" type="checkbox" ${current.speed_die ? 'checked' : ''}>Speed die</label>
-        </div></fieldset>
-        <p class="setting-help" id="round-setting-help" hidden>Leave the round limit blank to scale it by table size.</p>
+  // Presets are starting points: picking one fills in every rule, and the host can
+  // still change any rule afterwards. The server names the result: if the rules
+  // match a preset exactly it is that preset, otherwise "custom" (own leaderboard).
+  const styleCards = [
+    ['quick', 'Quick', 'clock', 'Rounds and market events'],
+    ['classic', 'Classic', 'tower', 'Last tycoon standing'],
+    ['party', 'Party', 'festival', 'Speed die, 12 wild rounds']
+  ];
+  const BOARD_TITLES = 18;
+  let rulesDraft = null;
+  let rulesTimer = null;
+  let rulesBase = null;
+
+  function ruleSwitch(name, icon, title, help) {
+    return `<label class="rule-row rule-switch"><span class="rule-icon">${mark(icon)}</span>
+      <span class="rule-text"><strong>${title}</strong><small>${help}</small></span>
+      <input type="checkbox" role="switch" name="${name}"><span class="switch" aria-hidden="true"></span></label>`;
+  }
+
+  function ruleStepper(name, icon, title, fewer, more) {
+    return `<div class="rule-row" data-rule="${name}"><span class="rule-icon">${mark(icon)}</span>
+      <span class="rule-text"><strong>${title}</strong><small data-help></small></span>
+      <span class="stepper"><button type="button" data-step="${name}" data-dir="-1" aria-label="${fewer}">−</button>
+      <output data-value aria-live="polite"></output>
+      <button type="button" data-step="${name}" data-dir="1" aria-label="${more}">+</button></span></div>`;
+  }
+
+  function buildRules(form, canEdit) {
+    form.dataset.host = String(canEdit);
+    form.innerHTML = `<div class="style-cards" role="radiogroup" aria-label="Game style">
+        ${styleCards.map(([key, label, icon, blurb]) => `<label class="style-card" data-style="${key}">
+          <input type="radio" name="preset" value="${key}"><span class="style-face">
+          <span class="style-icon">${mark(icon)}</span><strong>${label}</strong><small>${blurb}</small></span></label>`).join('')}
       </div>
-      <button type="submit" class="button primary" id="apply-settings" hidden>Apply settings</button>`;
-    form.elements.round_limit.value = current.round_limit ?? '';
-    form.elements.dealt_properties.value = current.dealt_properties;
-    const editable = form.querySelectorAll('.room-custom fieldset, .room-custom input[type="number"]');
-    const apply = form.querySelector('#apply-settings');
-    const hint = form.querySelector('#round-setting-help');
-    function setMode() {
-      const custom = canEdit && form.elements.preset.value === 'custom';
-      for (const field of editable) field.disabled = !custom;
-      const hasLimit = form.elements.end_mode.value === 'round_limit';
-      form.elements.round_limit.disabled = !custom || !hasLimit;
-      hint.hidden = !custom || !hasLimit;
-      apply.hidden = !custom;
-    }
-    setMode();
+      <p class="rules-edited" hidden><span class="edited-badge">Edited</span><span class="edited-text"></span>
+        <button type="button" class="link-button" data-reset hidden></button></p>
+      <div class="rule-list">
+        <div class="rule-row"><span class="rule-icon">${mark('trophy')}</span>
+          <span class="rule-text"><strong>Game ends</strong><small data-ends-help></small></span>
+          <span class="segments">${endModes.map(([value, caption]) => `<label><input type="radio" name="end_mode"
+            value="${value}"><span>${value === 'round_limit' ? 'Rounds' : 'Last one standing'}</span></label>`).join('')}</span></div>
+        ${ruleStepper('round_limit', 'clock', 'Rounds', 'Fewer rounds', 'More rounds')}
+        ${ruleStepper('dealt_properties', 'pick', 'Titles dealt each', 'Fewer titles', 'More titles')}
+        ${ruleSwitch('twist', 'coin', 'Market events', 'Prices swing every round')}
+        ${ruleSwitch('turn_timer', 'clock', '45-second turns', 'Keeps the game moving')}
+        ${ruleSwitch('speed_die', 'luck', 'Speed die', 'An extra die for faster laps')}
+      </div>
+      <p class="rules-note">${canEdit ? '<span class="rules-saved" role="status"></span>' : 'The host picks the rules.'}</p>`;
+    for (const field of form.querySelectorAll('input, button')) field.disabled = !canEdit;
+    if (!canEdit) return;
+    const send = (message) => cartopolyClient.send({ type: 'set_settings', ...message });
+    const queue = () => {
+      clearTimeout(rulesTimer);
+      form.querySelector('.rules-saved').textContent = 'Saving…';
+      rulesTimer = setTimeout(() => {
+        rulesTimer = null;
+        const { board, end_mode, round_limit, twist, dealt_properties, turn_timer, speed_die } = rulesDraft;
+        send({ preset: 'custom', settings: { board, end_mode, round_limit, twist, dealt_properties, turn_timer, speed_die } });
+      }, 250);
+    };
     form.onchange = (event) => {
-      if (event.target.name === 'preset' && event.target.value !== 'custom') {
-        const preset = event.target.value;
-        settingsSubmission = null;
-        // The checked preset follows the last settings confirmed by the server.
-        form.elements.preset.value = room.preset;
-        if (preset !== room.preset) cartopolyClient.send({ type: 'set_settings', preset });
+      const { name, value, checked } = event.target;
+      if (name === 'preset') {
+        clearTimeout(rulesTimer);
+        rulesTimer = null;
+        rulesDraft = null;
+        rulesBase = value;
+        form.querySelector('.rules-saved').textContent = 'Saving…';
+        send({ preset: value });
+        return;
       }
-      setMode();
-      form.oninput();
+      const draft = rulesDraft;
+      if (name === 'end_mode') {
+        draft.end_mode = value;
+        if (value === 'last_standing') draft.round_limit = null;
+      }
+      if (name === 'twist') draft.twist = checked ? 'market' : 'classic';
+      if (name === 'turn_timer') draft.turn_timer = checked ? 45 : null;
+      if (name === 'speed_die') draft.speed_die = checked;
+      syncRules(form, form.room, draft);
+      queue();
     };
-    form.onsubmit = (event) => {
-      event.preventDefault();
-      if (form.elements.preset.value !== 'custom' || !canEdit) return;
-      settingsSubmission = customSettings(form);
-      cartopolyClient.send({ type: 'set_settings', preset: 'custom', settings: settingsSubmission });
+    form.onclick = (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      const draft = rulesDraft;
+      if (button.dataset.reset !== undefined) {
+        form.querySelector(`[name="preset"][value="${rulesBase}"]`).click();
+        return;
+      }
+      const dir = Number(button.dataset.dir);
+      if (button.dataset.step === 'round_limit') {
+        const current = draft.round_limit ?? autoRounds(form.room);
+        const next = current + dir * 5;
+        draft.round_limit = next < 5 ? null : Math.min(60, next);
+      } else if (button.dataset.step === 'dealt_properties') {
+        draft.dealt_properties = Math.max(0, Math.min(3, draft.dealt_properties + dir));
+      } else {
+        return;
+      }
+      syncRules(form, form.room, draft);
+      queue();
     };
+    form.onsubmit = (event) => event.preventDefault();
+  }
+
+  function syncRules(form, room, rules) {
+    const fields = form.elements;
+    const custom = room.preset === 'custom' || rulesTimer !== null;
+    for (const input of form.querySelectorAll('[name="preset"]')) {
+      input.checked = !custom && input.value === room.preset;
+      input.closest('.style-card').classList.toggle('is-base', custom && input.value === rulesBase);
+    }
+    const edited = form.querySelector('.rules-edited');
+    edited.hidden = !custom;
+    const baseName = styleCards.find(([key]) => key === rulesBase)?.[1];
+    form.querySelector('.edited-text').textContent = baseName
+      ? `Edited from ${baseName}. These games count on the Custom leaderboard.`
+      : 'Custom rules. These games count on the Custom leaderboard.';
+    const reset = form.querySelector('[data-reset]');
+    reset.hidden = !room.you_host || !baseName;
+    reset.textContent = baseName ? `Back to ${baseName}` : '';
+    const lastStanding = rules.end_mode === 'last_standing';
+    for (const input of form.querySelectorAll('[name="end_mode"]')) input.checked = input.value === rules.end_mode;
+    form.querySelector('[data-ends-help]').textContent = lastStanding ? 'When one tycoon is left' : 'After a set number of rounds';
+    const rounds = form.querySelector('[data-rule="round_limit"]');
+    rounds.hidden = lastStanding;
+    rounds.querySelector('[data-value]').textContent = rules.round_limit ?? `Auto · ${autoRounds(room)}`;
+    rounds.querySelector('[data-help]').textContent = rules.round_limit === null
+      ? 'Auto fits the table size' : 'Tap − past 5 to go back to Auto';
+    const titles = form.querySelector('[data-rule="dealt_properties"]');
+    const seated = Math.max(2, room.seats.filter(Boolean).length);
+    const left = BOARD_TITLES - rules.dealt_properties * seated;
+    titles.querySelector('[data-value]').textContent = rules.dealt_properties;
+    titles.querySelector('[data-help]').textContent = rules.dealt_properties
+      ? `${Math.max(0, left)} of ${BOARD_TITLES} left to buy at ${seated} players` : 'Everyone starts with cash only';
+    titles.classList.toggle('is-warning', left < 6);
+    fields.twist.checked = rules.twist === 'market';
+    fields.turn_timer.checked = rules.turn_timer === 45;
+    fields.speed_die.checked = Boolean(rules.speed_die);
+  }
+
+  function settings(form, room) {
+    const canEdit = Boolean(room.you_host);
+    if (form.dataset.host !== String(canEdit)) buildRules(form, canEdit);
+    form.room = room;
+    if (rulesTimer === null) {
+      rulesDraft = { ...room.settings };
+      if (room.preset !== 'custom') rulesBase = room.preset;
+      const saved = form.querySelector('.rules-saved');
+      if (saved && saved.textContent === 'Saving…') {
+        saved.textContent = 'Saved';
+        saved.classList.remove('pulse');
+        void saved.offsetWidth;
+        saved.classList.add('pulse');
+      }
+    }
+    syncRules(form, room, rulesDraft);
   }
 
   function seatButton(text, intent, key, value, label = text) {
@@ -208,8 +286,8 @@ const cartopolyRooms = (() => {
     const actions = row.querySelector('.seat-actions');
     if (!player) {
       status.textContent = `Seat ${index + 1}`;
-      actions.append(seatButton('Sit', { type: 'pick_seat', seat: index }, 'pickSeat', index, `Sit in seat ${index + 1}`));
       if (room.you_host) actions.append(seatButton('Add bot', { type: 'add_bot', seat: index }, 'addBot', index, `Add bot to seat ${index + 1}`));
+      actions.append(seatButton('Sit', { type: 'pick_seat', seat: index }, 'pickSeat', index, `Sit in seat ${index + 1}`));
     } else if (player.kind === 'bot') {
       status.textContent = 'Bot';
       if (room.you_host) actions.append(seatButton('Remove', { type: 'remove_bot', seat: index }, 'removeBot', index, `Remove bot from seat ${index + 1}`));
@@ -317,8 +395,10 @@ const cartopolyRooms = (() => {
     let table = scene.querySelector('#room-lobby');
     if (!table || lobbyCode !== room.code) {
       lobbyCode = room.code;
-      settingsKey = null;
-      settingsSubmission = null;
+      clearTimeout(rulesTimer);
+      rulesTimer = null;
+      rulesDraft = null;
+      rulesBase = null;
       seated = null;
       scene.innerHTML = `<div class="lobby" id="room-lobby">
         <div class="lobby-content scene-grid">
@@ -328,7 +408,7 @@ const cartopolyRooms = (() => {
             </div>
             <div id="lobby-social-tools"></div>
           </section>
-          <details class="panel scene-panel lobby-rules" ${compactLobby.matches ? '' : 'open'}>
+          <details class="panel scene-panel lobby-rules" ${compactLobby.matches && !room.you_host ? '' : 'open'}>
             <summary><strong>Table rules</strong><span id="rules-summary"></span></summary>
             <form class="lobby-settings" id="room-settings"></form>
           </details>
@@ -388,20 +468,9 @@ const cartopolyRooms = (() => {
       ready.addEventListener('click', () => cartopolyClient.send({ type: 'set_ready', ready: ready.dataset.ready === 'true' }));
     }
 
-    const form = table.querySelector('#room-settings');
-    const incomingKey = JSON.stringify([room.preset, room.settings, room.you_host]);
-    const saved = settingsSubmission && room.preset === 'custom' && Object.entries(settingsSubmission)
-      .every(([key, value]) => room.settings[key] === value);
-    if (settingsKey !== incomingKey || saved) {
-      const focusSettings = form.contains(document.activeElement);
-      settingsKey = incomingKey;
-      settingsSubmission = null;
-      settings(form, room);
-      if (focusSettings) form.querySelector('[name="preset"]:checked').focus({ preventScroll: true });
-    }
-    form.oninput = () => updateStart(table, room);
+    settings(table.querySelector('#room-settings'), room);
     const occupied = room.seats.filter(Boolean).length;
-    const roundLimit = room.settings.round_limit ?? [20, 20, 20, 20, 15, 12, 12][occupied];
+    const roundLimit = room.settings.round_limit ?? autoRounds(room);
     table.querySelector('#rules-summary').textContent = [
       presets.find(([key]) => key === room.preset)?.[1], 'Compact 32',
       room.settings.end_mode === 'last_standing' ? 'Last player standing' : `${roundLimit} rounds`,

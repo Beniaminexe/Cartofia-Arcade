@@ -5,3 +5,5 @@ shots/live/v4/*
 !shots/live/v4/game/
 shots/live/v4/game/before/
 shots/live/v4/game/throws/
+# scratch files passed between the PC and Claude's workspace
+shots/handoff/

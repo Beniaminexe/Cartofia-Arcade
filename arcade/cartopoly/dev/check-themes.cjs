@@ -687,7 +687,7 @@ async function runLive() {
           await tab.wait(`document.querySelector('[data-remove-bot="${seat}"]')`, `bot in seat ${seat}`);
         }
         await tab.evaluate(`cartopolyClient.send({ type: 'set_settings', preset: 'custom', settings: { turn_timer: null, twist: 'market' } })`);
-        await tab.wait(`document.querySelector('[name="preset"][value="custom"]').checked && !document.querySelector('[name="turn_timer"]').checked`,
+        await tab.wait(`!document.querySelector('#room-settings .rules-edited').hidden && !document.querySelector('[name="turn_timer"]').checked`,
           'the table has a stable clock-free turn');
         await tab.click('#start-match');
         await tab.wait(`document.querySelectorAll('.board .square').length === 32`, 'real Compact board');
