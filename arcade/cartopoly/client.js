@@ -4,7 +4,10 @@ const cartopolyClient = (() => {
   const pawnStyleControl = byId('pawn-style-menu');
   const url = window.CARTOFIA_CARTOPOLY_WS_URL
     || `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/rooms/cartopoly`;
-  const invite = new URLSearchParams(location.search).get('room') ?? '';
+  const params = new URLSearchParams(location.search);
+  const joinCode = params.get('join')?.trim().toUpperCase() ?? '';
+  const invite = joinCode || params.get('room') || '';
+  let pendingInvite = /^[A-Z0-9]{4}$/.test(joinCode) ? joinCode : '';
   const resumeKey = 'cartopoly-seat';
   const roomKey = 'cartopoly-room';
   const nameKey = 'cartopoly-guest';
@@ -120,6 +123,7 @@ const cartopolyClient = (() => {
 
   let resume = recall(resumeKey);
   let bookmark = recall(roomKey);
+  if (pendingInvite && bookmark?.code !== pendingInvite) [resume, bookmark] = [null, null];
   let guestName = recall(nameKey);
   let offerResume = Boolean(resume?.match_id && !invite &&
     performance.getEntriesByType('navigation')[0]?.type === 'navigate');
@@ -329,6 +333,7 @@ const cartopolyClient = (() => {
     placeLookControls(byId('table-options').open);
     document.querySelector('.live-dock').hidden = currentScreen !== 'board' || sideTools() || phonePortrait.matches;
     byId('table-options-toggle').hidden = currentScreen !== 'board';
+    byId('menu-invite').hidden = currentScreen !== 'board' || !view?.code || !bookmark;
     updateFullscreenButtons();
   }
 
@@ -654,6 +659,10 @@ const cartopolyClient = (() => {
         connectionStatus(awaitingReturn ? 'Rejoining table…' : '');
         if (awaitingReturn && !resume) rejoinRoom();
         if (!awaitingReturn && !view && !room) showHome();
+        if (pendingInvite) {
+          if (!awaitingReturn) openTable({ type: 'join_room', code: pendingInvite });
+          pendingInvite = '';
+        }
         break;
       case 'room_update': {
         const changedTable = (room ?? view)?.code !== message.code;
@@ -765,6 +774,7 @@ const cartopolyClient = (() => {
       case 'room_closed':
         if (message.reason === 'expired' && result) {
           storeReturn(null, null);
+          byId('menu-invite').hidden = true;
           rematchUnavailable = true;
           updatePlayAgain();
           updateSocial(null);
@@ -858,6 +868,9 @@ const cartopolyClient = (() => {
     const menu = byId('table-options');
     optionsToggle.addEventListener('click', () => setTableOptions(true));
     byId('close-table-options').addEventListener('click', () => setTableOptions(false));
+    byId('menu-invite').addEventListener('click', ({ currentTarget }) => {
+      if (!currentTarget.hidden && view?.code) window.CartofiaInvite.open({ game: 'cartopoly', code: view.code }, currentTarget);
+    });
     menu.addEventListener('cancel', (event) => {
       event.preventDefault();
       setTableOptions(false);

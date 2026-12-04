@@ -309,7 +309,7 @@ const cartopolyRooms = (() => {
 
   function inviteUrl(code) {
     const invite = new URL(location.pathname, location.origin);
-    invite.searchParams.set('room', code);
+    invite.searchParams.set('join', code);
     return invite.href;
   }
 
@@ -323,7 +323,9 @@ const cartopolyRooms = (() => {
       scene.innerHTML = `<div class="lobby" id="room-lobby">
         <div class="lobby-content scene-grid">
           <section class="panel scene-panel lobby-invite" aria-label="Invite players">
-            <div class="room-actions"><button type="button" class="button" id="share-invite" hidden>Share</button></div>
+            <div class="room-actions">
+              <button type="button" class="button primary" id="lobby-invite-friends" aria-haspopup="dialog" aria-expanded="false">Invite friends</button>
+            </div>
             <div id="lobby-social-tools"></div>
           </section>
           <details class="panel scene-panel lobby-rules" ${compactLobby.matches ? '' : 'open'}>
@@ -367,12 +369,8 @@ const cartopolyRooms = (() => {
       const invite = inviteButton(room.code, true);
       invite.id = 'copy-invite';
       table.querySelector('.room-actions').prepend(invite);
-      const share = table.querySelector('#share-invite');
-      const shareData = { title: 'Cartopoly', url: inviteUrl(room.code) };
-      share.hidden = !navigator.share || navigator.canShare?.(shareData) === false;
-      share.addEventListener('click', async () => {
-        try { await navigator.share(shareData); }
-        catch (error) { if (error.name !== 'AbortError') invite.click(); }
+      table.querySelector('#lobby-invite-friends').addEventListener('click', ({ currentTarget }) => {
+        window.CartofiaInvite.open({ game: 'cartopoly', code: room.code }, currentTarget);
       });
       table.querySelector('#fill-bots').addEventListener('click', ({ currentTarget }) => {
         currentTarget.disabled = true;

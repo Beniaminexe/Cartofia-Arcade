@@ -81,6 +81,7 @@
 .social-chat-head h2, .social-popover-head h2 { margin: 0; font-size: 16px; font-weight: 750; }
 .social-chat-head p { margin: 2px 0 0; color: var(--social-muted); font-size: 12px; }
 .social-chat-head .close-button, .social-popover-head .close-button { flex: none; display: grid; place-items: center; }
+.social-chat .chat-emotes { display: none; }
 .social-close-icon { font: 400 19px/1 system-ui, sans-serif; }
 .social-chat-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .social-chat-log:focus-visible { outline-offset: -3px; }

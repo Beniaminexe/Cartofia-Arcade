@@ -380,8 +380,8 @@ const cartopolyGame = (() => {
     if (doubles.third) return state.phase === 'roll' ? '' : '<strong>Third doubles: off to the Compost</strong>';
     if (!state.extra_roll && !(state.phase === 'roll' && bonusTurn === state.turn)) return '';
     const max = board.economy.doubles_limit - 1;
-    return `<strong>Doubles! Roll again</strong><span>${doubles.count} of ${max} bonus rolls</span>${
-      doubles.count === max ? '<span>A third doubles sends you to the Compost.</span>' : ''}`;
+    return `<strong>Doubles!<span class="doubles-detail"> Roll again</span></strong><span>${doubles.count} of ${max} bonus rolls</span>${
+      doubles.count === max ? '<span class="doubles-warning">A third doubles<span class="doubles-detail"> sends you to the </span><span class="doubles-arrow" aria-hidden="true"></span>Compost.</span>' : ''}`;
   }
 
   function updateTurn() {

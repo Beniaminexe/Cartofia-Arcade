@@ -7,6 +7,7 @@
   const VALUE = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
   const START_COUNTS = { w: { p: 8, n: 2, b: 2, r: 2, q: 1, k: 1 }, b: { p: 8, n: 2, b: 2, r: 2, q: 1, k: 1 } };
   const WS_URL = window.CARTOFIA_CHESS_WS_URL || ((window.location.protocol === "https:" ? "wss://" : "ws://") + window.location.host + "/ws/rooms/chess");
+  const inviteCode = normalizeRoomCode(new URLSearchParams(location.search).get("join"));
   const HEARTBEAT_MS = 20000; // the room server drops a socket after 30s of silence
   const DEFAULT_NAME = "Player";
 
@@ -26,6 +27,7 @@
   const playerNameEl = document.getElementById("playerName");
   const createRoomBtn = document.getElementById("createRoomBtn");
   const joinRoomBtn = document.getElementById("joinRoomBtn");
+  const inviteFriendsBtn = document.getElementById("inviteFriendsBtn");
   const leaveRoomBtn = document.getElementById("leaveRoomBtn");
   const saveNameBtn = document.getElementById("saveNameBtn");
   const readyBtn = document.getElementById("readyBtn");
@@ -489,6 +491,7 @@
   }
 
   function renderLobby() {
+    inviteFriendsBtn.classList.toggle("hidden", !online.connected);
     lobbyListEl.innerHTML = "";
     if (!online.connected) {
       lobbyStateEl.textContent = "Connect to a room.";
@@ -935,6 +938,7 @@
       const sent = sendOnline({
         type: "join",
         room: code,
+        existing_only: code === inviteCode,
         password: String(roomPasswordEl.value || "").slice(0, 32),
         name: online.playerName
       });
@@ -1134,6 +1138,9 @@
     }
     connectRoom(roomCodeEl.value);
   });
+  inviteFriendsBtn.addEventListener("click", () => {
+    if (online.connected) window.CartofiaInvite.open({ game: "chess", code: online.room }, inviteFriendsBtn);
+  });
   leaveRoomBtn.addEventListener("click", () => closeSocket("Left online room.", false));
   saveNameBtn.addEventListener("click", () => {
     savePlayerName();
@@ -1157,4 +1164,8 @@
   st.diff = diffEl.value;
   netState("warn", "Offline");
   resetLocalGame();
+  if (inviteCode) {
+    roomCodeEl.value = inviteCode;
+    joinRoomBtn.click();
+  }
 })();

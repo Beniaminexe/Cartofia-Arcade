@@ -867,6 +867,8 @@ a.friend-name:hover { color: var(--lemon); }
 .ac-summary-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
 .acct-stats-inner { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px dashed var(--pf-line-2); }
 
+.ac-invite-notifications { margin-top: 22px; scroll-margin-top: 90px; }
+.ac-invite-notifications button[hidden] { display: none; }
 .ac-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; margin-top: 22px; align-items: start; }
 .ac-col { display: grid; gap: 22px; min-width: 0; }
 .ac-group { padding: 0; overflow: hidden; }

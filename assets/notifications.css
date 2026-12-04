@@ -123,7 +123,13 @@
 }
 .notif-act:hover { border-color: rgba(255,216,74,0.55); }
 .notif-act.notif-accept { background: var(--accent, #7c5cff); border-color: transparent; color: #fff; }
+.notif-act.notif-join { background: #7654d8; border-color: #a88dff; color: #fff; }
+.notif-act:focus-visible, .notif-toast-close:focus-visible { outline: 2px solid #ffd84a; outline-offset: 2px; }
 .notif-act[disabled] { opacity: 0.6; cursor: wait; }
+.notif-expired, .notif-push { color: #c1b7df; font-size: 12px; }
+.notif-push { margin-top: 4px; }
+.notif-push-status:empty { display: none; }
+.notif-push-status { display: block; margin-top: 4px; }
 
 /* Toasts (new notifications) — top right, under the nav */
 .notif-toasts {
@@ -171,6 +177,8 @@
 .notif-toast-close:hover { color: var(--text-primary, #f5f0ff); }
 @media (max-width: 480px) {
   .notif-toasts { top: 64px; right: 12px; left: 12px; width: auto; max-width: none; }
+  .notif-toast-game_invite .notif-act { min-height: 36px; display: inline-flex; align-items: center; box-sizing: border-box; }
+  .notif-toast-game_invite .notif-act[hidden] { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .notif-toast { transition: none; }

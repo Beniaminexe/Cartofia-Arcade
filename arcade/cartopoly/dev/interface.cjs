@@ -78,12 +78,14 @@ async function assertPanel(page, selector, context, minimumAlpha = .9) {
 }
 
 async function assertSocialPanels(page, context) {
-  await page.click('[data-social="chat"]');
+  const landscape = await page.evaluate("matchMedia('(orientation: landscape) and (max-width: 1000px) and (max-height: 500px)').matches");
+  await page.click(landscape ? '#chat-tab' : '[data-social="chat"]');
   await assertChat(page, context);
-  await page.click('[data-social="close-chat"]');
-  await page.click('[data-social="emotes"]');
+  if (!landscape) await page.click('[data-social="close-chat"]');
+  await page.click(landscape ? '.chat-emotes' : '.players-head [data-social="emotes"]');
   await assertPanel(page, '#social-popover[data-kind="emotes"]', context);
   await page.click('#social-popover .close-button');
+  if (landscape) await page.click('[data-social="close-chat"]');
   await page.click('.social-avatar');
   await assertPanel(page, '#social-popover[data-kind="throw"]', context);
   await page.click('#social-popover .close-button');

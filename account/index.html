@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="/assets/site.css?v=8" />
-  <link rel="stylesheet" href="/assets/notifications.css?v=6">
-  <link rel="stylesheet" href="/assets/profile-v2.css?v=1" />
+  <link rel="stylesheet" href="/assets/notifications.css?v=7">
+  <link rel="stylesheet" href="/assets/profile-v2.css?v=2" />
   <meta name="theme-color" content="#0d0a1c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -126,6 +126,20 @@
         <div class="stat-cell">
           <span class="stat-value" id="statViews">0</span>
           <span class="stat-label">Profile views</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="pf-panel ac-group ac-invite-notifications" aria-labelledby="invitePushHeading" id="invite-notifications">
+      <div class="ac-group-head"><h2 class="pf-h2" id="invitePushHeading">Phone notifications</h2></div>
+      <div class="settings-list">
+        <div class="setting-row">
+          <span class="setting-icon" aria-hidden="true">🔔</span>
+          <div>
+            <div class="setting-title" id="invitePushLabel">Get a notification when friends invite you</div>
+            <div class="setting-desc" role="status"></div>
+          </div>
+          <button class="btn btn-ghost btn-sm" type="button" aria-describedby="invitePushLabel" hidden>Turn on</button>
         </div>
       </div>
     </section>
@@ -270,7 +284,7 @@
 
   <script src="/assets/theme.js?v=3"></script>
   <script src="/assets/site.js?v=11"></script>
-  <script src="/assets/notifications.js?v=3" defer></script>
+  <script src="/assets/notifications.js?v=4" defer></script>
   <script>
     /* ============================================================
        OIDC PKCE auth — same logic as the previous account page.
@@ -320,10 +334,18 @@
       statViews:          document.getElementById("statViews"),
     };
 
+    let inviteNotificationsMounted = false;
     function showView(name) {
       refs.guestView.classList.toggle("acct-hidden", name !== "guest");
       refs.dashView.classList.toggle("acct-hidden", name !== "dash");
       refs.errorView.classList.toggle("acct-hidden", name !== "error");
+      if (name === "dash" && !inviteNotificationsMounted) {
+        inviteNotificationsMounted = true;
+        const settings = document.getElementById("invite-notifications");
+        import("/assets/invite-push.js?v=1").then(push => push.mountAccount(settings)).catch(() => {
+          settings.querySelector('[role="status"]').textContent = "Phone notifications are unavailable right now.";
+        });
+      }
     }
 
     function initialsFrom(name) {

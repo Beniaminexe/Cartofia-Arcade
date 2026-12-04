@@ -11,7 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Unbounded:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/assets/site.css?v=8" />
-  <link rel="stylesheet" href="/assets/notifications.css?v=6">
+  <link rel="stylesheet" href="/assets/notifications.css?v=7">
+  <link rel="stylesheet" href="/assets/invite.css?v=1" />
   <link rel="stylesheet" href="/arcade/game-common.css?v=2" />
   <link rel="stylesheet" href="/assets/game-stats.css?v=2" />
   <link rel="stylesheet" href="/arcade/game-shell-v2.css?v=2" />
@@ -375,6 +376,7 @@
               <h2 class="panel-section-label" style="margin-bottom:2px;">Online room</h2>
               <div class="lobby-row">
                 <span id="net-status" class="net-pill warn">Disconnected</span>
+                <button id="invite-friends" class="btn btn-ghost btn-sm hidden" type="button" aria-haspopup="dialog" aria-expanded="false">Invite friends</button>
               </div>
               <div class="lobby-row">
                 <input id="room-code" class="lobby-input" type="text" maxlength="6" autocomplete="off" placeholder="ROOM CODE" aria-label="Room code" style="font-family:var(--font-mono);letter-spacing:.1em;text-transform:uppercase;" />
@@ -443,7 +445,8 @@
 
   <script src="/assets/theme.js?v=3"></script>
   <script src="/assets/site.js?v=11"></script>
-  <script src="/assets/notifications.js?v=3" defer></script>
+  <script src="/assets/notifications.js?v=4" defer></script>
+  <script src="/assets/invite.js?v=1" defer></script>
   <script src="/assets/game-utils.js?v=4"></script>
   <script src="/assets/game-stats.js?v=1" defer></script>
   <script src="/arcade/bomber-raid/render.js?v=2"></script>
@@ -577,6 +580,8 @@
   const inputDelayMsInput = document.getElementById("input-delay-ms");
   const createRoomBtn = document.getElementById("create-room");
   const joinRoomBtn = document.getElementById("join-room");
+  const inviteFriendsBtn = document.getElementById("invite-friends");
+  const inviteCode = normalizeRoom(new URLSearchParams(location.search).get("join"));
   const netStatusEl = document.getElementById("net-status");
   const actionBar = document.getElementById("action-bar");
   const startBtn = document.getElementById("start");
@@ -825,6 +830,7 @@
 
   function renderLobby() {
     const onlineMode = isOnlineMode();
+    inviteFriendsBtn.classList.toggle("hidden", !online.connected);
     lobbyPanel.classList.toggle("hidden", !onlineMode);
     if (!onlineMode) {
       lobbyStateEl.textContent = "Singleplayer mode.";
@@ -1424,6 +1430,7 @@
       const joinPayload = {
         type: "join",
         room: room,
+        existing_only: room === inviteCode,
         name: normalizePlayerName(playerNameInput.value || online.playerName)
       };
       const password = roomPasswordValue();
@@ -2918,6 +2925,9 @@
     applyPlayerName(playerNameInput.value);
     connectOnlineRoom(roomCodeInput.value);
   });
+  inviteFriendsBtn.addEventListener("click", () => {
+    if (online.connected) window.CartofiaInvite.open({ game: "bomber-raid", code: online.room }, inviteFriendsBtn);
+  });
 
   startBtn.addEventListener("click", begin);
   pauseBtn.addEventListener("click", pauseToggle);
@@ -3008,6 +3018,10 @@
   syncModeButtons();
   reset();
   draw();
+  if (inviteCode) {
+    roomCodeInput.value = inviteCode;
+    joinRoomBtn.click();
+  }
   window.requestAnimationFrame(frame);
 })();
 

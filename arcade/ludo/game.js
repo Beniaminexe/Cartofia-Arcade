@@ -782,9 +782,15 @@
     else toast("Couldn’t copy — select the link and copy it manually.", "error");
   });
   dom.inviteLink.addEventListener("focus", () => dom.inviteLink.select());
+  $("btnInviteFriends").addEventListener("click", ({ currentTarget }) => {
+    if (app.room?.code) window.CartofiaInvite.open({ game: "ludo", code: app.room.code }, currentTarget);
+  });
+
+  let followingInvite = false;
 
   function setRoomParam(code) {
     const u = new URL(location.href);
+    u.searchParams.delete("join");
     if (code) u.searchParams.set("room", code); else u.searchParams.delete("room");
     history.replaceState(null, "", u.pathname + u.search + u.hash);
   }
@@ -835,7 +841,7 @@
       if (net.ws !== ws) return;
       net.lastRx = Date.now();
       const hello = { type: "hello", name: guestName() };
-      const res = readResume();
+      const res = followingInvite ? null : readResume();
       if (res) {
         hello.resume = { match_id: res.match_id, seat_token: res.seat_token };
         net.resuming = true;
@@ -1002,6 +1008,7 @@
     clearAwaiting();
     if (wasAwaiting === "queue" && app.screen === "queue") showScreen("home");
     if (wasAwaiting === "lobby" && app.screen !== "lobby") {
+      followingInvite = false;
       setRoomParam(null);
       if (app.screen !== "home") showScreen("home");
     }
@@ -1055,6 +1062,10 @@
     clearAwaiting();
     // "Play again" from a room match creates a fresh room in the same mode.
     if (!app.intent || (app.intent.kind !== "join" && app.intent.kind !== "create")) app.intent = { kind: "join", code: m.code };
+    if (followingInvite) {
+      followingInvite = false;
+      clearResume();
+    }
     setRoomParam(m.code);
     if (app.screen !== "lobby") showScreen("lobby");
     renderLobby();
@@ -2763,9 +2774,11 @@
     loadAccount();
 
     const params = new URLSearchParams(location.search);
-    const roomParam = normCode(params.get("room"));
+    const joinParam = normCode(params.get("join"));
+    const roomParam = joinParam || normCode(params.get("room"));
     const resume = readResume();
-    if (resume) {
+    followingInvite = joinParam.length >= 4;
+    if (resume && !followingInvite) {
       // Reload mid-match: reconnect and ask the server to restore our seat.
       showScreen("game");
       dom.turnTitle.textContent = "Rejoining your match…";

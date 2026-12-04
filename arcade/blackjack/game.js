@@ -50,6 +50,7 @@
   const playerNameEl  = document.getElementById("playerName");
   const createRoomBtn = document.getElementById("createRoomBtn");
   const joinRoomBtn   = document.getElementById("joinRoomBtn");
+  const inviteFriendsBtn = document.getElementById("inviteFriendsBtn");
   const leaveRoomBtn  = document.getElementById("leaveRoomBtn");
   const readyBtn      = document.getElementById("readyBtn");
   const lobbyStateEl  = document.getElementById("lobbyState");
@@ -329,6 +330,7 @@
   // Lobby render
   // ---------------------------------------------------------------------------
   function renderLobby() {
+    inviteFriendsBtn.classList.toggle("hidden", !online.connected);
     lobbyListEl.textContent = "";
     if (!online.connected) {
       if (online.wantRoom) lobbyStateEl.textContent = "Reconnecting to table " + online.wantRoom + "…";
@@ -970,6 +972,9 @@
 
   createRoomBtn.addEventListener("click", createTable);
   joinRoomBtn.addEventListener("click", () => joinTable(roomCodeEl.value));
+  inviteFriendsBtn.addEventListener("click", () => {
+    if (online.connected) window.CartofiaInvite.open({ game: "blackjack", code: online.room }, inviteFriendsBtn);
+  });
   leaveRoomBtn.addEventListener("click", leaveTable);
 
   readyBtn.addEventListener("click", () => {
@@ -1019,8 +1024,11 @@
   netState("warn", "Offline");
   renderAll();
   loadWallet();
+  const joinCode = new URLSearchParams(location.search).get("join");
   const resumeCode = savedTable();
-  if (resumeCode) {
+  if (joinCode) {
+    joinTable(joinCode);
+  } else if (resumeCode) {
     roomCodeEl.value = resumeCode;
     online.wantRoom = resumeCode;
     rejoin();

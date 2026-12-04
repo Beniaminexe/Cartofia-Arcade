@@ -1,0 +1,100 @@
+﻿diff --git a/arcade/ludo/game.js b/arcade/ludo/game.js
+index 16d5073..cb24f10 100644
+--- a/arcade/ludo/game.js
++++ b/arcade/ludo/game.js
+@@ -782,9 +782,15 @@
+     else toast("CouldnΓÇÖt copy ΓÇö select the link and copy it manually.", "error");
+   });
+   dom.inviteLink.addEventListener("focus", () => dom.inviteLink.select());
++  $("btnInviteFriends").addEventListener("click", ({ currentTarget }) => {
++    if (app.room?.code) window.CartofiaInvite.open({ game: "ludo", code: app.room.code }, currentTarget);
++  });
++
++  let followingInvite = false;
+ 
+   function setRoomParam(code) {
+     const u = new URL(location.href);
++    u.searchParams.delete("join");
+     if (code) u.searchParams.set("room", code); else u.searchParams.delete("room");
+     history.replaceState(null, "", u.pathname + u.search + u.hash);
+   }
+@@ -835,7 +841,7 @@
+       if (net.ws !== ws) return;
+       net.lastRx = Date.now();
+       const hello = { type: "hello", name: guestName() };
+-      const res = readResume();
++      const res = followingInvite ? null : readResume();
+       if (res) {
+         hello.resume = { match_id: res.match_id, seat_token: res.seat_token };
+         net.resuming = true;
+@@ -1002,6 +1008,7 @@
+     clearAwaiting();
+     if (wasAwaiting === "queue" && app.screen === "queue") showScreen("home");
+     if (wasAwaiting === "lobby" && app.screen !== "lobby") {
++      followingInvite = false;
+       setRoomParam(null);
+       if (app.screen !== "home") showScreen("home");
+     }
+@@ -1055,6 +1062,10 @@
+     clearAwaiting();
+     // "Play again" from a room match creates a fresh room in the same mode.
+     if (!app.intent || (app.intent.kind !== "join" && app.intent.kind !== "create")) app.intent = { kind: "join", code: m.code };
++    if (followingInvite) {
++      followingInvite = false;
++      clearResume();
++    }
+     setRoomParam(m.code);
+     if (app.screen !== "lobby") showScreen("lobby");
+     renderLobby();
+@@ -2763,9 +2774,11 @@
+     loadAccount();
+ 
+     const params = new URLSearchParams(location.search);
+-    const roomParam = normCode(params.get("room"));
++    const joinParam = normCode(params.get("join"));
++    const roomParam = joinParam || normCode(params.get("room"));
+     const resume = readResume();
+-    if (resume) {
++    followingInvite = joinParam.length >= 4;
++    if (resume && !followingInvite) {
+       // Reload mid-match: reconnect and ask the server to restore our seat.
+       showScreen("game");
+       dom.turnTitle.textContent = "Rejoining your matchΓÇª";
+diff --git a/arcade/ludo/index.html b/arcade/ludo/index.html
+index 9856c6d..a3a69d7 100644
+--- a/arcade/ludo/index.html
++++ b/arcade/ludo/index.html
+@@ -13,10 +13,11 @@
+   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+   <link rel="stylesheet" href="/assets/site.css?v=7" />
+-  <link rel="stylesheet" href="/assets/notifications.css?v=6">
++  <link rel="stylesheet" href="/assets/notifications.css?v=7">
+   <link rel="stylesheet" href="/arcade/game-common.css?v=1" />
+   <link rel="stylesheet" href="/arcade/ludo/render.css?v=2" />
+   <link rel="stylesheet" href="/arcade/ludo/ui.css?v=5" />
++  <link rel="stylesheet" href="/assets/invite.css?v=1" />
+ </head>
+ <body class="ludo-body" data-screen="home">
+ 
+@@ -216,6 +217,7 @@
+                 <button type="button" class="btn btn-primary" id="btnCopyInvite">Copy link</button>
+               </div>
+               <p class="hint">Anyone who opens the link joins this room.</p>
++              <button type="button" class="btn btn-ghost" id="btnInviteFriends" aria-haspopup="dialog" aria-expanded="false">Invite friends</button>
+             </div>
+           </div>
+ 
+@@ -406,9 +408,10 @@
+ 
+   <script src="/assets/theme.js?v=3"></script>
+   <script src="/assets/site.js?v=10"></script>
+-  <script src="/assets/notifications.js?v=3" defer></script>
++  <script src="/assets/notifications.js?v=4" defer></script>
+   <script src="/arcade/ludo/sfx.js?v=2"></script>
+   <script src="/arcade/ludo/render.js?v=2"></script>
+-  <script src="/arcade/ludo/game.js?v=3"></script>
++  <script src="/assets/invite.js?v=1" defer></script>
++  <script src="/arcade/ludo/game.js?v=4"></script>
+ </body>
+ </html>

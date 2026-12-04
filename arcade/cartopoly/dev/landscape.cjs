@@ -38,7 +38,7 @@ function inspectLandscape(state, hit) {
     check(fits(menu.getBoundingClientRect(), { left: 0, right: innerWidth, top: 0, bottom: innerHeight }), 'Menu fits the viewport');
     check(menu.contains(document.activeElement), 'Menu owns keyboard focus');
     target(menu, 'Menu');
-    for (const selector of ['#close-table-options', '#menu-fullscreen', '#menu-help', '#menu-site', '#resign-match', '#board-palette',
+    for (const selector of ['#close-table-options', '#menu-fullscreen', '#menu-help', '#menu-site', '#menu-invite', '#resign-match', '#board-palette',
       '#pawn-style-menu summary', '#sound-mute', '#sound-volume', '#leave-match']) {
       const node = get(selector);
       node?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
@@ -63,8 +63,8 @@ function inspectLandscape(state, hit) {
   check(!hit(get('#site-bar')) && !hit(get('.live-dock')), 'Site bar and dock collapse');
   target(board, 'Board');
 
-  for (const selector of ['#header-room-code button', '#header-fullscreen', '#table-options-toggle', '[data-social="emotes"]',
-    '[data-social="chat"]', '.turn [data-action="locate"]', '.turn [data-action="trade"]', '.turn [data-action="assets"]']) {
+  for (const selector of ['#header-room-code button', '#header-fullscreen', '#table-options-toggle', '#players-tab',
+    '#chat-tab', '.turn [data-action="locate"]', '.turn [data-action="trade"]', '.turn [data-action="assets"]']) {
     target(get(selector), selector, 40);
   }
   const buttons = [...document.querySelectorAll('.turn .button:not([hidden]), .event-banner:not([hidden])')]
@@ -83,7 +83,7 @@ function inspectLandscape(state, hit) {
   check(textFits(get('#turn-title')), 'Turn heading fits in full');
   const eventName = get('.event-copy strong');
   if (eventName?.checkVisibility()) check(textFits(eventName), 'Market event name fits in full');
-  target(get('#players-title'), 'Players heading');
+  check(!get('.players-head').checkVisibility(), 'Players and Chat appear in a single tab row');
 
   const primary = get('.turn .roll, .turn .turn-main');
   target(primary, 'Primary action', 44);

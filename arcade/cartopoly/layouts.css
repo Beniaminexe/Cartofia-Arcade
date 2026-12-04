@@ -13,7 +13,7 @@
   inset: 4px 0 auto auto;
   width: clamp(54px, 12vw, 112px);
   aspect-ratio: 1;
-  background: url("art/christmas/holly.svg?v=58f333d") center / contain no-repeat;
+  background: url("art/christmas/holly.svg?v=1a7fa3f") center / contain no-repeat;
   opacity: .27;
   pointer-events: none;
   z-index: -1;
@@ -292,7 +292,7 @@
       margin: 0 0 4px 4px;
     }
     & .game-sidebar-tabs { display: flex; gap: 3px; flex: none; }
-    & .game-sidebar-tabs .button { flex: 1; min-width: 0; min-height: 34px; padding: 2px 3px; font-size: 11px; }
+    & .game-sidebar-tabs .button { flex: 1; min-width: 0; min-height: 40px; padding: 2px 3px; font-size: 11px; }
     & .game-sidebar-tabs [aria-selected="true"] { border-color: var(--line-bright); background: #45315c; }
     & .game-sidebar .social-chat {
       position: static;
@@ -314,11 +314,11 @@
       padding: 4px;
       min-height: 0;
     }
-    & .players-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 3px; padding: 0 0 2px; }
-    & .players-head > h2 { font-size: 10px; }
-    & .players-head :is(h2 > span, .social-tool .mark), & .players-head > span { display: none; }
-    & .social-tools { gap: 2px; }
-    & .players-head .social-tool { min-width: 40px; min-height: 40px; padding: 2px; gap: 2px; justify-content: center; font-size: 10px; }
+    & .game-sidebar .players-head { display: none; }
+    & .game-sidebar .social-chat-head > div { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    & .game-sidebar .chat-emotes { display: inline-grid; place-items: center; width: 40px; min-height: 40px; padding: 0; }
+    & .game-sidebar .chat-emotes .mark { width: 19px; height: 19px; }
+    & .game-sidebar .social-chat-head .close-button { margin-inline-start: auto; width: 40px; height: 40px; }
     & .players .players-list {
       position: relative;
       display: grid;
@@ -409,7 +409,11 @@
       line-height: 1.2;
       text-align: end;
     }
-    & .turn-doubles { grid-area: 3 / 2; margin: 0; padding: 3px; font-size: 9px; }
+    & .turn-doubles { grid-area: 7 / 1 / auto / -1; margin: 0; padding: 4px; text-align: center; font-size: 10px; }
+    & .turn-doubles:not(:empty) { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 4px; }
+    & .turn-doubles .doubles-detail { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    & .turn-doubles .doubles-warning { flex-basis: 100%; }
+    & .turn-doubles .doubles-arrow::after { content: ' → '; }
     & .turn .button {
       min-width: 40px;
       min-height: 40px;
@@ -428,6 +432,7 @@
     & .turn-extra [data-action="history"] { grid-area: 5 / 2; }
     & .turn-extra :is([data-action="pay_compost"], [data-action="reclaim"]) { grid-area: 6 / 1 / auto / -1; }
     & .turn-actions > .button:not(.turn-trade) { grid-area: 7 / 1 / auto / -1; min-height: 46px; font-size: 13px; white-space: normal; }
+    & .turn-body:has(.turn-doubles:not(:empty)) .turn-actions > .button:not(.turn-trade) { grid-row: 8; }
     & .turn-actions.can-build > :is(.turn-main, .roll) { grid-column: 1; }
     & .turn-actions.can-build > .build-trigger { grid-column: 2; }
     & .board-help { display: none; }

@@ -4,17 +4,19 @@
   Mounts a bell button + popover in the nav (inside .nav-right when the page
   has one, else next to the account avatar) for signed-in users (httpOnly
   cartofia_session cookie, or a legacy stored JWT). Polls /api/notifications
-  every 45 s while the tab is visible (paused when hidden, refreshed on
-  return). New unread items (friend requests, accepted requests, forum
-  mentions/replies) also pop a toast once. Friend requests can be accepted or
-  declined straight from the bell or the toast.
+  every 15 s while visible and every 45 s while hidden. New unread items
+  also pop a toast once. Friend requests can be answered from the bell or
+  toast, and game invites can be joined from either.
 
   Fires `cartofia:friends-changed` on window when friend state may have
   changed, so pages showing a friends list can refresh it.
 */
 (async function () {
-  const POLL_MS = 45000;
+  const VISIBLE_POLL_MS = 15000;
+  const HIDDEN_POLL_MS = 45000;
   const SEEN_KEY = 'cartofia_notif_toasted';
+  const PUSH_OFFER_KEY = 'cartofia_invite_push_offered';
+  let pushOfferShown = false;
 
   function token() {
     try { return sessionStorage.getItem('oidc_access_token') || localStorage.getItem('oidc_access_token'); }
@@ -34,11 +36,11 @@
     if (!(await window.__cartofiaSignedIn)) return;
   }
 
-  if (document.getElementById('cartofiaNotif')) return;
+  if (window.__cartofiaNotificationsMounted) return;
+  window.__cartofiaNotificationsMounted = true;
   const navRight = document.querySelector('.nav-right');
   const avatarAnchor = navRight ? null
     : (document.querySelector('.nav .account-menu') || document.querySelector('.nav #navAvatar, .nav .nav-avatar'));
-  if (!navRight && !avatarAnchor) return;
 
   const el = document.createElement('div');
   el.className = 'notif-widget';
@@ -65,7 +67,7 @@
     const accountMenu = navRight.querySelector('.account-menu');
     if (accountMenu) navRight.insertBefore(el, accountMenu);
     else             navRight.insertBefore(el, navRight.firstChild);
-  } else {
+  } else if (avatarAnchor) {
     avatarAnchor.parentNode.insertBefore(el, avatarAnchor);
   }
 
@@ -76,7 +78,6 @@
   const markAll = el.querySelector('.notif-mark-all');
 
   let toastHost = null;
-  let lastData = null;
 
   function esc(s) {
     return String(s == null ? '' : s)
@@ -99,7 +100,9 @@
     if (secs < 604800) return Math.floor(secs / 86400) + 'd';
     return d.toLocaleDateString();
   }
-  function kindLabel(k) {
+  function kindLabel(n) {
+    const k = n.kind;
+    if (k === 'game_invite') return 'invited you to play ' + (n.game_name || 'a game');
     if (k === 'mention')         return 'mentioned you';
     if (k === 'reply')           return 'replied to your thread';
     if (k === 'friend_request')  return 'sent you a friend request';
@@ -133,14 +136,40 @@
       + '</span>';
   }
 
+  function inviteAction(n) {
+    if (n.expired || !n.link) return '<span class="notif-expired">Expired</span>';
+    return '<a class="notif-act notif-join" href="' + esc(n.link) + '" data-id="' + n.id + '">Join</a>';
+  }
+
+  async function offerPush(container) {
+    if (pushOfferShown) return;
+    try { if (localStorage.getItem(PUSH_OFFER_KEY)) return; } catch (_) {}
+    pushOfferShown = true;
+    try {
+      const push = await import('/assets/invite-push.js?v=1');
+      if (await push.mountToast(container)) {
+        try { localStorage.setItem(PUSH_OFFER_KEY, '1'); } catch (_) {}
+      }
+    } catch (_) { pushOfferShown = false; }
+  }
+
   async function fetchNotifs() {
     try {
       const r = await fetch('/api/notifications', { credentials: 'include', headers: authHeaders() });
       if (!r.ok) throw new Error();
       const data = await r.json();
-      lastData = data;
-      render(data);
-      maybeToast(data.notifications || []);
+      if (el.isConnected) render(data);
+      if (toastHost) {
+        for (const n of data.notifications || []) {
+          if (n.kind !== 'game_invite' || !n.expired) continue;
+          const join = toastHost.querySelector(`.notif-join[data-id="${n.id}"]`);
+          if (join) {
+            join.closest('.notif-toast').querySelector('.notif-push')?.remove();
+            join.outerHTML = inviteAction(n);
+          }
+        }
+      }
+      if (document.visibilityState !== 'hidden') maybeToast(data.notifications || []);
     } catch (_) { /* ignore */ }
   }
 
@@ -157,13 +186,26 @@
     }
     listEl.innerHTML = items.map(n => {
       const context = n.thread_title ? ' <em>' + esc(n.thread_title) + '</em>' : '';
+      if (n.kind === 'game_invite') {
+        return `
+          <div class="notif-row${n.read ? '' : ' unread'}" data-id="${n.id}">
+            <div class="notif-link">
+              <span class="notif-avatar">${avatarHtml(n)}</span>
+              <span class="notif-body">
+                <span class="notif-line"><strong>${esc(actorName(n))}</strong> ${esc(kindLabel(n))}</span>
+                <span class="notif-time">${esc(relative(n.created_at))}</span>
+              </span>
+            </div>
+            <span class="notif-actions">${inviteAction(n)}</span>
+          </div>`;
+      }
       const snip = n.body ? '<span class="notif-snip">' + esc(n.body.slice(0, 120)) + '</span>' : '';
       return `
         <div class="notif-row${n.read ? '' : ' unread'}" data-id="${n.id}">
           <a class="notif-link" href="${esc(hrefFor(n))}" data-id="${n.id}">
             <span class="notif-avatar">${avatarHtml(n)}</span>
             <span class="notif-body">
-              <span class="notif-line"><strong>${esc(actorName(n))}</strong> ${esc(kindLabel(n.kind))}${context}</span>
+              <span class="notif-line"><strong>${esc(actorName(n))}</strong> ${esc(kindLabel(n))}${context}</span>
               ${snip}
               <span class="notif-time">${esc(relative(n.created_at))}</span>
             </span>
@@ -175,7 +217,7 @@
 
   async function markRead(id) {
     try {
-      await fetch('/api/notifications/' + id + '/read', { method: 'POST', credentials: 'include', headers: authHeaders() });
+      await fetch('/api/notifications/' + id + '/read', { method: 'POST', credentials: 'include', headers: authHeaders(), keepalive: true });
     } catch (_) {}
   }
 
@@ -205,10 +247,11 @@
     let seen = readSeen();
     let fresh;
     if (seen === null) {
-      // First visit on this browser: only surface things from the last 10 minutes.
+      // A first visit can still surface a game invite within its 30-minute lifetime.
       fresh = items.filter(n => {
         const d = parseTs(n.created_at);
-        return !n.read && d && (Date.now() - d.getTime()) < 600000;
+        const maxAge = n.kind === 'game_invite' ? 1800000 : 600000;
+        return !n.read && d && (Date.now() - d.getTime()) < maxAge;
       });
     } else {
       fresh = items.filter(n => !n.read && n.id > seen);
@@ -230,27 +273,38 @@
       document.body.appendChild(toastHost);
     }
     const t = document.createElement('div');
+    const isInvite = n.kind === 'game_invite';
     t.className = 'notif-toast notif-toast-' + String(n.kind || '').replace(/[^a-z_]/g, '');
     t.innerHTML = `
       <span class="notif-avatar">${avatarHtml(n)}</span>
       <span class="notif-body">
-        <span class="notif-line"><strong>${esc(actorName(n))}</strong> ${esc(kindLabel(n.kind))}</span>
+        <span class="notif-line"><strong>${esc(actorName(n))}</strong> ${esc(kindLabel(n))}</span>
         <span class="notif-actions">
           ${pendingRequest(n) ? friendButtons(n).replace(/^<span class="notif-actions">|<\/span>$/g, '') : ''}
-          <a class="notif-act" href="${esc(hrefFor(n))}" data-id="${n.id}">View</a>
+          ${isInvite ? inviteAction(n) : `<a class="notif-act" href="${esc(hrefFor(n))}" data-id="${n.id}">View</a>`}
         </span>
+        ${isInvite && n.link && !n.expired ? '<span class="notif-push" hidden></span>' : ''}
       </span>
       <button type="button" class="notif-toast-close" aria-label="Dismiss">×</button>`;
     toastHost.appendChild(t);
+    const pushOffer = t.querySelector('.notif-push');
+    if (pushOffer) offerPush(pushOffer);
     requestAnimationFrame(() => t.classList.add('show'));
-    let timer = setTimeout(close, 9000);
+    let timer;
+    function scheduleClose(delay) {
+      clearTimeout(timer);
+      timer = setTimeout(close, delay);
+    }
+    scheduleClose(isInvite ? 16000 : 9000);
     function close() {
       clearTimeout(timer);
       t.classList.remove('show');
       setTimeout(() => t.remove(), 250);
     }
     t.addEventListener('mouseenter', () => clearTimeout(timer));
-    t.addEventListener('mouseleave', () => { timer = setTimeout(close, 4000); });
+    t.addEventListener('mouseleave', () => { if (!t.contains(document.activeElement)) scheduleClose(4000); });
+    t.addEventListener('focusin', () => clearTimeout(timer));
+    t.addEventListener('focusout', (ev) => { if (!t.contains(ev.relatedTarget) && !t.matches(':hover')) scheduleClose(4000); });
     t.querySelector('.notif-toast-close').addEventListener('click', close);
     t.addEventListener('click', async (ev) => {
       const b = ev.target.closest('[data-friend]');
@@ -261,7 +315,7 @@
         const line = t.querySelector('.notif-line');
         if (line) line.textContent = ok ? (b.dataset.friend === 'accept' ? 'You are now friends with ' + actorName(n) : 'Request declined') : 'That request is no longer pending';
         t.querySelectorAll('[data-friend]').forEach(x => x.remove());
-        timer = setTimeout(close, 3000);
+        scheduleClose(3000);
         return;
       }
       const a = ev.target.closest('a[data-id]');
@@ -300,7 +354,7 @@
       await friendAction(b.dataset.friend, b.dataset.user, parseInt(b.dataset.id, 10));
       return;
     }
-    const link = ev.target.closest('.notif-link');
+    const link = ev.target.closest('a[data-id]');
     if (!link) return;
     const id = parseInt(link.dataset.id, 10);
     if (!id) return;
@@ -317,23 +371,20 @@
     } catch (_) {}
   });
 
-  // Poll while visible; pause in background tabs, catch up on return.
+  // Catch up on return and use a slower interval in background tabs.
   let pollTimer = null;
-  function startPolling() {
-    if (pollTimer) return;
-    pollTimer = setInterval(fetchNotifs, POLL_MS);
-  }
-  function stopPolling() {
+  function schedulePolling() {
     clearInterval(pollTimer);
-    pollTimer = null;
+    const hidden = document.visibilityState === 'hidden';
+    pollTimer = setInterval(fetchNotifs, hidden ? HIDDEN_POLL_MS : VISIBLE_POLL_MS);
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') stopPolling();
-    else { fetchNotifs(); startPolling(); }
+    if (document.visibilityState !== 'hidden') fetchNotifs();
+    schedulePolling();
   });
   // Pages that change friend state themselves can ask for a refresh.
   window.addEventListener('cartofia:notifications-refresh', fetchNotifs);
 
   fetchNotifs();
-  if (document.visibilityState !== 'hidden') startPolling();
+  schedulePolling();
 })();

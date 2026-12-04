@@ -37,6 +37,8 @@ const cartopolySocial = (() => {
   const chatLog = chat.querySelector('.social-chat-log');
   const chatList = chat.querySelector('.social-chat-list');
   const expand = chat.querySelector('.chat-expand');
+  const chatEmotes = chat.querySelector('.chat-emotes');
+  if (chatEmotes) chatEmotes.innerHTML = mark('smile');
   const popup = document.querySelector('#social-popover');
   const effects = document.querySelector('.social-effects');
   const notice = document.querySelector('.social-notice');
@@ -665,6 +667,10 @@ const cartopolySocial = (() => {
   function setLive(context) {
     live = context;
     const canSend = live.seat !== null && live.online;
+    if (chatEmotes) {
+      chatEmotes.hidden = live.seat === null;
+      chatEmotes.disabled = !canSend;
+    }
     input.disabled = !canSend;
     form.querySelector('[type="submit"]').disabled = !canSend;
     input.placeholder = canSend ? 'Message the table…' : live.seat === null ? 'Spectators can read chat' : 'Connecting…';

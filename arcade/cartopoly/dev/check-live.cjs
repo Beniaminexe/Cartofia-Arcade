@@ -1048,6 +1048,20 @@ async function doublesFeedback(origin, newPage) {
         for (const selector of ['.board-doubles', '.turn-doubles', action('roll')]) {
           assert.ok(await host.evaluate(visible(selector)), `${selector} at ${width}x${height}`);
         }
+        if (width === 915) {
+          const strip = await host.evaluate(`(() => {
+            const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+            const notice = bounds('.turn-doubles'), roll = bounds('.turn .roll');
+            const title = bounds('.turn-doubles strong'), count = bounds('.turn-doubles > span');
+            const warning = bounds('.turn-doubles .doubles-warning');
+            return { width: notice.width, height: notice.height, full: notice.width === roll.width,
+              above: notice.bottom <= roll.top && roll.top - notice.bottom <= 4,
+              sameLine: Math.abs(title.top - count.top) <= 1,
+              warningBelow: warning.top >= title.bottom && warning.height <= 16 };
+          })()`);
+          assert.ok(strip.full && strip.above && strip.sameLine && strip.warningBelow, JSON.stringify(strip));
+          console.log(`PASS landscape doubles strip: ${Math.round(strip.width)}×${Math.round(strip.height)}px above Bonus roll`);
+        }
         await save(host, `game/doubles-banner-${width}x${height}`);
       }
       await settleBoard(host, 1280, 800);
@@ -1224,16 +1238,17 @@ async function phoneChat(origin, newPage) {
   console.log(`PASS portrait chat: ${portrait.height.toFixed(1)}px sheet, ${portrait.compose}px compose, ${portrait.reachable} top-half tiles and Roll reachable`);
 
   await settleBoard(host, 915, 412);
-  await host.click(openChat);
+  await host.click('#chat-tab');
   const landscape = await host.evaluate(`(() => {
     const rect = selector => document.querySelector(selector).getBoundingClientRect();
     const sidebar = rect('.game-sidebar'), chat = rect('${chat}'), board = rect('.board');
     return { width: chat.width, height: chat.height, clears: chat.right <= board.left && chat.left >= sidebar.left &&
       chat.right <= sidebar.right && chat.top >= sidebar.top && chat.bottom <= sidebar.bottom,
       playersHidden: !document.querySelector('.players').checkVisibility(), roll: ${visible('.turn .roll')},
-      tabs: ${visible('#players-tab')} && ${visible('#chat-tab')}, send: ${visible('#table-chat button[type="submit"]')} };
+      tabs: ${visible('#players-tab')} && ${visible('#chat-tab')}, send: ${visible('#table-chat button[type="submit"]')},
+      emotes: ${visible('.chat-emotes')} && rect('.chat-emotes').width >= 40 && rect('.chat-emotes').height >= 40 };
   })()`);
-  assert.ok(landscape.clears && landscape.playersHidden && landscape.roll && landscape.tabs && landscape.send, JSON.stringify(landscape));
+  assert.ok(landscape.clears && landscape.playersHidden && landscape.roll && landscape.tabs && landscape.send && landscape.emotes, JSON.stringify(landscape));
   await save(host, 'game/chat-phone-915x412');
   await host.click('#players-tab');
   assert.ok(await host.evaluate(visible('.players')));

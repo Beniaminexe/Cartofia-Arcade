@@ -154,6 +154,59 @@ async function checkWorkerRouting() {
   assert.equal(cacheReads, 1);
 }
 
+async function checkWorkerInvites() {
+  const handlers = {};
+  const origin = 'https://cartofia.test';
+  const delivered = [];
+  const visited = [];
+  let windows = [];
+  runInNewContext(readFileSync(join(root, 'sw.js'), 'utf8'), {
+    URL,
+    self: {
+      location: { origin },
+      addEventListener: (name, listener) => { handlers[name] = listener; },
+      registration: { showNotification: async (title, options) => delivered.push({ title, options }) },
+      clients: {
+        matchAll: async () => windows,
+        openWindow: async url => visited.push(url),
+      },
+    },
+  });
+
+  function emit(type, event) {
+    let completion;
+    handlers[type]({ ...event, waitUntil: promise => { completion = promise; } });
+    return completion;
+  }
+
+  const link = '/arcade/cartopoly/?join=ABCD';
+  const invite = { kind: 'game_invite', inviter: 'Stefan', game_name: 'Cartopoly', link, created_at: new Date().toISOString() };
+  await emit('push', { data: { json: () => invite } });
+  assert.equal(delivered.length, 1);
+  const { options } = delivered[0];
+  assert.equal(options.body, 'Stefan invited you to play Cartopoly');
+  assert.equal(options.actions[0].title, 'Join');
+  assert.equal(options.data.link, link);
+  for (const invalid of [{ ...invite, created_at: new Date(0).toISOString() }, { ...invite, link: `https://elsewhere.test${link}` }]) {
+    assert.equal(emit('push', { data: { json: () => invalid } }), undefined);
+  }
+  let closed = 0;
+  const notification = { data: options.data, close: () => closed++ };
+  await emit('notificationclick', { notification, action: 'join' });
+  const target = origin + link;
+  assert.deepEqual(visited, [target]);
+  let focused = 0;
+  const joinTab = { url: target, focus: async () => focused++ };
+  windows = [joinTab];
+  await emit('notificationclick', { notification });
+  windows = [{ url: origin + '/account/', navigate: async url => { visited.push(url); return joinTab; } }];
+  await emit('notificationclick', { notification });
+  assert.equal(closed, 3);
+  assert.equal(focused, 2);
+  assert.deepEqual(visited, [target, target]);
+  console.log('PASS worker invites: Join display, expiry, same-origin links and all 3 navigation paths');
+}
+
 async function checkWorker(page, stack) {
   await page.navigate(stack.origin);
   await page.wait("navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js')");
@@ -180,6 +233,7 @@ async function checkWorker(page, stack) {
 
 async function main() {
   await checkWorkerRouting();
+  await checkWorkerInvites();
   const browser = await startBrowser();
   const stack = await startStack();
   try {
