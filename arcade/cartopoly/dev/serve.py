@@ -12,7 +12,7 @@ import sys
 DEV_DIR = Path(__file__).resolve().parent
 STATIC_ROOT = DEV_DIR.parents[2]
 API_DIR = STATIC_ROOT.parent / "api"
-DATA_DIR = DEV_DIR / ".devdata"
+DATA_DIR = Path(os.environ.get("CARTOPOLY_DEV_DATA_DIR", DEV_DIR / ".devdata"))
 GAME_URL = "/arcade/cartopoly/"
 SESSION_SECONDS = 86400
 

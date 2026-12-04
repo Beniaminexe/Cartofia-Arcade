@@ -58,7 +58,7 @@ async function input(page, selector, value) {
 }
 
 async function save(page, name) {
-  const batch = name.startsWith('game/') || name.startsWith('site/');
+  const batch = name.startsWith('game/') || name.startsWith('site/') || name.startsWith('site-');
   if (verifyOnly || (!batch && !name.startsWith('v3/') && !process.env.CARTOPOLY_SCREENSHOTS_DIR)) return;
   await page.evaluate('document.fonts.ready.then(() => true)');
   const path = join(batch && !process.env.CARTOPOLY_SCREENSHOTS_DIR ? join(shots, 'v4') : shots, `${name}.png`);
@@ -1113,6 +1113,7 @@ async function achievementsFilters(origin, newPage) {
     await page.wait(`document.querySelectorAll('${bar} button').length > 8`, 'achievement game catalog');
     await page.evaluate('document.fonts.ready.then(() => true)');
     const games = await page.evaluate(`[...document.querySelectorAll('${bar} button')].map(chip => chip.dataset.game)`);
+    assert.ok(games.includes('cartopoly'), 'Cartopoly is listed in the game chips');
     const rows = await page.evaluate(`new Set([...document.querySelectorAll('${bar} button')].map(chip => chip.offsetTop)).size`);
     assert.equal(rows === 1, narrow, `${size} chip wrapping`);
     if (width === 1456 || width === 390) await save(page, `site/achievements-${size}`);
@@ -1166,6 +1167,51 @@ async function achievementsFilters(origin, newPage) {
     }
     console.log(`PASS achievements ${size}: ${games.length} chip clicks via elementFromPoint, ${rows} row(s)`);
   }
+}
+
+async function achievementsMatch(origin, newPage) {
+  const { host, friend } = await openTwoPlayerTable(origin, newPage);
+  await startTable(host, friend);
+  await friend.click('#table-options-toggle');
+  await friend.click('#resign-match');
+  await friend.click('#resign-dialog [value="resign"]');
+
+  const [won, lost] = await Promise.all([host, friend].map(page =>
+    waitMessage(page, ({ type }) => type === 'match_end', 'achievement match results')));
+  const names = ['Fresh Spud', 'First Harvest', 'Last Spud Standing'];
+  assert.deepEqual(won.achievements_unlocked.map(({ name }) => name), names);
+  assert.deepEqual(lost.achievements_unlocked.map(({ name }) => name), ['Fresh Spud']);
+  const list = '.result-achievements';
+  await host.wait(`${visible(list)} && document.querySelector('${list} li')`, 'winner unlocks on results');
+  assert.equal(await host.evaluate("document.querySelector('#result-achievements-title').textContent"), 'Achievements unlocked');
+  assert.deepEqual(await host.evaluate(`[...document.querySelectorAll('${list} li')].map(item => item.textContent)`), names);
+  await friend.wait(`document.querySelector('${list} li')?.textContent === 'Fresh Spud'`, 'resigning player sees own unlock');
+  for (const [width, height] of [[390, 844], [915, 412], [1280, 800]]) {
+    await host.resize(width, height, width < 1000);
+    await host.wait(`${visible(list)} && ${visible('#match-winner')}`, `result unlocks visible at ${width}x${height}`);
+    assert.ok(await host.evaluate(`(() => {
+      const list = document.querySelector('${list}');
+      const bounds = list.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight
+        && document.documentElement.scrollWidth <= innerWidth && list.scrollWidth <= list.clientWidth;
+    })()`), `${width}x${height} result unlocks fit in the viewport`);
+    await save(host, `game/achievements-${width}x${height}`);
+    console.log(`PASS match unlocks ${width}x${height}: ${names.join(', ')}`);
+  }
+
+  await host.resize(390, 844, true);
+  await host.navigate(`${origin}/achievements/`);
+  const chip = '#achGameFilter [data-game="cartopoly"]';
+  await host.wait(`document.querySelector('${chip}')`, 'Cartopoly achievement chip');
+  await host.evaluate(`document.querySelector('${chip}').scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' })`);
+  await host.click(chip);
+  await host.wait(`document.querySelector('${chip}').getAttribute('aria-pressed') === 'true'
+    && document.querySelector('${chip} img').naturalWidth > 0
+    && document.querySelectorAll('#game-cartopoly .ach-card').length === 25
+    && document.querySelectorAll('#game-cartopoly .ach-card.earned').length === 3
+    && ${visible('#g-cartopoly')}`, 'Cartopoly catalog and persisted wins');
+  await save(host, 'site-achievements-390x844');
+  console.log('PASS Cartopoly chip and three earned achievements on the mobile site');
 }
 
 async function checkHeaderChips(page) {
@@ -2395,6 +2441,7 @@ async function main() {
     ['--resign-playback-only', { seed: 9, animationScale: 1 }, resignDuringPlayback],
     ['--doubles-only', { seed: 512, animationScale: 0 }, doublesFeedback],
     ['--achievements-only', {}, achievementsFilters],
+    ['--achievement-match-only', { seed: 3, animationScale: 0, isolatedData: true }, achievementsMatch],
     ['--phone-chat-only', { seed: 512, animationScale: 0 }, phoneChat],
     ['--phone-pages-only', { seed: 19, animationScale: 0 }, phonePages],
     ...['pass', 'land', 'card'].map(fixture => [`--harvest-${fixture}`,

@@ -49,6 +49,42 @@
 .placements-table { overflow-x: auto; }
 .placements tbody th, .winner h2 { overflow-wrap: anywhere; }
 .results-actions { flex-wrap: wrap; }
+.result-achievements {
+  align-self: stretch;
+  width: 100%;
+  margin-top: 7px;
+  padding-top: 10px;
+  border-top: 1px solid #ffd89745;
+}
+.result-achievements h3 { margin: 0 0 7px; color: #ffdc94; font-size: 13px; }
+.result-achievements ul {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.result-achievements li {
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid #ffd89745;
+  border-radius: 6px;
+  background: #231831;
+  color: var(--paper);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+@media (orientation: portrait) and (max-width: 680px) {
+  .placements tbody th > span:has(.result-bankrupt) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 1px 5px;
+  }
+  .placements tbody th > span:has(.result-bankrupt) .token { grid-row: span 2; }
+  .placements .result-bankrupt { grid-column: 2; font-size: 9px; white-space: nowrap; }
+}
 .cartopoly[data-live] :is(.lobby, .room-home, .results) :is(button, input, select) {
   scroll-margin-block-end: calc(var(--dock) + 8px);
 }

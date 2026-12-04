@@ -519,7 +519,11 @@ const cartopolyRooms = (() => {
         <p class="eyebrow">${headline}</p>
         <h2 id="match-winner"></h2>
         <div class="winner-worth"></div>
-        <p>Final net worth</p>
+        <p class="winner-label">Final net worth</p>
+        <section class="result-achievements" aria-labelledby="result-achievements-title" hidden>
+          <h3 id="result-achievements-title">Achievements unlocked</h3>
+          <ul></ul>
+        </section>
       </section>
       <section class="panel scene-panel placements">
         <div class="scene-section-head"><h2>Final standings</h2>${badge(`${number(state.round)} ${state.round === 1 ? 'round' : 'rounds'}`)}</div>
@@ -551,6 +555,15 @@ const cartopolyRooms = (() => {
     });
     winnerName.append(result.winners.length === 1 ? ' wins' : ' tie');
     scene.querySelector('.winner-worth').textContent = gold(ranking[0].worth);
+    if (result.achievements_unlocked?.length) {
+      const achievements = resultsPanel.querySelector('.result-achievements');
+      for (const { name } of result.achievements_unlocked) {
+        const item = document.createElement('li');
+        item.textContent = name;
+        achievements.querySelector('ul').append(item);
+      }
+      achievements.hidden = false;
+    }
     let place;
     const rows = ranking.map((player, index) => {
       const previous = ranking[index - 1];

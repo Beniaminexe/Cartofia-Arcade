@@ -51,7 +51,7 @@
 
 [data-decorations~="snow"] .board-rim-accent[data-rim-side*="-"] {
   display: block;
-  background: url("art/christmas-snowcap.svg?v=d47f341") center / 100% 66% no-repeat;
+  background: url("art/christmas-snowcap.svg?v=582a593") center / 100% 66% no-repeat;
   rotate: var(--rim-corner-rotation);
 }
 [data-decorations~="lights"] .board-rim-accent:not([data-rim-side*="-"]) {
@@ -66,7 +66,7 @@
 }
 [data-decorations~="lights"] .board-rim-accent[data-rim-side="top"] {
   background-image: radial-gradient(circle at 50% 70%, #fff3be 0 10%, #eaba64 16%, #ab6729 23%, transparent 28%),
-    url("art/christmas-snowcap.svg?v=d47f341"),
+    url("art/christmas-snowcap.svg?v=582a593"),
     linear-gradient(transparent 43%, #385345 43% 57%, transparent 57%);
   background-size: var(--rim-light-size), clamp(32px, 12cqw, 80px) 56%, 100% 100%;
   background-repeat: repeat-x, repeat-x, no-repeat;
@@ -146,7 +146,7 @@
   gap: 0;
   padding: 4% 4% 6%;
   background: linear-gradient(#10284acc 0 20%, transparent 32%),
-    url("art/christmas/snow-scene.svg?v=d47f341") center / 100% 100% no-repeat #132d4e;
+    url("art/christmas/snow-scene.svg?v=582a593") center / 100% 100% no-repeat #132d4e;
 }
 [data-palette="christmas"] .bank-content {
   grid-template-columns: repeat(3, minmax(0, 132px));
@@ -158,7 +158,7 @@
   display: block;
   width: min(100%, 14cqw, 136px);
   aspect-ratio: 150 / 178;
-  background: url("art/christmas/tree.svg?v=d47f341") center / contain no-repeat;
+  background: url("art/christmas/tree.svg?v=582a593") center / contain no-repeat;
 }
 [data-palette="christmas"] .banker > * { display: none; }
 [data-palette="christmas"] .board-wordmark { font-size: clamp(24px, 8.1cqw, 66px); }
@@ -190,7 +190,7 @@
   right: -4px;
   width: clamp(17px, 5.5cqw, 44px);
   aspect-ratio: 44 / 30;
-  background: url("art/christmas/holly.svg?v=d47f341") center / contain no-repeat;
+  background: url("art/christmas/holly.svg?v=582a593") center / contain no-repeat;
   content: '';
   pointer-events: none;
 }
@@ -201,7 +201,7 @@
   right: calc(100% + 1.5cqw);
   width: min(10cqw, 33%, 86px);
   aspect-ratio: 1;
-  background: url("art/christmas/spud-santa.svg?v=d47f341") center bottom / contain no-repeat;
+  background: url("art/christmas/spud-santa.svg?v=582a593") center bottom / contain no-repeat;
   content: '';
   pointer-events: none;
 }
@@ -210,7 +210,7 @@
   left: calc(100% + 1.5cqw);
   width: min(13cqw, 33%, 110px);
   aspect-ratio: 118 / 64;
-  background-image: url("art/christmas/presents.svg?v=d47f341");
+  background-image: url("art/christmas/presents.svg?v=582a593");
 }
 .cartopoly .board .board-turn strong { color: inherit; }
 [data-palette="christmas"] .board-last { display: none; }

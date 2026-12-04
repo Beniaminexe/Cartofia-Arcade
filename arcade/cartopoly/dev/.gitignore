@@ -1,8 +1,9 @@
 .devdata/
 __pycache__/
-# v4 run: keep only the game screenshots in git (the rest stay local, ~47 MB)
+# Keep the game screenshots and the Cartopoly achievements page capture.
 shots/live/v4/*
 !shots/live/v4/game/
+!shots/live/v4/site-achievements-390x844.png
 shots/live/v4/game/before/
 shots/live/v4/game/throws/
 # scratch files passed between the PC and Claude's workspace

@@ -104,7 +104,7 @@
   const NO_PAGE = { general: 1, site: 1 };
   /* Per-game accent (matches the arcade page cartridges) */
   const GAME_ACCENT = {
-    cartofia: '#7cc8ff', ludo: '#ffb54a', snake: '#8bd94a', chess: '#b08cff', 'brick-blitz': '#ff52a2',
+    cartofia: '#7cc8ff', cartopoly: '#ffcc7e', ludo: '#ffb54a', snake: '#8bd94a', chess: '#b08cff', 'brick-blitz': '#ff52a2',
     'bomber-raid': '#ff8c3a', minesweeper: '#9fb4d8', blackjack: '#2fc184', 'maze-chase': '#8c84ff',
     'word-puzzle': '#f2c94c', zuma: '#2cc6b4', mahjong: '#4fc69b',
   };
@@ -119,6 +119,7 @@
     return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   }
   function slugOf(g) { g = String(g || '').toLowerCase(); return GAME_ALIASES[g] || g; }
+  function gameArt(slug) { return `/assets/games/${encodeURIComponent(slug)}.${slug === 'cartopoly' ? 'webp' : 'svg'}`; }
 
   async function viewerSlug() {
     try {
@@ -162,7 +163,7 @@
       const title = hasPage ? `<a href="/arcade/${encodeURIComponent(slug)}/">${esc(g.name)}</a>` : esc(g.name);
       return `<section class="ach-group" data-game="${esc(slug)}" id="game-${esc(slug)}" style="--g:${accent}" aria-labelledby="g-${esc(slug)}">
           <div class="ach-group-head">
-            <div class="ach-cover"><img src="/assets/games/${encodeURIComponent(slug)}.svg" alt="" loading="lazy" onerror="this.remove()"></div>
+            <div class="ach-cover"><img src="${gameArt(slug)}" alt="" loading="lazy" onerror="this.remove()"></div>
             <div style="min-width:0">
               <h2 id="g-${esc(slug)}">${title}</h2>
               <div class="ach-group-sub">
@@ -179,7 +180,7 @@
     gameBar.innerHTML = `<button class="ach-game-chip" type="button" data-game="all" aria-pressed="true"><span class="ach-chip-all" aria-hidden="true">★</span>All games</button>`
       + games.map(g => {
         const slug = slugOf(g.game);
-        return `<button class="ach-game-chip" type="button" data-game="${esc(slug)}" aria-pressed="false"><img src="/assets/games/${encodeURIComponent(slug)}.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'">${esc(g.name)}</button>`;
+        return `<button class="ach-game-chip" type="button" data-game="${esc(slug)}" aria-pressed="false"><img src="${gameArt(slug)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">${esc(g.name)}</button>`;
       }).join('');
     updateGameScroll();
   }
@@ -257,7 +258,12 @@
     applyFilter(null, b.dataset.game);
     if (b.dataset.game !== 'all') {
       const gr = document.getElementById('game-' + b.dataset.game);
-      if (gr && !gr.hidden) gr.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      if (gr && !gr.hidden) {
+        const toolbar = gameBar.closest('.ach-toolbar');
+        const top = parseFloat(getComputedStyle(toolbar).top);
+        gr.style.scrollMarginTop = `${top + toolbar.offsetHeight + 8}px`;
+        gr.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      }
     }
   });
 
