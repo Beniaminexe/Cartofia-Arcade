@@ -144,9 +144,8 @@ async function inspectVisibility(seat, turn, positions, pawns, names, location, 
       check(hidden && onTop(badge) && inside(badge.getBoundingClientRect(), tile.getBoundingClientRect()),
         `space ${index} has a visible overflow count`);
       const hiddenNames = positions.flatMap((position, i) => position === index && !drawn.some(piece => Number(seatOf(piece)) === i) ? [names[i]] : []);
-      for (const label of [tile.getAttribute('aria-label'), tile.title]) {
-        check(label?.endsWith('Hidden pawns: ' + hiddenNames.join(', ')), `space ${index} names its hidden players`);
-      }
+      check(tile.getAttribute('aria-label')?.endsWith('Hidden pawns: ' + hiddenNames.join(', ')),
+        `space ${index} names its hidden players`);
     }
     const bounds = drawn.map(piece => piece.getBoundingClientRect());
     for (const [i, rect] of bounds.entries()) {
@@ -283,7 +282,7 @@ function inspectBoardLayout(dockOnly, onTop) {
     const lines = [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
     if (!lines.length) continue;
     const name = text.parentElement.closest('.square-name');
-    const minimum = 10;
+    const minimum = name && (compactPortrait || phoneLandscape) ? 8 : 10;
     const size = parseFloat(getComputedStyle(text.parentElement).fontSize);
     check(size >= minimum, `"${text.nodeValue.trim()}" is ${size}px (minimum ${minimum}px)`);
     if (name) {
@@ -312,12 +311,14 @@ function inspectBoardLayout(dockOnly, onTop) {
   const pieceParts = [...board.querySelectorAll('.board-piece:not([hidden]), .board-piece:not([hidden]) .piece-you, .board-piece:not([hidden]) .piece-name, .pawn-overflow')]
     .filter(hasBox).map(node => ({
       seat: node.closest('.board-piece')?.dataset.socialPiece ?? 'overflow badge',
+      part: node.className,
       rect: node.getBoundingClientRect(),
     }));
   for (const tile of board.querySelectorAll('.square')) {
     const index = tile.dataset.space;
     const lines = names.get(tile) || [];
-    check(tile.hasAttribute('data-icon-only') === !lines.length, `space ${index} has a name or uses the icon-only treatment`);
+    check(tile.matches('[data-icon-only]:not([data-fitted-overlay]), [data-name-obstructed]') === !lines.length,
+      `space ${index} has a name or uses the icon-only treatment`);
     if (wideLandscape) {
       const title = tile.querySelector('.square-name');
       const label = title.textContent.replaceAll('\u00ad', '');
@@ -334,11 +335,14 @@ function inspectBoardLayout(dockOnly, onTop) {
       }
     }
     const icon = tile.querySelector('.square-art');
-    if (tile.dataset.occupants === '0') check(onTop(icon), `space ${index} shows its icon`);
+    if (tile.dataset.occupants === '0') {
+      check(onTop(icon) || (compactPortrait || phoneLandscape) && lines.length > 0,
+        `space ${index} shows its icon or readable name`);
+    }
     else if (!lines.length) check(hasBox(icon), `space ${index} keeps its icon behind its pawns`);
     for (const line of lines) {
-      for (const { seat, rect } of pieceParts) {
-        check(!overlap(rect, line), `piece ${seat} covers the name of space ${index}`);
+      for (const { seat, part, rect } of pieceParts) {
+        check(!overlap(rect, line), `piece ${seat} (${part}) covers the name of space ${index}`);
       }
     }
     const bar = tile.querySelector('.square-group');

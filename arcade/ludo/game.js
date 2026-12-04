@@ -34,12 +34,6 @@
     swap:        { name: "Swap",        emoji: "🌀", color: "#f472b6", description: "Before rolling: trade places with a rival token." },
   };
   const RARITY_ORDER = { common: 0, rare: 1, epic: 2, legendary: 3 };
-  const THROW_ITEMS = ["tomato", "egg", "rose", "potato", "water", "confetti"];
-  const THROW_META = {
-    tomato: { name: "Tomato", a: "a tomato", emoji: "🍅" }, egg: { name: "Egg", a: "an egg", emoji: "🥚" },
-    rose: { name: "Rose", a: "a rose", emoji: "🌹" }, potato: { name: "Potato", a: "a potato", emoji: "🥔" },
-    water: { name: "Water", a: "a water balloon", emoji: "💧" }, confetti: { name: "Confetti", a: "confetti", emoji: "🎉" },
-  };
   const CHAT_MAX = 200;
   const CHAT_GAP_MS = 1500;
   const THROW_GAP_MS = 3000;
@@ -2498,12 +2492,13 @@
   // ---------------------------------------------------------------------------
   function onThrow(m) {
     const from = num(m.from_seat, -1), to = num(m.target_seat, -1);
-    if (from < 0 || to < 0 || !THROW_META[m.item]) return;
+    const item = window.Throwables.get(m.item);
+    if (from < 0 || to < 0 || !item) return;
     if (isMutedSeat(from)) return;
     if (!renderer || app.screen !== "game" || typeof renderer.throwItem !== "function") return;
     try { renderer.throwItem(from, to, m.item); } catch (err) { console.warn("[ludo] throw failed", err); }
     const me = mySeatNow();
-    if (to === me && from !== me) announce(seatName(from, null, false) + " threw " + THROW_META[m.item].a + " at you!");
+    if (to === me && from !== me) announce(seatName(from, null, false) + " threw " + throwPhrase(item) + " at you!");
   }
   function sendThrow(target, item) {
     const now = Date.now();
@@ -2529,12 +2524,12 @@
     app.podMenuClosed = { seat: pm.seat, at: Date.now() };
     if (refocus && pm.opener && pm.opener.isConnected) { try { pm.opener.focus({ preventScroll: true }); } catch (_) { /* ignore */ } }
   }
-  function throwArt(id) {
-    const R = window.LudoRenderer;
+  function throwPhrase(item) {
+    return item.throwPhrase || [item.article, item.label.toLowerCase()].filter(Boolean).join(" ");
+  }
+  function throwArt(item) {
     const span = h("span", { class: "pm-art", "aria-hidden": "true" });
-    // Static SVG constants shipped in render.js (no user data), so innerHTML is safe here.
-    if (R && R.THROWABLES && R.THROWABLES[id]) span.innerHTML = R.THROWABLES[id].svg;
-    else span.textContent = THROW_META[id].emoji;
+    span.innerHTML = item.pickerArt || item.flightArt;
     return span;
   }
   function openPodMenu(seat, rect, ctx, opener) {
@@ -2565,9 +2560,9 @@
     if (canThrow) {
       items.appendChild(h("p", { class: "pm-label", text: "Throw at " + name }));
       const grid = h("div", { class: "pm-throws", role: "group", "aria-label": "Throw something at " + name });
-      THROW_ITEMS.forEach((id) => {
-        grid.appendChild(h("button", { type: "button", class: "pm-throw", "data-item": id, title: THROW_META[id].name, "aria-label": "Throw " + THROW_META[id].a + " at " + name, onclick: () => sendThrow(seat, id) },
-          throwArt(id), h("span", { class: "pm-throw-name", text: THROW_META[id].name })));
+      window.Throwables.items.forEach((item) => {
+        grid.appendChild(h("button", { type: "button", class: "pm-throw", "data-item": item.id, title: item.label, "aria-label": "Throw " + throwPhrase(item) + " at " + name, onclick: () => sendThrow(seat, item.id) },
+          throwArt(item), h("span", { class: "pm-throw-name", text: item.label })));
       });
       items.appendChild(grid);
       const cd = h("p", { class: "pm-cool hidden", "aria-live": "polite" });

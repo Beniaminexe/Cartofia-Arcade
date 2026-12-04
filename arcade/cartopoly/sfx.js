@@ -47,7 +47,7 @@ const cartopolySfx = (() => {
       gain.gain.value = volume;
       gain.connect(compressor);
       compressor.connect(audio.destination);
-      const buffer = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+      const buffer = audio.createBuffer(1, Math.floor(audio.sampleRate * 2.5), audio.sampleRate);
       const samples = buffer.getChannelData(0);
       for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
       context = audio;
@@ -226,29 +226,11 @@ const cartopolySfx = (() => {
       tone(0, 420, { last: 880, duration: .13, strength: .15 });
       tone(.083, 880, { last: 1350, duration: .10, strength: .08 });
     },
-    throw({ noise, tone, melody }, { item, flight = 0 }) {
-      if (flight > 0) noise(0, 560, { last: 2530, duration: flight * .7, attack: .065, strength: .14 });
-      if (item === 'tomato' || item === 'egg') {
-        if (item === 'egg') noise(flight, 3150, { duration: .031, q: 3, strength: .18 });
-        noise(flight, 1660, { last: 240, duration: .225, type: 'lowpass', strength: .25 });
-        tone(flight, 178, { last: 58, duration: .17, strength: .23 });
-        noise(flight + .068, 1120, { duration: .09, q: 3, strength: .13 });
-      } else if (item === 'water') {
-        noise(flight, 2800, { last: 570, duration: .32, strength: .24 });
-        tone(flight, 660, { last: 240, duration: .19, strength: .11 });
-      } else if (item === 'potato') {
-        tone(flight, 300, { last: 115, duration: .14, strength: .25, wave: 'triangle' });
-        noise(flight, 1400, { duration: .055, strength: .16 });
-      } else {
-        if (item === 'confetti') noise(flight, 2400, { last: 1200, duration: .09, strength: .24 });
-        melody(item === 'rose' ? [783.99, 987.77, 1174.66] : [1046.5, 1318.5, 1568],
-          { offset: flight, spacing: .057, strength: .13 });
-      }
-    },
   };
 
   function play(name, options = {}) {
-    if (muted || !volume || !activated || !Object.hasOwn(cues, name)) return false;
+    const throwCue = Object.hasOwn(Throwables.sounds, name) && Throwables.sounds[name];
+    if (muted || !volume || !activated || (!throwCue && !Object.hasOwn(cues, name))) return false;
     try {
       ensureContext();
       if (context?.state !== 'running') return false;
@@ -261,7 +243,9 @@ const cartopolySfx = (() => {
       if (start - (lastAt.get(key) ?? -Infinity) < minimumGap) return false;
       lastAt.set(key, start);
       if (botCue) nextBotCue = start + .105;
-      cues[name](voice(start, levels[level] ?? levels.other), options);
+      const strength = levels[level] ?? levels.other;
+      if (throwCue) throwCue(Throwables.audioVoice(context, master, noiseBuffer, strength), start);
+      else cues[name](voice(start, strength), options);
       return true;
     } catch {
       return false;

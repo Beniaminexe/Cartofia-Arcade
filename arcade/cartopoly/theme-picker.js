@@ -7,16 +7,17 @@
     ? new URLSearchParams(location.search).get('date') : undefined;
 
   const stylesheet = document.createElement('style');
-  stylesheet.textContent = themes.map(({ id, properties }) => {
-    const declarations = Object.entries({ ...baselineProperties, ...properties })
-      .map(([name, value]) => `  ${name}: ${value.replace(/url\(['"]?(art\/[^)'"]+)['"]?\)/g, (_, path) => `url("${cartopolyAssetUrl(path, assetBase)}")`)};`).join('\n');
-    return `[data-palette="${id}"] {\n${declarations}\n}`;
-  }).join('\n');
+  const declarations = (properties) => Object.entries(properties)
+    .map(([name, value]) => `  ${name}: ${value.replace(/url\(['"]?(art\/[^)'"]+)['"]?\)/g, (_, path) => `url("${cartopolyAssetUrl(path, assetBase)}")`)};`).join('\n');
+  stylesheet.textContent = [
+    `.cartopoly {\n${declarations(boardProperties)}\n}`,
+    ...themes.map(({ id, properties }) =>
+      `[data-palette="${id}"] .board {\n${declarations({ ...tabletopProperties, ...properties })}\n}`),
+  ].join('\n');
   document.head.append(stylesheet);
 
   function applyTheme(theme) {
     document.body.dataset.palette = theme.id;
-    document.body.dataset.boardStyle = theme.boardStyle ?? '';
     document.body.dataset.decorations = (theme.decorations ?? []).join(' ');
   }
 

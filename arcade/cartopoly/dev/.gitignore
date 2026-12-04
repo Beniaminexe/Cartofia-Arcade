@@ -4,3 +4,4 @@ __pycache__/
 shots/live/v4/*
 !shots/live/v4/game/
 shots/live/v4/game/before/
+shots/live/v4/game/throws/

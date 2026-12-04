@@ -1,5 +1,5 @@
 /* Display fixtures. Prices, cash, rents and card effects are sample values. */
-const { districts, spaceKinds, pieces } = cartopolyVisuals;
+const { districts, spaceKinds, pieces, spaceStyles } = cartopolyVisuals;
 
 const players = [
   { name: 'Stefan', seat: 'You', ...pieces[0], cash: 980, worth: 2480, space: 14 },
@@ -11,6 +11,7 @@ const players = [
 ];
 
 // Starting at Harvest, each group of eight begins at a corner.
+const displaySpaces = [...spaceStyles];
 const spaces = [
   { name: 'Harvest', kind: 'corner', art: 'harvest', amount: 180, note: 'Collect 180 gold each time you pass Harvest.' },
   { name: 'Seed Plot', group: 'field', art: 'seed-plot', price: 60, rent: 6 },
@@ -44,4 +45,7 @@ const spaces = [
   { name: 'Spud Luck', kind: 'luck', art: 'luck', note: 'Draw a Spud Luck card to see what the market has in store.' },
   { name: 'Truffle Tower', group: 'golden', art: 'truffle', price: 320, rent: 32, owner: 3 },
   { name: 'Golden Fry Plaza', group: 'golden', art: 'plaza', price: 350, rent: 35, owner: 3, tower: true }
-];
+].map(space => {
+  const index = displaySpaces.findIndex(style => style.art === space.art);
+  return { ...space, shortName: displaySpaces.splice(index, 1)[0].shortName };
+});

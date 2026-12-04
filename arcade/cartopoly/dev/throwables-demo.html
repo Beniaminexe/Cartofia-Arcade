@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Throwables demo</title>
+  <link rel="stylesheet" href="../../../assets/throwables.css?v=6ec5c06">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; background: #141023; color: #fff3dd; font: 16px system-ui, sans-serif; }
+    main { max-width: 650px; margin: 0 auto; }
+    h1 { margin: 0 0 16px; font-size: 26px; }
+    .field {
+      min-height: 280px; padding: clamp(16px, 5vw, 48px); display: flex; gap: 16px;
+      align-items: center; justify-content: space-between; border: 1px solid #8472ae;
+      background: radial-gradient(ellipse, #413159, #231933); border-radius: 16px;
+    }
+    .anchor {
+      display: grid; place-items: center; width: clamp(66px, 17vw, 94px); aspect-ratio: 1;
+      border: 2px solid currentColor; border-radius: 50%; background: #231933; font-size: .875rem; font-weight: bold;
+    }
+    #source { align-self: flex-start; color: #aef1df; }
+    #target { align-self: flex-end; color: #ffb89f; }
+    .controls, .items { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    label { display: inline-flex; align-items: center; gap: 5px; }
+    button {
+      display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 10px;
+      border: 1px solid #8472ae; border-radius: 8px; background: #322344; color: inherit; font: inherit; cursor: pointer;
+    }
+    button:hover { background: #5a3d6c; }
+    button svg { width: 26px; height: 26px; }
+    :is(button, input):focus-visible { outline: 2px solid #aef1df; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Throwables demo</h1>
+    <div id="field" class="field">
+      <span id="source" class="anchor">Thrower</span>
+      <span id="target" class="anchor">Target</span>
+    </div>
+    <div id="items" class="items"></div>
+    <div class="controls">
+      <label><input type="checkbox" id="sound" checked> Sound</label>
+      <label><input type="checkbox" id="motion"> Reduced motion</label>
+    </div>
+  </main>
+  <script src="../../../assets/throwables.js?v=6ec5c06"></script>
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const motion = byId('motion');
+    motion.checked = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const item of Throwables.items) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.item = item.id;
+      button.innerHTML = item.pickerArt || item.flightArt;
+      button.append(item.label);
+      button.addEventListener('click', () => Throwables.play({
+        from: byId('source'), to: byId('target'), field: byId('field'), item: item.id,
+        sound: byId('sound').checked, reducedMotion: motion.checked,
+      }));
+      byId('items').append(button);
+    }
+  </script>
+</body>
+</html>

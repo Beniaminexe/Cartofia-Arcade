@@ -628,6 +628,59 @@
   font-weight: 700;
   line-height: 1.3;
 }
+@media (max-width: 680px) and (orientation: portrait),
+       (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .board .square-caption {
+    --minimum-name-size: 8px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+    font-size: clamp(var(--minimum-name-size), 2.4cqw, 10px);
+  }
+  .board .square .square-name {
+    position: relative;
+    z-index: 3;
+    width: max-content;
+    max-width: 100%;
+    max-height: 2lh;
+    background: var(--tile-top);
+    line-height: 1.3;
+    font-weight: 800;
+  }
+  @container (max-width: 469px) {
+    .board .square:not([data-icon-only]) {
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
+  }
+}
+.board .square {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.tile-peek {
+  position: fixed;
+  z-index: 4;
+  width: max-content;
+  max-width: min(220px, calc(100vw - 16px));
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid #777183;
+  border-radius: 7px;
+  background: #141625;
+  box-shadow: 0 3px 12px #0007;
+  color: #fff9ef;
+  font: 700 13px/1.28 var(--font-ui, system-ui);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.tile-peek span {
+  display: block;
+  margin-top: 2px;
+  color: #ded6e6;
+  font-size: 11px;
+  font-weight: 600;
+}
 .square-role {
   min-width: 0;
   color: var(--tile-detail);
@@ -649,6 +702,18 @@
 .board .square[data-icon-only] .square-caption { display: contents; }
 .board .square[data-icon-only] :is(.square-name, .square-role),
 .board .square[data-hide-role] .square-role { display: none; }
+.board .square[data-icon-only][data-fitted-overlay] .square-name {
+  display: block;
+  position: absolute;
+  z-index: 3;
+  left: var(--fitted-name-x, 0px);
+  top: var(--fitted-name-y, 0px);
+  width: max-content;
+  max-width: var(--fitted-name-width);
+  box-shadow: 0 0 0 1px var(--tile-top);
+  font-size: 8px;
+  pointer-events: none;
+}
 .board .square[data-icon-only] { grid-template-rows: minmax(0, 1fr); }
 .board .square[data-icon-only] .square-footer {
   position: absolute;
@@ -674,10 +739,14 @@
   }
   .board .square[data-icon-only] .square-footer { z-index: 4; }
 }
-.board .square[data-icon-only][data-occupants]:not([data-occupants="0"]) .square-art {
+.board .square:is([data-icon-only], [data-name-obstructed])[data-occupants]:not([data-occupants="0"]) .square-art {
   visibility: visible;
   opacity: .4;
 }
+.board .square:is([data-name-instead-of-icon], [data-fitted-overlay][data-occupants]:not([data-occupants="0"])) .square-art {
+  visibility: hidden;
+}
+.board .square[data-name-obstructed] .square-name { visibility: hidden; }
 .square-footer .mark { width: clamp(8px, 1.5cqw, 12px); }
 .tile-pawns { position: absolute; z-index: 1; inset: 1px; pointer-events: none; }
 .tile-pawns:has(.board-piece.is-you) { z-index: 3; }
@@ -824,6 +893,7 @@
 }
 @container (min-width: 470px) {
   .board .square:is([data-edge="top"], [data-edge="bottom"]) { padding-inline: 2px; }
+  .board .square[data-icon-only][data-owner][data-edge="top"] .square-footer { inset-inline: 4px auto; }
   .board .square-name { letter-spacing: -.035em; }
   .board .square.vertical-side {
     --pawn-lane: var(--wide-pawn-lane, clamp(33px, 5.65cqw, 54px));
@@ -919,6 +989,14 @@
   .board .square:has(.square-group)[data-edge="right"] { padding-left: 8px; }
   .board .square:has(.square-group)[data-edge="top"] { padding-bottom: 1px; }
   .board .square:has(.square-group)[data-edge="bottom"] { padding-top: 1px; }
+  .board .square[data-icon-only][data-owner][data-edge="top"]:is([data-occupants="0"], [data-occupants="1"], [data-occupants="2"]) .square-owner {
+    top: 4px;
+    bottom: auto;
+  }
+  .board .square[data-icon-only][data-owner][data-edge="bottom"]:is([data-occupants="0"], [data-occupants="1"], [data-occupants="2"]) .square-owner {
+    top: auto;
+    bottom: 4px;
+  }
 }
 .board .square[data-pawn-room] .square-visual { position: static; }
 .board .square[data-pawn-room] .tile-pawns { inset: 2px; }
@@ -1047,9 +1125,8 @@
   text-transform: uppercase;
   line-height: 1.15;
 }
-[data-board-style="table"] .spotlight-band[data-district="chip"],
-[data-palette="spud-farm"] .spotlight-band[data-district="mash"] { color: #160e03; }
-:is([data-palette="tabletop"], [data-palette="christmas"]) .spotlight-band[data-district="mash"] { color: #fff; }
+.spotlight-band[data-district="chip"] { color: #160e03; }
+.spotlight-band[data-district="mash"] { color: #fff; }
 .spotlight-copy {
   display: grid;
   gap: 4px;
@@ -1131,54 +1208,52 @@
   .board .bank .bank-name { margin-top: 0; }
 }
 
-/* The two boards share the same tracks, pawn placement and tile controls. */
-.cartopoly[data-board-style="table"]:not([data-live]),
-.cartopoly[data-board-style="table"] .board {
+/* All palettes use the Tabletop board. */
+.cartopoly .board {
   --font-body: var(--table-font);
   --font-display: var(--table-font);
-  font-family: var(--table-font);
-}
-.cartopoly[data-board-style="table"]:not([data-live]) {
-  background: var(--table-page);
-}
-.cartopoly[data-board-style="table"]:not([data-live])::before { display: none; }
-[data-board-style="table"] .board {
+  --frame-width: clamp(4px, 1.7vw, 10px);
   --spotlight-band-strength: 100%;
+  position: relative;
+  font-family: var(--table-font);
   gap: min(var(--table-gap), 1cqw);
   padding: 0;
-  border: clamp(4px, 1.7vw, var(--table-frame-width)) solid var(--table-frame);
-  border-radius: var(--table-frame-radius);
+  border: var(--frame-width) solid var(--frame-color);
+  border-radius: 10px;
   background: var(--table-lines);
-  box-shadow: 0 16px 30px #25190e50;
+  box-shadow: 0 16px 30px var(--frame-shadow);
 }
-[data-board-style="table"] .board .square {
+@supports (width: round(down, 1px, 1px)) {
+  /* Match the whole-pixel border so rim artwork cannot extend the viewport. */
+  .cartopoly .board { --frame-width: round(down, clamp(4px, 1.7vw, 10px), 1px); }
+}
+.cartopoly .board .square {
   border-color: transparent;
   border-radius: var(--table-tile-radius);
 }
-[data-board-style="table"] .board .square:not(.mortgaged) { background: var(--tile-top); }
-[data-board-style="table"] .board .square:is(:hover, .selected) { border-color: var(--tile-active); }
-[data-board-style="table"] .board .square-group { border-radius: var(--table-bar-radius); }
-[data-board-style="table"] .square-group::before { display: none; }
-[data-board-style="table"] .board .square-art { color: var(--tile-label); }
-[data-board-style="table"] .board .square-footer { font-family: var(--font-body); font-weight: 700; }
-[data-board-style="table"] .board .square.mortgaged :is(.square-role, .square-footer) { color: var(--tile-label); }
-[data-board-style="table"] .board .square .buildings { color: var(--tile-label); }
-[data-board-style="table"] .board .bank {
+.cartopoly .board .square:not(.mortgaged) { background: var(--tile-top); }
+.cartopoly .board .square:is(:hover, .selected) { border-color: var(--tile-active); }
+.cartopoly .board .square-group { border-radius: var(--table-bar-radius); }
+.cartopoly .square-group::before { display: none; }
+.cartopoly .board .square-art { color: var(--tile-label); }
+.cartopoly .board .square-footer { font-family: var(--font-body); font-weight: 700; }
+.cartopoly .board .square.mortgaged :is(.square-role, .square-footer) { color: var(--tile-label); }
+.cartopoly .board .square .buildings { color: var(--tile-label); }
+.cartopoly .board .bank {
   gap: clamp(4px, 1.5cqw, 12px);
   border: 0;
   border-radius: var(--table-tile-radius);
   background: var(--table-centre);
   box-shadow: none;
 }
-[data-palette="spud-farm"] .board { --tile-detail: #765632; }
-[data-board-style="table"] .bank-content {
+.cartopoly .bank-content {
   grid-template-columns: repeat(2, minmax(0, 132px));
   grid-template-areas: "wordmark wordmark" "luck pick";
   justify-content: center;
   gap: clamp(4px, 1.5cqw, 11px) clamp(9px, 4.2cqw, 28px);
 }
-[data-board-style="table"] .banker { display: none; }
-[data-board-style="table"] .board-wordmark {
+.cartopoly .banker { display: none; }
+.cartopoly .board-wordmark {
   display: block;
   grid-area: wordmark;
   color: var(--wordmark-ink);
@@ -1188,22 +1263,19 @@
 }
 [data-palette="spud-farm"] .board-wordmark { translate: 0 4px; }
 @container (max-width: 390px) {
-  [data-board-style="table"] .board .board-wordmark { font-size: clamp(20px, 8.8cqw, 34px); }
+  .cartopoly .board .board-wordmark { font-size: clamp(20px, 8.8cqw, 34px); }
   [data-palette="spud-farm"] .board .board-wordmark { translate: none; }
 }
-[data-board-style="table"] :is(.board-turn, .board-last) { background: transparent; }
-[data-preview][data-board-style="table"] .game .players {
+.cartopoly :is(.board-turn, .board-last) { background: transparent; }
+.cartopoly[data-preview] .game .players {
   background: color-mix(in srgb, var(--table-player) 78%, #17100d);
   color: var(--table-paper);
 }
-[data-preview][data-board-style="table"] .player { background: var(--table-player); }
-[data-preview][data-board-style="table"] .player :is(.amount, .player-location) { color: var(--table-paper); }
-[data-preview][data-board-style="table"] .player :is(.amount-label, .player-name small) { color: var(--table-muted); }
-[data-board-style="table"] .player .pawn-name {
+.cartopoly[data-preview] .player { background: var(--table-player); }
+.cartopoly[data-preview] .player :is(.amount, .player-location) { color: var(--table-paper); }
+.cartopoly[data-preview] .player :is(.amount-label, .player-name small) { color: var(--table-muted); }
+.cartopoly .player .pawn-name {
   color: color-mix(in srgb, var(--player) 45%, white);
-}
-[data-palette="spud-farm"] .player .pawn-name {
-  color: color-mix(in srgb, var(--player) 25%, white);
 }
 
 /* Match help and deed share the accessible sheet. */

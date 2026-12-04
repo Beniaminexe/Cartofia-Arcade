@@ -8,14 +8,6 @@ const cartopolySocial = (() => {
     ['👍', 'Thumbs up'], ['😂', 'Laugh'], ['😮', 'Surprised'], ['😡', 'Angry'],
     ['🎉', 'Celebrate'], ['😭', 'Cry'], ['🔥', 'Fire'], ['🥔', 'Potato']
   ];
-  const throws = {
-    tomato: { label: 'Tomato', icon: '🍅', colors: ['#fb5d52', '#ff9f80', '#ffdb74'], splat: true },
-    egg: { label: 'Egg', icon: '🥚', colors: ['#ffc14f', '#ffedcb', '#fff8e7'], splat: true },
-    rose: { label: 'Rose', icon: '🌹', colors: ['#ff6482', '#ff97b7', '#f6d0ce'] },
-    potato: { label: 'Potato', icon: '🥔', colors: ['#dc9b57', '#f8ca8a', '#fff2c0'] },
-    water: { label: 'Water', icon: '💧', colors: ['#50b7ef', '#8fdfff', '#e0ffff'], splat: true },
-    confetti: { label: 'Confetti', icon: '🎉', colors: ['#ff839c', '#ffdb74', '#76e8c4', '#c5a4ff'] }
-  };
   const historyLimit = 30;
   const chatLimit = 200;
   const chatPreference = 'cartopoly-chat-open';
@@ -40,7 +32,8 @@ const cartopolySocial = (() => {
   const chatEmotes = chat.querySelector('.chat-emotes');
   if (chatEmotes) chatEmotes.innerHTML = mark('smile');
   const popup = document.querySelector('#social-popover');
-  const effects = document.querySelector('.social-effects');
+  const effects = document.querySelector('.throwables-overlay');
+  const activeThrows = new Set();
   const notice = document.querySelector('.social-notice');
   const announcement = document.querySelector('#announcement');
   const drawer = matchMedia('(max-width: 1079px)');
@@ -135,10 +128,8 @@ const cartopolySocial = (() => {
       }
       rows.push(row);
     }
-    const shortThrow = Object.entries(throws).map(([kind, item]) => {
-      const article = kind === 'egg' ? 'an ' : ['water', 'confetti'].includes(kind) ? '' : 'a ';
-      return [`Threw ${article}${kind} at `, item.icon];
-    });
+    const shortThrow = Throwables.items.map(({ id, article, icon }) =>
+      [`Threw ${[article, id].filter(Boolean).join(' ')} at `, icon]);
     chatList.replaceChildren(...rows.map(({ entry, count }, index) => {
       const line = chatLine(entry);
       const previous = rows[index - 1]?.entry;
@@ -390,12 +381,13 @@ const cartopolySocial = (() => {
     close.addEventListener('click', () => closePopup(true));
     header.append(title, close);
     const grid = element('div', 'social-options');
-    const options = kind === 'emotes' ? emotes : Object.entries(throws);
+    const options = kind === 'emotes' ? emotes : Throwables.items.map(item => [item.id, item]);
     for (const [value, option] of options) {
       const choice = element('button', 'social-choice');
       choice.type = 'button';
       const isEmote = kind === 'emotes';
-      const icon = element('span', 'social-emoji', isEmote ? value : option.icon);
+      const icon = isEmote ? element('span', 'social-emoji', value) : element('span', 'social-throw-art');
+      if (!isEmote) icon.innerHTML = option.pickerArt || option.flightArt;
       icon.setAttribute('aria-hidden', 'true');
       choice.append(icon);
       if (isEmote) {
@@ -479,86 +471,25 @@ const cartopolySocial = (() => {
     announce(`You sent ${emotes.find(([glyph]) => glyph === emoji)[1]}.`);
   }
 
-  function center(node) {
-    const { left, top, width, height } = node.getBoundingClientRect();
-    return { x: left + width / 2, y: top + height / 2 };
+  function visiblePawn(seat) {
+    const pawn = boardPiece(seat);
+    if (!pawn || getComputedStyle(pawn).visibility === 'hidden') return null;
+    const { left, top, right, bottom, width, height } = pawn.getBoundingClientRect();
+    return width && height && left < innerWidth && right > 0 && top < innerHeight && bottom > 0 ? pawn : null;
   }
 
-  function effect(className, point, content) {
-    const node = element('span', `social-effect ${className}`, content);
-    node.style.left = `${point.x}px`;
-    node.style.top = `${point.y}px`;
-    effects.append(node);
-    return node;
-  }
-
-  function impact(seat, kind, hold = false) {
-    const target = avatar(seat);
-    if (!target) return;
-    const item = throws[kind];
-    const flash = effect('social-impact', center(target));
-    flash.dataset.item = kind;
-    const core = element('span', item.splat ? 'social-splat' : 'social-impact-icon social-emoji',
-      item.splat ? undefined : item.icon);
-    core.style.setProperty('--particle', item.colors[0]);
-    core.style.setProperty('--shine', item.colors[1]);
-    flash.append(core);
-    if (!motion.matches) {
-      for (let i = 0; i < 10; i += 1) {
-        const angle = (i / 10) * Math.PI * 2;
-        const radius = 24 + (i % 3) * 7;
-        const particle = element('i', 'social-particle');
-        particle.style.setProperty('--particle', item.colors[i % item.colors.length]);
-        const scatter = `translate(${Math.cos(angle) * radius}px, ${Math.sin(angle) * radius}px) rotate(${i * 39}deg)`;
-        flash.append(particle);
-        if (hold) particle.style.transform = scatter;
-        else particle.animate([{ opacity: .15, transform: 'scale(.5)' }, { opacity: 1, offset: .35 },
-          { opacity: 0, transform: scatter }], { duration: 650, easing: 'ease-out', fill: 'forwards' });
-      }
-    }
-    if (!hold) {
-      const burst = [{ opacity: 0, transform: 'scale(.35)' }, { opacity: 1, transform: 'scale(1.14)', offset: .16 },
-        { opacity: 1, transform: 'scale(1)', offset: .6 }, { opacity: 0, transform: 'scale(.95)' }];
-      flash.animate(motion.matches ? fade : burst, motion.matches ? 300 : 780).finished.then(() => flash.remove());
-    }
-  }
-
-  function fly(from, to, kind, hold = false) {
-    const start = avatar(from);
-    const end = avatar(to);
-    if (!start || !end) return 0;
-    if (motion.matches) {
-      impact(to, kind, hold);
-      return 0;
-    }
-    const a = center(start);
-    const b = center(end);
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const distance = Math.hypot(dx, dy);
-    const bow = Math.max(38, Math.min(80, distance * .3));
-    const away = a.x < innerWidth * .65 ? 1 : -1;
-    const path = Array.from({ length: 13 }, (_, index) => {
-      const t = index / 12;
-      const lift = 4 * t * (1 - t) * bow;
-      const x = dx * t + lift * .75 * away;
-      const y = dy * t - lift;
-      const spin = (kind === 'potato' ? 640 : 380) * t;
-      return { transform: `translate(${x}px, ${y}px) rotate(${spin}deg) scale(${.8 + .4 * Math.sin(Math.PI * t)})` };
+  function playThrow(from, to, item, { preview: phase, sound, level } = {}) {
+    const target = () => visiblePawn(to) || avatar(to);
+    sound ??= typeof cartopolySfx === 'undefined' ? true : cue => cartopolySfx.play(cue, { level });
+    const playback = Throwables.play({
+      from: visiblePawn(from) || avatar(from), to: target, item, layer: effects, field: document.querySelector('.board'),
+      reactions: () => [target(), playerRow(to)], pulseOnBurst: true, preview: phase, sound,
     });
-    const flying = effect('social-projectile social-emoji', a, throws[kind].icon);
-    flying.dataset.item = kind;
-    if (hold) {
-      flying.style.transform = path[6].transform;
-      return 0;
+    if (playback) {
+      activeThrows.add(playback);
+      playback.finished.finally(() => activeThrows.delete(playback));
     }
-    const duration = Math.min(850, 560 + distance * .5);
-    flying.animate(path, { duration, easing: 'ease-in-out' }).finished.then(() => {
-      if (!flying.isConnected) return;
-      flying.remove();
-      impact(to, kind);
-    });
-    return duration;
+    return playback;
   }
 
   function sendThrow(seat, kind) {
@@ -568,8 +499,8 @@ const cartopolySocial = (() => {
       if (!live.send({ type: 'throw', target_seat: seat, item: kind })) nextSend.throw = 0;
       return;
     }
-    fly(0, seat, kind);
-    announce(`You threw ${throws[kind].label.toLowerCase()} at ${players[seat].name}.`);
+    playThrow(0, seat, kind);
+    announce(`You threw ${Throwables.get(kind).label.toLowerCase()} at ${players[seat].name}.`);
   }
 
   function isPreview(view) {
@@ -577,7 +508,8 @@ const cartopolySocial = (() => {
   }
 
   function clearEffects() {
-    effects.replaceChildren();
+    for (const playback of activeThrows) playback.cancel();
+    activeThrows.clear();
     document.querySelectorAll('.is-reacting').forEach(clearReaction);
   }
 
@@ -613,8 +545,8 @@ const cartopolySocial = (() => {
     if (view === 'throw-menu' || view === 'throw-slow') {
       openPopup(targetButton(1), 'throw', 1, { focus: false, cooldownPreview: view === 'throw-slow' });
     }
-    if (view === 'throw-flight') fly(0, 3, 'tomato', true);
-    if (view === 'throw-impact') impact(1, 'tomato', true);
+    if (view === 'throw-flight') playThrow(0, 3, 'tomato', { preview: 'flight' });
+    if (view === 'throw-impact') playThrow(0, 1, 'tomato', { preview: 'impact' });
   }
 
   function demoTrade(tradeForm, summary) {
@@ -742,11 +674,12 @@ const cartopolySocial = (() => {
     announce(`${seatInfo(seat)?.name ?? 'A player'} sent an emote.`);
   }
 
-  function receiveThrow(from, to, item) {
-    if (!Object.hasOwn(throws, item)) return 0;
-    const duration = fly(from, to, item);
-    announce(`${seatInfo(from)?.name ?? 'A player'} threw ${throws[item].label.toLowerCase()} at ${seatInfo(to)?.name ?? 'another player'}.`);
-    return duration;
+  function receiveThrow(from, to, id, options) {
+    const item = Throwables.get(id);
+    if (!item) return null;
+    const playback = playThrow(from, to, id, options);
+    announce(`${seatInfo(from)?.name ?? 'A player'} threw ${item.label.toLowerCase()} at ${seatInfo(to)?.name ?? 'another player'}.`);
+    return playback;
   }
 
   return { previews, mount, refresh, dismiss, tools, setLive, setHistory, serverFeedback, isPreview, leavePreview, showPreview,

@@ -1,6 +1,6 @@
 @font-face {
   font-family: Nunito;
-  src: url('fonts/Nunito.woff2?v=1a7fa3f') format('woff2');
+  src: url('fonts/Nunito.woff2?v=6ec5c06') format('woff2');
   font-style: normal;
   font-weight: 200 1000;
   font-display: swap;
@@ -8,7 +8,7 @@
 
 @font-face {
   font-family: 'Lilita One';
-  src: url('fonts/LilitaOne.woff2?v=1a7fa3f') format('woff2');
+  src: url('fonts/LilitaOne.woff2?v=6ec5c06') format('woff2');
   font-style: normal;
   font-weight: 400;
   font-display: swap;
@@ -16,7 +16,7 @@
 
 @font-face {
   font-family: 'Baloo 2';
-  src: url('fonts/Baloo2.woff2?v=1a7fa3f') format('woff2');
+  src: url('fonts/Baloo2.woff2?v=6ec5c06') format('woff2');
   font-style: normal;
   font-weight: 400 800;
   font-display: swap;

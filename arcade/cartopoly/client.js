@@ -766,9 +766,8 @@ const cartopolyClient = (() => {
         break;
       case 'throw':
         if (view || room) {
-          const flight = cartopolySocial.receiveThrow(message.from_seat, message.target_seat, message.item);
-          cartopolySfx.play('throw', { level: soundLevel(message.from_seat, message.target_seat),
-            item: message.item, flight: (flight ?? 0) / 1000 });
+          const level = soundLevel(message.from_seat, message.target_seat);
+          cartopolySocial.receiveThrow(message.from_seat, message.target_seat, message.item, { level });
         }
         break;
       case 'room_closed':

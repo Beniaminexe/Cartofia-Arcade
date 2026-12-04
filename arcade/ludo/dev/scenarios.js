@@ -177,13 +177,13 @@
       { events: [mv(1, 1, 30, 36), ts(2)] }
     ]
   };
-  const THROW_ALL = ['tomato', 'egg', 'rose', 'potato', 'water', 'confetti'];
+  const throwIds = window.Throwables.items.map(item => item.id);
   S.throws = {
-    title: 'Throwables: all six', group: 'Batch 2',
+    title: 'All throwables', group: 'Batch 2',
     state: mkState({ tokens: base.tokens, crates: [17, 35, 44], inv: base.inv, turn: 2, humans: [1, 3], names: ['Stefan', 'Ada', 'Linus', 'Grace'] }),
-    steps: THROW_ALL.map((it, i) => ({ events: [], pause: 1500, after: (r) => { const pairs = [[1, 0], [0, 2], [3, 1], [2, 3], [0, 3], [1, 2]]; const p = pairs[i]; r.throwItem(p[0], p[1], it); } }))
+    steps: throwIds.map((it, i) => ({ events: [], pause: 1500, after: (r) => { const pairs = [[1, 0], [0, 2], [3, 1], [2, 3], [0, 3], [1, 2]]; const p = pairs[i % pairs.length]; r.throwItem(p[0], p[1], it); } }))
   };
-  THROW_ALL.forEach((it) => {
+  throwIds.forEach((it) => {
     S['throw_' + it] = {
       title: 'Throw ' + it, group: 'Batch 2',
       state: mkState({ tokens: base.tokens, crates: [17, 35, 44], inv: base.inv, turn: 2, humans: [1, 3] }),

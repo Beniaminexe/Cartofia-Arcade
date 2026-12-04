@@ -13,7 +13,7 @@
   inset: 4px 0 auto auto;
   width: clamp(54px, 12vw, 112px);
   aspect-ratio: 1;
-  background: url("art/christmas/holly.svg?v=1a7fa3f") center / contain no-repeat;
+  background: url("art/christmas/holly.svg?v=6ec5c06") center / contain no-repeat;
   opacity: .27;
   pointer-events: none;
   z-index: -1;
@@ -257,7 +257,7 @@
     & :is(.stage, .board) { width: 100%; height: var(--landscape-height); aspect-ratio: auto; }
     & .stage { grid-area: 1 / 2 / -1; position: relative; top: auto; }
     & .board .square:not(.vertical-side, [data-icon-only]) {
-      grid-template-rows: minmax(13px, 1fr) minmax(0, auto);
+      grid-template-rows: minmax(0, 1fr) auto;
       gap: 1px;
     }
     & .board .square:has(.square-group):is([data-edge="top"], [data-edge="bottom"]) {
@@ -267,7 +267,7 @@
     & .board .square:has(.square-group)[data-edge="top"] { padding-bottom: var(--rim-label-padding); }
     & .board .square:has(.square-group)[data-edge="bottom"] { padding-top: var(--rim-label-padding); }
     & .board .square:not(.vertical-side) .square-caption { gap: 1px; max-height: 100%; }
-    & .board .square:not(.vertical-side) :is(.square-name, .square-role, .square-footer) { line-height: 1.13; }
+    & .board .square:not(.vertical-side) .square-role { line-height: 1.13; }
     & .landscape-room-code { display: flex; align-items: center; grid-area: 1 / 1; padding-inline: 4px; }
     & .landscape-room-code .button { min-width: 44px; min-height: 44px; }
     & .page-head { grid-area: 1 / 3; justify-content: flex-end; align-content: center; padding: 0 4px; }

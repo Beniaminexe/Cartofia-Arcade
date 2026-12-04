@@ -355,8 +355,8 @@ async function classicGame(origin, newPage) {
 }
 
 async function phoneLayouts(page) {
-  await page.resize(390, 844, true);
-  await page.wait('innerWidth === 390', '390×844 portrait');
+  await settleBoard(page, 390, 844);
+  assert.equal(await page.evaluate('innerWidth'), 390, '390×844 portrait viewport');
   assert.equal(await page.evaluate(`getComputedStyle(document.querySelector('.game')).flexDirection`), 'column');
   assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), 'Portrait must fit viewport width');
   assert.ok(await page.evaluate(`document.querySelector('.turn').getBoundingClientRect().top >
@@ -364,8 +364,8 @@ async function phoneLayouts(page) {
   await assertPlayerAmounts(page, latest(page, matchView));
   await save(page, 'board-390x844');
 
-  await page.resize(844, 390, true);
-  await page.wait('innerWidth === 844', '844×390 landscape');
+  await settleBoard(page, 844, 390);
+  assert.equal(await page.evaluate('innerWidth'), 844, '844×390 landscape viewport');
   assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), 'Landscape must fit viewport width');
   assert.ok(await page.evaluate(`document.querySelector('.turn').getBoundingClientRect().left >=
     document.querySelector('#table-board').getBoundingClientRect().right`), 'Landscape positions the turn to the right of the board');
@@ -562,10 +562,10 @@ async function social(alice, bob, room) {
     'throwable at Bob’s seat', mark);
   await waitMessage(bob, message => message.type === 'chat' && message.reaction === 'throw' && message.text === 'Threw a tomato at Bob.',
     'throw in Table chat', mark);
-  await bob.wait(`Array.from(document.querySelectorAll('.social-impact[data-item="tomato"]')).some(node =>
+  await bob.wait(`Array.from(document.querySelectorAll('.throwables-splat')).some(node =>
     parseFloat(getComputedStyle(node).opacity) > .8)`, 'rendered throwable impact');
   await save(bob, 'throwable-1280x800');
-  await alice.wait(`!document.querySelector('.social-reaction, .social-impact')`, 'social effects cleared');
+  await alice.wait(`!document.querySelector('.social-reaction, .throwables-effect')`, 'social effects cleared');
 }
 
 async function auction(origin, initiator, responder) {
@@ -747,7 +747,9 @@ async function openTwoPlayerTable(origin, newPage, { legacyFriend = false } = {}
   await joinTable(friend, room.code);
   await host.click('[data-pick-pawn="crown"]');
   await friend.click('[data-pick-pawn="tractor"]');
+  const mark = host.messages.length;
   await friend.click('[data-ready="true"]');
+  await waitMessage(host, message => message.type === 'room_update' && message.seats[1]?.ready, 'Bob is ready', mark);
   return { host, friend, room };
 }
 
@@ -1172,7 +1174,6 @@ async function checkHeaderChips(page) {
 
 async function phoneChat(origin, newPage) {
   const { host, friend } = await openTwoPlayerTable(origin, newPage);
-  await friend.click('[data-ready="true"]');
   const [start] = await startTable(host, friend);
   const chat = '#table-chat';
   const field = `${chat} input`;
@@ -2165,9 +2166,9 @@ async function boardV2(origin, newPage) {
     if (width !== 1024) await save(host, `board-v2/board-midnight-teal-${size}`);
     if (width === 844) {
       const index = await host.evaluate(`Number(document.querySelector(
-        '.square[data-icon-only][data-district][data-occupants="0"]'
+        '.square[data-district][data-occupants="0"]'
       )?.dataset.space)`);
-      assert.ok(Number.isInteger(index), 'Landscape uses the icon-only treatment for a property');
+      assert.ok(Number.isInteger(index), 'Landscape shows an unoccupied property');
       await tap(host, ...await tilePoint(host, index));
       await assertDeed(host, spread, index);
       await host.click(close);
@@ -2294,7 +2295,8 @@ async function main() {
     ['--classic-only', { fast: true, animationScale: 0 }, classicGame],
     ['--multiplayer-only', {}, multiplayer],
     ['--building-only', { seed: 446, animationScale: 0 }, building],
-    ['--rematch-only', { seed: 1, animationScale: 0 }, resignAndRematch],
+    // The host opens, so bot actions cannot race the rematch fixture's resignations.
+    ['--rematch-only', { seed: 3, animationScale: 0 }, resignAndRematch],
     ['--resign-playback-only', { seed: 9, animationScale: 1 }, resignDuringPlayback],
     ['--doubles-only', { seed: 512, animationScale: 0 }, doublesFeedback],
     ['--achievements-only', {}, achievementsFilters],

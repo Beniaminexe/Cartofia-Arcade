@@ -1,0 +1,19 @@
+/* A host can supply its own positioned, pointer-transparent effects layer. */
+.throwables-overlay { position: fixed; inset: 0; z-index: var(--throwables-z-index, 4); pointer-events: none; overflow: hidden; }
+.throwables-effect { position: absolute; pointer-events: none; will-change: transform, opacity; box-sizing: border-box; }
+.throwables-flight { z-index: 4; }
+.throwables-effect svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.throwables-flight svg { filter: drop-shadow(0 6px 5px rgba(0, 0, 0, .45)); }
+.throwables-splat { z-index: 3; transform-origin: 50% 40%; }
+.throwables-splat svg, .throwables-mark svg { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
+.throwables-particle-dot { border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff 0 12%, var(--color, #ffd166) 38%, rgba(255, 255, 255, 0) 70%); }
+.throwables-particle-star { background: var(--color, #ffd166); clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 81% 98%, 50% 76%, 19% 98%, 30% 60%, 0 38%, 38% 36%); filter: drop-shadow(0 0 3px var(--color, #ffd166)); }
+.throwables-particle-smoke { border-radius: 50%; background: radial-gradient(closest-side, rgba(120, 126, 140, .6), rgba(120, 126, 140, 0)); }
+.throwables-particle-seed { border-radius: 50%; background: #ffd166; box-shadow: 0 0 0 1px rgba(150, 80, 0, .4); }
+.throwables-particle-shell { background: linear-gradient(135deg, #fffaf0, #dcc49b); clip-path: polygon(50% 0, 100% 64%, 34% 100%, 0 38%); }
+.throwables-particle-petal { border-radius: 80% 0 80% 0; background: linear-gradient(135deg, #ffa3b8, #e11d48); }
+.throwables-particle-heart { background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-8.5-5.4-8.5-11.2A4.6 4.6 0 0 1 12 7.2a4.6 4.6 0 0 1 8.5 2.6C20.5 15.6 12 21 12 21z' fill='%23ff4d6d' stroke='%23fff' stroke-width='1.6'/%3E%3C/svg%3E"); }
+.throwables-particle-drop { border-radius: 50% 50% 50% 0; background: radial-gradient(circle at 35% 35%, #fff 0 14%, #9be6ff 38%, #0ea5e9 80%); }
+.throwables-particle-confetti { background: var(--color, #ffd34d); border-radius: 2px; }
+.throwables-ring { border-radius: 50%; border: max(2px, calc(var(--field-size, 360px) * .006)) solid var(--color, #fff); box-shadow: 0 0 calc(var(--field-size, 360px) * .02) var(--color, #fff), inset 0 0 calc(var(--field-size, 360px) * .012) var(--color, #fff); }
+.throwables-impact { background: #fff; clip-path: polygon(50% 0, 58% 34%, 92% 12%, 68% 44%, 100% 52%, 66% 60%, 86% 92%, 54% 68%, 44% 100%, 40% 66%, 8% 86%, 30% 56%, 0 44%, 34% 40%, 14% 8%, 44% 32%); filter: drop-shadow(0 0 6px #ffe066); opacity: .9; }

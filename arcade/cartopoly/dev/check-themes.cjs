@@ -23,17 +23,14 @@ const pawnPreview = process.env.CARTOPOLY_PAWN_PREVIEW;
 const pawnQuery = pawnPreview ? `?${new URLSearchParams({ pawns: pawnPreview })}` : '';
 const live = process.argv.includes('--live');
 const sizes = [[1280, 800], [390, 844], [844, 390]];
-const liveSizes = [[1280, 800], [1366, 768], [1920, 1080], [1024, 768], [390, 844], [844, 390]];
+const liveSizes = [[1280, 800], [1366, 768], [1920, 1080], [1024, 768], [390, 844], [844, 390], [915, 412]];
+const capturedSizes = new Set(['1280x800', '915x412']);
+const liveOut = join(__dirname, 'shots', 'live', 'v4', 'game', 'themes');
 const out = join(__dirname, 'shots', 'themes');
 const socialOut = join(__dirname, 'shots', 'social');
 const aa = 4.5;
 const previewYear = 2026;
 const tileLabels = '.square-name, .square-price, .square-lock > span, .portrait-price';
-const boardFonts = {
-  tabletop: [['.square-name', 'Nunito'], ['.board-wordmark', 'Lilita One']],
-  christmas: [['.square-name', 'Nunito'], ['.board-wordmark', 'Lilita One']],
-  'spud-farm': [['.square-name', 'Baloo 2']],
-};
 const browser = process.env.CHROMIUM_PATH || [
   ...[process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA].filter(Boolean)
     .flatMap((dir) => [join(dir, 'Google', 'Chrome', 'Application', 'chrome.exe'), join(dir, 'Microsoft', 'Edge', 'Application', 'msedge.exe')]),
@@ -144,7 +141,7 @@ function chooseTheme(id) {
 }
 
 async function assertBoardFonts(tab, theme) {
-  const expected = boardFonts[theme.id] ?? [];
+  const expected = [['.square-name', 'Nunito'], ['.board-wordmark', theme.id === 'spud-farm' ? 'Baloo 2' : 'Lilita One']];
   const available = await tab.evaluate(`(async () => {
     const checks = await Promise.all(${JSON.stringify(expected)}.map(async ([selector, family]) => {
       const { fontFamily, fontSize, fontWeight } = getComputedStyle(document.querySelector(selector));
@@ -162,21 +159,74 @@ async function assertBoardFonts(tab, theme) {
 
 async function assertChristmasCentre(tab) {
   const surfaces = await tab.evaluate(`(() => {
-    const styles = () => ['.cartopoly', '.board', '.square', '.square-group', '.square-name'].map(selector => {
-      const style = getComputedStyle(document.querySelector(selector));
-      return [style.background, style.border, style.color, style.font, style.gap];
-    });
-    const christmas = styles();
     const scene = getComputedStyle(document.querySelector('.bank')).backgroundImage;
     const tree = getComputedStyle(document.querySelector('.banker')).backgroundImage;
-    document.body.dataset.palette = 'tabletop';
-    const tabletop = styles();
-    document.body.dataset.palette = 'christmas';
-    return { christmas, tabletop, scene, tree };
+    return { scene, tree };
   })()`);
-  assert.deepEqual(surfaces.christmas, surfaces.tabletop);
   assert.match(surfaces.scene, /christmas\/snow-scene\.svg/);
   assert.match(surfaces.tree, /christmas\/tree\.svg/);
+}
+
+function inspectThemeTiles(defaultPalette) {
+  const board = document.querySelector('.board');
+  const tileParts = ['.square-name', '.square-role', '.square-art', '.square-price', '.square-footer',
+    '.square-group', '.square-owner'];
+  function paint(node, pseudo = null) {
+    if (!node) return null;
+    const style = getComputedStyle(node, pseudo);
+    return [style.backgroundColor, style.backgroundImage, style.color, style.borderColor, style.boxShadow, style.filter];
+  }
+  const tiles = [...board.querySelectorAll('.square')];
+  function snapshot() {
+    return tiles.map(tile => [
+      paint(tile), ...tileParts.map(part => paint(tile.querySelector(part))),
+      paint(tile, '::after'), paint(tile.querySelector('.square-owner'), '::after'),
+    ]);
+  }
+  const current = snapshot();
+  const { palette, decorations } = document.body.dataset;
+  const page = paint(document.body);
+  document.body.dataset.palette = defaultPalette;
+  document.body.dataset.decorations = '';
+  const baseline = snapshot();
+  const baselinePage = paint(document.body);
+  document.body.dataset.palette = palette;
+  document.body.dataset.decorations = decorations;
+
+  const accents = [...board.querySelectorAll('.board-rim-accent')]
+    .filter(node => node.checkVisibility());
+  const obstacles = [...board.querySelectorAll('.square-name, .square-price, .square-owner, .board-piece')]
+    .filter(node => node.checkVisibility());
+  const overlaps = [];
+  for (const accent of accents) {
+    const a = accent.getBoundingClientRect();
+    for (const node of obstacles) {
+      const b = node.getBoundingClientRect();
+      if (Math.min(a.right, b.right) > Math.max(a.left, b.left) &&
+          Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)) {
+        overlaps.push(`${accent.dataset.rimSide} intersects ${node.className} at space ${node.closest('.square')?.dataset.space}`);
+      }
+    }
+  }
+  return {
+    tiles: tiles.length,
+    changedTiles: tiles.filter((_, index) => JSON.stringify(current[index]) !== JSON.stringify(baseline[index]))
+      .map(tile => tile.dataset.space),
+    samePage: JSON.stringify(page) === JSON.stringify(baselinePage),
+    accentComparisons: accents.length * obstacles.length,
+    overlaps,
+  };
+}
+
+async function assertChristmasTwinkle(tab) {
+  const animations = `document.getAnimations().filter(({ animationName }) =>
+    animationName === 'christmas-twinkle').length`;
+  assert.equal(await tab.evaluate(animations), 4, 'Warm lights twinkle on all four sides');
+  await tab.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  assert.equal(await tab.evaluate(animations), 0, 'Reduced motion stops the twinkle');
+  assert.equal(await tab.evaluate(`[...document.querySelectorAll('.board-rim-accent')].filter(node =>
+    getComputedStyle(node, '::after').backgroundImage !== 'none').length`), 4, 'Warm lights stay visible');
+  await tab.call('Emulation.setEmulatedMedia', { features: [] });
 }
 
 function recordTileLabels(highlightGroup, selector) {
@@ -323,7 +373,7 @@ function inspectSocial(view, onTop) {
     chat: '#table-chat', 'chat-slow': '#table-chat', 'chat-unread': '.social-unread',
     emotes: '#social-popover', 'emote-pop': '.social-reaction', 'emote-slow': '.social-notice',
     'throw-menu': '#social-popover', 'throw-slow': '#social-popover',
-    'throw-flight': '.social-projectile', 'throw-impact': '.social-impact',
+    'throw-flight': '.throwables-flight', 'throw-impact': '.throwables-splat',
   };
   function contrast(selector, surface) {
     const target = document.querySelector(selector);
@@ -353,8 +403,9 @@ function inspectSocial(view, onTop) {
     slow: [...document.querySelectorAll('.social-chat-status, .social-cooldown, .social-notice')]
       .some((node) => rect(node).visible && node.textContent.includes('Slow down')),
     choices: popup.querySelectorAll('.social-choice').length,
+    items: Throwables.items.length,
     disabled: popup.querySelectorAll('.social-choice:disabled').length,
-    particles: document.querySelectorAll('.social-particle').length,
+    particles: document.querySelectorAll('.throwables-particle').length,
     contrasts: view === 'chat' ? [contrast('.social-line-name', '.social-chat'),
       contrast('[data-event] .social-line-name', '[data-event]'), contrast('[data-event] .social-line-text', '[data-event]'),
       contrast('#chat-limit', '.social-chat')] : [],
@@ -380,8 +431,8 @@ function checkSocial(view, width, height, state) {
   if (view === 'chat-unread') assert.ok(state.unread);
   if (view.endsWith('-slow')) assert.ok(state.slow, `${view} shows cooldown feedback`);
   if (view === 'emotes') assert.equal(state.choices, 8);
-  if (view === 'throw-menu') assert.equal(state.choices, 6);
-  if (view === 'throw-slow') assert.equal(state.disabled, 6);
+  if (view === 'throw-menu') assert.equal(state.choices, state.items);
+  if (view === 'throw-slow') assert.equal(state.disabled, state.items);
   if (view === 'throw-impact') assert.ok(state.particles > 0);
   for (const contrast of state.contrasts) assert.ok(contrast >= aa, `Social text contrast ${contrast.toFixed(2)}:1`);
 }
@@ -431,10 +482,10 @@ async function checkSocialInteractions(tab, date) {
 
   await click('[data-social-target="1"]');
   await click('[data-item="tomato"]');
-  assert.equal(await tab.evaluate(`document.querySelector('.social-projectile').getAnimations().length`), 1);
-  await tab.waitFor(`document.querySelector('.social-impact[data-item="tomato"]')`);
+  assert.equal(await tab.evaluate(`document.querySelector('.throwables-flight').getAnimations().length`), 1);
+  await tab.waitFor(`document.querySelector('.throwables-splat[data-item="tomato"]')`);
   await click('[data-social-target="2"]');
-  assert.equal(await tab.evaluate(`document.querySelectorAll('.social-choice:disabled').length`), 6);
+  assert.ok(await tab.evaluate(`document.querySelectorAll('.social-choice:disabled').length === Throwables.items.length`));
   await tab.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   assert.equal(await tab.evaluate(`document.querySelector('#social-popover').hidden`), true);
 
@@ -443,8 +494,8 @@ async function checkSocialInteractions(tab, date) {
   await click('[data-social-target="1"]');
   await click('[data-item="confetti"]');
   assert.deepEqual(await tab.evaluate(`(() => {
-    const impact = document.querySelector('.social-impact');
-    return [Boolean(document.querySelector('.social-projectile, .social-particle')),
+    const impact = document.querySelector('.throwables-mark');
+    return [Boolean(document.querySelector('.throwables-flight, .throwables-particle')),
       impact.dataset.item, impact.getAnimations()[0].effect.getKeyframes().every((frame) => !frame.transform)];
   })()`), [false, 'confetti', true]);
   await tab.call('Emulation.setEmulatedMedia', { features: [] });
@@ -596,6 +647,9 @@ async function runLive() {
   const stack = await startStack({ fast: false, seed: 6 });
   let chromium;
   let checked = 0;
+  let tileComparisons = 0;
+  let accentComparisons = 0;
+  let screenshots = 0;
   let minimum = Infinity;
   const failures = [];
   const source = join(__dirname, '..');
@@ -604,6 +658,7 @@ async function runLive() {
     .flatMap(file => Array.from(readFileSync(join(source, file), 'utf8')
       .matchAll(/(?:[;="'`]\s*|setProperty\(\s*['"])(--[\w-]+)(?=\s*[:'"])/g), match => match[1]));
   try {
+    if (!verifyOnly) mkdirSync(liveOut, { recursive: true });
     chromium = await startBrowser();
     for (const theme of themes) {
       const tab = await chromium.newPage();
@@ -655,7 +710,10 @@ async function runLive() {
         assert.equal(state.active, theme.id);
         assert.deepEqual(state.available, themes.filter((entry) => !entry.season || seasonIncludes(entry.season, date))
           .map(({ id }) => id));
-        if (theme.id === 'christmas') await assertChristmasCentre(tab);
+        if (theme.id === 'christmas') {
+          await assertChristmasCentre(tab);
+          await assertChristmasTwinkle(tab);
+        }
         await tab.evaluate(`(() => {
           const style = document.createElement('style');
           style.textContent = '.board, .board *, .board *::before, .board *::after { transition: none !important; } ' +
@@ -670,6 +728,7 @@ async function runLive() {
         let themeMinimum = Infinity;
         for (const [width, height] of liveSizes) {
           await tab.resize(width, height, width <= 1000);
+          await tab.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
           await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
           const layout = `${theme.name} ${width}×${height}`;
           await assertCustomProperties(tab, inlineDefinitions, layout);
@@ -690,8 +749,21 @@ async function runLive() {
           for (const group of auditedStates) {
             const labels = await tab.evaluate(`(${recordLiveLabels})(${group})`);
             assert.ok(labels.length > 0, `${layout} has text to audit`);
+            const invariant = await tab.evaluate(`(${inspectThemeTiles})(${JSON.stringify(defaultThemeId)})`);
+            assert.equal(invariant.tiles, 32, `${layout} includes every tile`);
+            assert.deepEqual(invariant.changedTiles, [], `${layout} tile styles equal Tabletop`);
+            assert.ok(invariant.samePage, `${layout} keeps the shared page background`);
+            assert.deepEqual(invariant.overlaps, [], `${layout} frame accents clear the labels, flags and pawns`);
+            if (theme.decorations) assert.ok(invariant.accentComparisons > 0, `${layout} has visible frame accents`);
+            tileComparisons += invariant.tiles;
+            accentComparisons += invariant.accentComparisons;
             await tab.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
             const foreground = await tab.screenshot();
+            const size = `${width}x${height}`;
+            if (!verifyOnly && group === null && capturedSizes.has(size)) {
+              writeFileSync(join(liveOut, `${theme.id}-${size}.png`), foreground, 'base64');
+              screenshots++;
+            }
             await tab.evaluate(`(() => {
               const style = document.createElement('style');
               style.id = 'contrast-audit';
@@ -752,6 +824,8 @@ async function runLive() {
     await stack.close();
   }
   console.log(`${checked} live board label checks, ${failures.length} below AA. Minimum: ${minimum.toFixed(2)}:1.`);
+  assert.ok(checked >= 5000, 'The audit retains at least 5,000 label contrast checks');
+  console.log(`${tileComparisons} tile style comparisons, ${accentComparisons} accent clearance comparisons, ${screenshots} theme screenshots.`);
   process.exitCode = failures.length ? 1 : 0;
 }
 

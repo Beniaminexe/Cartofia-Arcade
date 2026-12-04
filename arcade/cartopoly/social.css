@@ -5,7 +5,6 @@
   --social-muted: #d1c5e0;
 }
 
-.cartopoly[data-palette="daylight"] { --social-accent: #ffe1b7; }
 
 .social-tools { display: flex; grid-column: 3 / -1; justify-content: flex-end; gap: 5px; }
 .players-head > span { grid-row: 2; }
@@ -213,20 +212,9 @@
   border-top-color: #fff7e9;
   border-bottom: 0;
 }
-.social-effects { position: fixed; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; }
-.social-effect { position: absolute; translate: -50% -50%; }
-.social-projectile, .social-impact-icon { font-size: 30px; filter: drop-shadow(0 3px 3px #10091cbf); }
-.social-impact { display: grid; place-items: center; width: 42px; height: 42px; }
-.social-splat {
-  width: 100%;
-  height: 100%;
-  background: radial-gradient(ellipse at 41% 45%, var(--shine) 0 12%, var(--particle) 33% 68%, var(--shine));
-  clip-path: polygon(53% 22%, 75% 5%, 73% 28%, 94% 21%, 81% 45%, 100% 56%, 77% 63%, 88% 87%,
-    65% 75%, 48% 100%, 43% 77%, 17% 90%, 28% 66%, 0 66%, 22% 47%, 5% 29%, 29% 31%, 32% 7%);
-}
-.social-particle { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: var(--particle); box-shadow: 0 1px 3px #10091c9e; }
-[data-item="confetti"] > .social-particle { width: 4px; height: 8px; border-radius: 1px; }
-[data-item="rose"] > .social-particle { border-radius: 75% 0 75% 0; }
+/* The throw picker uses the same art as the flying objects. */
+.social-throw-art { display: block; width: 25px; height: 25px; }
+.social-throw-art svg { display: block; width: 100%; height: 100%; }
 
 @media (min-width: 1080px) {
   .cartopoly { --dock: 76px; }

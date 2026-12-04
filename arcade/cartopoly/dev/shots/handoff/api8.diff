@@ -1,0 +1,165 @@
+﻿diff --git a/cartopoly/social.py b/cartopoly/social.py
+index d300850..101e0f5 100644
+--- a/cartopoly/social.py
++++ b/cartopoly/social.py
+@@ -5,6 +5,8 @@ import time
+ import unicodedata
+ from collections import deque
+ 
++from throwables import THROW_ITEMS, is_throwable
++
+ from .engine import IllegalAction
+ 
+ CHAT_MAX_CHARS = 200
+@@ -13,10 +15,6 @@ CHAT_INTERVAL_SECONDS = 1.5
+ EMOTE_INTERVAL_SECONDS = 2.0
+ THROW_INTERVAL_SECONDS = 3.0
+ EMOTES = ("≡ƒæì", "≡ƒÿé", "≡ƒÿ«", "≡ƒÿí", "≡ƒÄë", "≡ƒÿ¡", "≡ƒöÑ", "≡ƒÑö")
+-THROW_ITEMS = {
+-    "tomato": "a tomato", "egg": "an egg", "rose": "a rose", "potato": "a potato",
+-    "water": "water", "confetti": "confetti",
+-}
+ 
+ _TAG = re.compile(r"<[^>]*>")
+ 
+@@ -93,7 +91,7 @@ class Social:
+                     self._line(seat, name, emote, pawn=pawn, reaction=kind))
+ 
+         target, item = msg.get("target_seat"), msg.get("item")
+-        if type(target) is not int or not 0 <= target < 6 or not isinstance(item, str) or item not in THROW_ITEMS:
++        if type(target) is not int or not 0 <= target < 6 or not is_throwable(item):
+             raise IllegalAction("bad_request", "Invalid throwable or target seat.")
+         if target == seat or target >= len(seats) or seats[target] is None:
+             raise IllegalAction("bad_target")
+diff --git a/ludo/server.py b/ludo/server.py
+index 566235d..251ef87 100644
+--- a/ludo/server.py
++++ b/ludo/server.py
+@@ -35,6 +35,7 @@ from collections import deque
+ from ludo import store
+ from ludo.engine import IllegalAction, LudoGame
+ from ludo.bot import choose_action
++from throwables import is_throwable
+ 
+ try:  # flask-sock depends on simple-websocket; keep the import soft for unit tests
+     from simple_websocket import ConnectionClosed
+@@ -97,7 +98,6 @@ MAX_BOT_ACTIONS_PER_TICK = 200
+ CHAT_MAX_CHARS = 200
+ CHAT_INTERVAL_SECONDS = 1.5
+ CHAT_HISTORY = 30
+-THROW_ITEMS = ("tomato", "egg", "rose", "potato", "water", "confetti")
+ THROW_INTERVAL_SECONDS = 3.0
+ 
+ MODES = ("power", "classic")
+@@ -1509,7 +1509,7 @@ class Manager:
+     def on_throw(self, conn: Conn, msg: dict) -> None:
+         item = msg.get("item")
+         target = _as_int(msg.get("target_seat"))
+-        if item not in THROW_ITEMS:
++        if not is_throwable(item):
+             conn.error("bad_request", "Unknown item.")
+             return
+         if target is None or not 0 <= target < 4:
+diff --git a/tests/test_cartopoly_server.py b/tests/test_cartopoly_server.py
+index 0c6f6c6..0fcb76d 100644
+--- a/tests/test_cartopoly_server.py
++++ b/tests/test_cartopoly_server.py
+@@ -8,6 +8,8 @@ import time
+ import pytest
+ import websocket
+ 
++from throwables import THROW_ITEMS
++
+ 
+ class Client:
+     def __init__(self, host, cookie=None):
+@@ -1042,6 +1044,19 @@ def test_invalid_intents_are_rejected_without_mutation(connect):
+     guest.error("not_enough_cash")
+ 
+ 
++@pytest.mark.parametrize("item", tuple(THROW_ITEMS))
++def test_throwable_registry_items_in_cartopoly(connect, item):
++    host, guest = connect(), connect()
++    lobby = create(host)
++    guest.hello("Gina")
++    guest.send("join_room", code=lobby["code"])
++    guest.receive("room_update")
++    host.send("throw", target_seat=1, item=item)
++    assert guest.receive("throw") == {"type": "throw", "from_seat": 0, "target_seat": 1,
++                                      "item": item}
++    assert guest.receive("chat")["text"] == f"Threw {THROW_ITEMS[item]} at Gina."
++
++
+ def test_social_validation_and_rate_limits(connect, server, monkeypatch):
+     host, guest = connect(), connect()
+     lobby = create(host)
+@@ -1061,6 +1076,9 @@ def test_social_validation_and_rate_limits(connect, server, monkeypatch):
+     assert guest.receive("chat", lambda msg: msg.get("reaction") == "emote")["text"] == "≡ƒÑö"
+     host.send("emote", emote="≡ƒÑö")
+     host.error("rate_limited")
++    for invalid in ("brick", ["egg"]):
++        host.send("throw", item=invalid, target_seat=1)
++        host.error("bad_request")
+     host.send("throw", item="egg", target_seat=0)
+     host.error("bad_target")
+     host.send("throw", item="egg", target_seat=1)
+diff --git a/tests/test_ludo_server.py b/tests/test_ludo_server.py
+index 79b06c6..7e881f2 100644
+--- a/tests/test_ludo_server.py
++++ b/tests/test_ludo_server.py
+@@ -15,6 +15,8 @@ import urllib.request
+ import pytest
+ import websocket
+ 
++from throwables import THROW_ITEMS
++
+ PLAY_ERRORS_OK = {"illegal_move", "not_your_turn", "game_over", "bad_seat", "rate_limited",
+                   "paused"}
+ 
+@@ -1159,6 +1161,20 @@ def test_chat_sanitised_rate_limited_and_history(live_server, server_mod):
+         c.close()
+ 
+ 
++@pytest.mark.parametrize("item", tuple(THROW_ITEMS))
++def test_throwable_registry_items_in_ludo(live_server, item):
++    c = WS(live_server)
++    try:
++        c.hello(name="Thrower")
++        c.send(type="play_bots", mode="classic", bots=1)
++        c.wait_for("match_start")
++        c.send(type="throw", target_seat=2, item=item)
++        assert c.wait_for("throw") == {"type": "throw", "from_seat": 0, "target_seat": 2,
++                                       "item": item}
++    finally:
++        c.close()
++
++
+ def test_throwables_validation_and_rate_limit(live_server):
+     c = WS(live_server)
+     c.hello(name="Thrower")
+@@ -1166,7 +1182,8 @@ def test_throwables_validation_and_rate_limit(live_server):
+     assert c.wait_for("error")["code"] == "not_in_room"
+     c.send(type="play_bots", mode="classic", bots=1)           # seats 0 (me) and 2 (bot)
+     c.wait_for("match_start")
+-    for bad in ({"target_seat": 2, "item": "brick"}, {"target_seat": 9, "item": "egg"},
++    for bad in ({"target_seat": 2, "item": "brick"}, {"target_seat": 2, "item": ["egg"]},
++                {"target_seat": 9, "item": "egg"},
+                 {"target_seat": "2", "item": "egg"}, {"item": "egg"}):
+         c.send(type="throw", **bad)
+         assert c.wait_for("error")["code"] == "bad_request", bad
+
+===== NEW FILE throwables.py
+"""Throwable IDs accepted by all games and their names in chat messages."""
+
+THROW_ITEMS = {
+    "tomato": "a tomato",
+    "egg": "an egg",
+    "rose": "a rose",
+    "potato": "a potato",
+    "water": "water",
+    "confetti": "confetti",
+}
+
+
+def is_throwable(item):
+    return isinstance(item, str) and item in THROW_ITEMS

@@ -34,40 +34,40 @@ const cartopolyVisuals = (() => {
   const pawn = (id) => pieces.find((piece) => piece.id === id) ?? null;
   const pawnImage = (player, className = '') => player?.id ? cartopolyPawnSkins.markup(player.id, className) : '';
   const pawnStyle = (player) => player?.color ? `--player:${player.color};--player-ink:${player.ink}` : '';
-  // Display artwork in the Compact board's server order. Board rules come from the snapshot.
+  // Display names and artwork in the Compact board's server order. Board rules come from the snapshot.
   const spaceStyles = [
-    {"art": "harvest", "kind": "corner"},
-    {"art": "seed-plot", "group": "field"},
-    {"art": "luck", "kind": "luck"},
-    {"art": "cellar", "group": "field"},
-    {"art": "irrigation", "kind": "utility"},
-    {"art": "ridge", "group": "field"},
-    {"art": "tractor", "kind": "transport"},
-    {"art": "stall", "group": "market"},
-    {"art": "compost", "kind": "compost"},
-    {"art": "scale", "group": "market"},
-    {"art": "tax", "kind": "tax"},
-    {"art": "market-stall", "group": "market"},
-    {"art": "fryer", "group": "chip"},
-    {"art": "truck", "kind": "transport"},
-    {"art": "vinegar", "group": "chip"},
-    {"art": "chippy", "group": "chip"},
-    {"art": "picnic", "kind": "picnic"},
-    {"art": "gravy", "group": "mash"},
-    {"art": "pick", "kind": "pick"},
-    {"art": "bridge", "group": "mash"},
-    {"art": "server", "kind": "utility"},
-    {"art": "hall", "group": "mash"},
-    {"art": "train", "kind": "transport"},
-    {"art": "terrace", "group": "riviera"},
-    {"art": "thrown", "kind": "compost"},
-    {"art": "promenade", "group": "riviera"},
-    {"art": "luck", "kind": "luck"},
-    {"art": "pier", "group": "riviera"},
-    {"art": "palace", "group": "golden"},
-    {"art": "airship", "kind": "transport"},
-    {"art": "truffle", "group": "golden"},
-    {"art": "plaza", "group": "golden"},
+    { fullName: 'Harvest', shortName: 'Harvest', art: 'harvest', kind: 'corner' },
+    { fullName: 'Seed Plot', shortName: 'Seed', art: 'seed-plot', group: 'field' },
+    { fullName: 'Spud Luck', shortName: 'Luck 1', art: 'luck', kind: 'luck' },
+    { fullName: 'Root Cellar', shortName: 'Cellar', art: 'cellar', group: 'field' },
+    { fullName: 'Irrigation Works', shortName: 'Irrigate', art: 'irrigation', kind: 'utility' },
+    { fullName: 'Compost Ridge', shortName: 'Ridge', art: 'ridge', group: 'field' },
+    { fullName: 'Spud Express – Tractor', shortName: 'Tractor', art: 'tractor', kind: 'transport' },
+    { fullName: 'Sack Stall', shortName: 'Sack', art: 'stall', group: 'market' },
+    { fullName: 'Stuck in the Compost', shortName: 'Compost', art: 'compost', kind: 'compost' },
+    { fullName: 'Weigh Station', shortName: 'Weigh', art: 'scale', group: 'market' },
+    { fullName: 'Sorting Levy', shortName: 'Levy', art: 'tax', kind: 'tax' },
+    { fullName: "Farmers' Market", shortName: 'Market', art: 'market-stall', group: 'market' },
+    { fullName: 'Fryer Alley', shortName: 'Fryer', art: 'fryer', group: 'chip' },
+    { fullName: 'Spud Express – Truck', shortName: 'Truck', art: 'truck', kind: 'transport' },
+    { fullName: 'Vinegar Square', shortName: 'Vinegar', art: 'vinegar', group: 'chip' },
+    { fullName: 'The Chippy', shortName: 'Chippy', art: 'chippy', group: 'chip' },
+    { fullName: "Tofi's Picnic", shortName: 'Picnic', art: 'picnic', kind: 'picnic' },
+    { fullName: 'Gravy Lane', shortName: 'Gravy', art: 'gravy', group: 'mash' },
+    { fullName: "Tofi's Pick", shortName: 'Pick', art: 'pick', kind: 'pick' },
+    { fullName: 'Butter Bridge', shortName: 'Butter', art: 'bridge', group: 'mash' },
+    { fullName: 'Homelab Datacentre', shortName: 'Homelab', art: 'server', kind: 'utility' },
+    { fullName: 'Mash Hall', shortName: 'Mash H.', art: 'hall', group: 'mash' },
+    { fullName: 'Spud Express – Train', shortName: 'Train', art: 'train', kind: 'transport' },
+    { fullName: 'Gnocchi Terrace', shortName: 'Gnocchi', art: 'terrace', group: 'riviera' },
+    { fullName: 'Thrown in the Compost', shortName: 'Thrown', art: 'thrown', kind: 'compost' },
+    { fullName: 'Rösti Promenade', shortName: 'Rösti', art: 'promenade', group: 'riviera' },
+    { fullName: 'Spud Luck', shortName: 'Luck 2', art: 'luck', kind: 'luck' },
+    { fullName: 'Hash Brown Pier', shortName: 'Hash B.', art: 'pier', group: 'riviera' },
+    { fullName: 'Crisp Palace', shortName: 'Crisp', art: 'palace', group: 'golden' },
+    { fullName: 'Spud Express – Airship', shortName: 'Airship', art: 'airship', kind: 'transport' },
+    { fullName: 'Truffle Tower', shortName: 'Truffle', art: 'truffle', group: 'golden' },
+    { fullName: 'Golden Fry Plaza', shortName: 'Fry Plz', art: 'plaza', group: 'golden' },
   ];
 
   const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
@@ -128,7 +128,7 @@ const cartopolyVisuals = (() => {
     const status = space.mortgaged ? `<span class="square-lock" aria-hidden="true">${mark('lock')}</span>`
       : space.tower ? `<span class="buildings tower" aria-hidden="true">${mark('tower')}</span>`
       : space.sprouts ? `<span class="buildings" aria-hidden="true">${mark('sprout').repeat(space.sprouts)}</span>` : '';
-    const name = space.kind === 'transport' ? space.name.split(/\s[–—·]\s/).at(-1) : space.name;
+    const name = space.kind === 'transport' ? space.shortName : space.name;
     const role = spaceRole(space);
     const figure = spaceFigure(space);
     const verticalSide = edge === 'left' || edge === 'right';
@@ -141,7 +141,7 @@ const cartopolyVisuals = (() => {
         <span class="square-visual">${mark(space.art || 'grid', 'square-art')}
           <span class="tile-pawns"></span>
         </span>
-        <span class="square-caption">
+        <span class="square-caption" aria-hidden="true">
           <span class="square-name">${escapeHtml(name)}</span>
           ${role ? `<span class="square-role">${role}</span>` : ''}
           ${figure ? `<span class="square-footer"><span class="square-price">${figure}</span>${status}</span>` : ''}
@@ -160,9 +160,6 @@ const cartopolyVisuals = (() => {
     const label = [space.name, button.querySelector('.square-role')?.textContent, space.rulesGroup || space.group && area(space).name, figure && `${figure} G`,
       ownerLabel, space.mortgaged ? 'mortgaged' : building, names && 'On this space: ' + names, overflow].filter(Boolean).join('. ');
     if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
-    const tooltip = overflow ? space.name + '. ' + overflow : space.name;
-    if (button.title !== tooltip) button.title = tooltip;
-    if (owner) button.querySelector('.square-owner').title = ownerLabel;
   }
 
   const moving = (event) => event.type === 'moved' || event.type === 'compost_entered';
@@ -268,6 +265,10 @@ const cartopolyVisuals = (() => {
           if (stagger) options.push({ items: [...sizes].reverse(), laneWidth: width, reverse: true, lean: 1 },
             { items: [...sizes].reverse(), laneWidth: width, reverse: true, lean: -1 });
         }
+        // Flexible pawns can swap ends of the row to open a lane for the local flag.
+        if (evaluateLayout && !fixedSizes && count > 1) {
+          options.push(...options.map(option => ({ ...option, reverse: true })));
+        }
         for (const { items, laneWidth, badge, reverse, lean } of options) {
           for (let columns = items.length; columns >= 1; columns--) {
             const layout = pawnSlots(items, laneWidth, height, columns, stagger, lean);
@@ -332,12 +333,15 @@ const cartopolyVisuals = (() => {
   }
 
   const nameBreaks = {
+    Airship: 'Air|ship',
     Butter: 'But|ter',
+    Chippy: 'Chip|py',
     Compost: 'Com|post',
     Datacentre: 'Data|centre',
     "Farmers'": "Farm|ers'",
     Gnocchi: 'Gnoc|chi',
     Homelab: 'Home|lab',
+    Irrigate: 'Irri|gate',
     Irrigation: 'Irri|ga|tion',
     Market: 'Mar|ket',
     Promenade: 'Prom|e|nade',
@@ -345,13 +349,105 @@ const cartopolyVisuals = (() => {
     Station: 'Sta|tion',
     Terrace: 'Ter|race',
     Tractor: 'Trac|tor',
+    Truffle: 'Truf|fle',
     Vinegar: 'Vin|e|gar',
   };
+
+  function boardPeek(table, readTile) {
+    const lifetime = new AbortController();
+    const options = { signal: lifetime.signal };
+    const tooltip = document.createElement('div');
+    tooltip.className = 'tile-peek';
+    tooltip.hidden = true;
+    tooltip.setAttribute('aria-hidden', 'true');
+    tooltip.innerHTML = '<strong></strong><span></span>';
+    document.body.append(tooltip);
+    let pending;
+    let blockedClick;
+
+    function hide() {
+      clearTimeout(pending?.timer);
+      pending = null;
+      tooltip.hidden = true;
+    }
+
+    function show(tile) {
+      if (!tile.isConnected || tile.closest('[inert]')) return false;
+      const { space, owner } = readTile(Number(tile.dataset.space));
+      tooltip.firstElementChild.textContent = space.name;
+      const figure = spaceFigure(space);
+      tooltip.lastElementChild.textContent = `${figure ? figure + ' G' : 'No price'} · ${owner ?? (space.price ? 'Unowned' : 'No owner')}`;
+      tooltip.style.left = tooltip.style.top = '0px';
+      tooltip.hidden = false;
+      const { width, height } = tooltip.getBoundingClientRect();
+      const { left, top, right, bottom } = tile.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const minX = (viewport?.offsetLeft ?? 0) + 8;
+      const minY = (viewport?.offsetTop ?? 0) + 8;
+      const maxX = minX + (viewport?.width ?? innerWidth) - 16;
+      const maxY = minY + (viewport?.height ?? innerHeight) - 16;
+      const clampTo = (value, min, max) => Math.max(min, Math.min(max, value));
+      const fitsBeside = right + 6 + width <= maxX || left - 6 - width >= minX;
+      const x = fitsBeside ? (right + 6 + width <= maxX ? right + 6 : left - 6 - width)
+        : clampTo((left + right - width) / 2, minX, maxX - width);
+      const y = fitsBeside ? clampTo((top + bottom - height) / 2, minY, maxY - height)
+        : clampTo(bottom + 6 + height <= maxY ? bottom + 6 : top - 6 - height, minY, maxY - height);
+      tooltip.style.left = `${x}px`;
+      tooltip.style.top = `${y}px`;
+      return true;
+    }
+
+    const square = target => target instanceof Element ? target.closest('.square') : null;
+    table.addEventListener('pointerover', (event) => {
+      const tile = square(event.target);
+      if (event.pointerType === 'mouse' && !pending && tile && tile !== square(event.relatedTarget)) show(tile);
+    }, options);
+    table.addEventListener('pointerout', (event) => {
+      const tile = square(event.target);
+      if (event.pointerType === 'mouse' && tile && tile !== square(event.relatedTarget)) hide();
+    }, options);
+    table.addEventListener('pointerdown', (event) => {
+      const tile = square(event.target);
+      if (!tile || !event.isPrimary || event.button !== 0) return;
+      clearTimeout(pending?.timer);
+      blockedClick = null;
+      const timer = setTimeout(() => {
+        if (show(tile)) blockedClick = tile;
+      }, 350);
+      pending = { timer, id: event.pointerId, x: event.clientX, y: event.clientY };
+    }, options);
+    window.addEventListener('pointermove', (event) => {
+      if (event.pointerId === pending?.id &&
+          Math.hypot(event.clientX - pending.x, event.clientY - pending.y) > 10) hide();
+    }, options);
+    for (const type of ['pointerup', 'pointercancel']) {
+      window.addEventListener(type, (event) => {
+        if (event.pointerId === pending?.id) hide();
+      }, options);
+    }
+    table.addEventListener('contextmenu', (event) => {
+      if (square(event.target)) event.preventDefault();
+    }, options);
+    document.addEventListener('click', (event) => {
+      hide();
+      const block = blockedClick && event.detail && square(event.target) === blockedClick;
+      blockedClick = null;
+      if (block) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }, { ...options, capture: true });
+    window.addEventListener('resize', hide, options);
+    window.addEventListener('scroll', hide, { ...options, capture: true });
+    window.visualViewport?.addEventListener('resize', hide, options);
+    return () => { hide(); lifetime.abort(); tooltip.remove(); };
+  }
 
   function boardPieces(table) {
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const desktop = matchMedia('(min-width: 1280px) and (orientation: landscape)');
     const phone = matchMedia('(max-width: 680px) and (orientation: portrait)');
+    const landscapePhone = matchMedia('(orientation: landscape) and (max-width: 1000px) and (max-height: 500px)');
     const smallScreen = matchMedia('(max-width: 680px), (orientation: landscape) and (max-width: 1000px) and (max-height: 500px)');
     const pieces = new Map();
     const trails = new Set();
@@ -365,6 +461,10 @@ const cartopolyVisuals = (() => {
     let turn;
     let named;
     let fontRevision = 0;
+    const disposePeek = boardPeek(table, index => {
+      const space = spaces[index];
+      return { space, owner: players[space.owner]?.name };
+    });
     const refitAfterFonts = () => {
       fontRevision++;
       layout();
@@ -390,21 +490,20 @@ const cartopolyVisuals = (() => {
       }
     }
 
-    function fitName(tile, atMinimum = false) {
+    function fitName(tile, text, atMinimum = false) {
       const name = tile.querySelector('.square-name');
-      const width = name.getBoundingClientRect().width;
+      const compact = phone.matches || landscapePhone.matches;
+      const width = (compact ? name.parentElement : name).getBoundingClientRect().width;
       if (!width) return;
       const style = getComputedStyle(name);
       const base = getComputedStyle(name.parentElement);
-      const size = atMinimum ? 10 : parseFloat(base.fontSize);
-      const minimum = atMinimum ? 10 : parseFloat(base.getPropertyValue('--minimum-name-size'));
+      const minimum = parseFloat(base.getPropertyValue('--minimum-name-size'));
+      const size = atMinimum ? minimum : parseFloat(base.fontSize);
       const spacing = Math.round((parseFloat(style.letterSpacing) || 0) / parseFloat(style.fontSize) * 10000) / 10000;
       const { fontFamily, fontWeight } = style;
-      const key = [width, size, minimum, spacing, fontFamily, fontWeight, fontRevision].join('/');
-      const saved = names.get(name);
-      if (saved?.key === key) return;
-      const text = saved?.text ?? name.textContent;
-      names.set(name, { key, text });
+      const key = [text, width, size, minimum, spacing, fontFamily, fontWeight, fontRevision].join('/');
+      if (names.get(name) === key) return;
+      names.set(name, key);
       const words = text.split(/\s+/);
       function measureAt(fontSize) {
         measure.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
@@ -414,7 +513,7 @@ const cartopolyVisuals = (() => {
       const widest = Math.max(...words.map(word => measure.measureText(word).width));
       const textWidth = desktop.matches ? width - 1 : width;
       const fitted = widest <= textWidth ? size : Math.max(minimum, Math.floor(size * textWidth / widest * 100) / 100);
-      const fittedSize = fitted === size ? '' : `${fitted}px`;
+      const fittedSize = fitted === parseFloat(base.fontSize) ? '' : `${fitted}px`;
       if (name.style.getPropertyValue('--fitted-name-size') !== fittedSize) {
         name.style.setProperty('--fitted-name-size', fittedSize);
       }
@@ -435,23 +534,40 @@ const cartopolyVisuals = (() => {
         line.left >= box.left - .5 && line.right <= box.right + .5);
     }
 
-    function fitCaption(square) {
+    function fitCaption(square, space, shortOnly = false) {
       square.removeAttribute('data-icon-only');
       square.removeAttribute('data-hide-role');
-      fitName(square);
       const caption = square.querySelector('.square-caption');
       const name = square.querySelector('.square-name');
       const role = square.querySelector('.square-role');
       const price = square.querySelector('.square-price');
       const tile = square.getBoundingClientRect();
       const available = () => caption.getBoundingClientRect();
+      const fits = () => fitsLabel(name, tile, available()) && fitsLabel(price, tile, available());
+      if (phone.matches || landscapePhone.matches) {
+        square.setAttribute('data-hide-role', '');
+        const owner = square.querySelector('.square-owner');
+        const band = square.querySelector('.square-group');
+        const clear = (a, b) => !a || !b || overlap(a.getBoundingClientRect(), b.getBoundingClientRect()) <= .1;
+        const longEdge = ['top', 'bottom'].includes(square.dataset.edge);
+        const labels = landscapePhone.matches && longEdge && !shortOnly ? [space.name, space.shortName] : [space.shortName];
+        for (const label of new Set(labels)) {
+          for (const atMinimum of [false, true]) {
+            fitName(square, label, atMinimum);
+            if (fits() && clear(name, band) && clear(name, owner) && clear(name, price) && clear(price, owner)) return;
+          }
+        }
+        square.setAttribute('data-icon-only', '');
+        return;
+      }
+      const text = space.kind === 'transport' ? space.shortName : space.name;
+      fitName(square, text);
       if (desktop.matches && [name, role, price].some(label => !fitsLabel(label, tile, available()))) {
-        fitName(square, true);
+        fitName(square, text, true);
       }
       if (!fitsLabel(role, tile, available())) square.setAttribute('data-hide-role', '');
-      const fits = () => fitsLabel(name, tile, available()) && fitsLabel(price, tile, available());
       if (fits()) return;
-      fitName(square, true);
+      fitName(square, text, true);
       if (fits()) return;
       if (role) {
         square.setAttribute('data-hide-role', '');
@@ -460,22 +576,76 @@ const cartopolyVisuals = (() => {
       square.setAttribute('data-icon-only', '');
     }
 
+    function fitOverlayName(square, pawns, keepIcon = true) {
+      const name = square.querySelector('.square-name');
+      const tile = square.getBoundingClientRect();
+      const x0 = tile.left + square.clientLeft;
+      const y0 = tile.top + square.clientTop;
+      const ownerInset = parseFloat(getComputedStyle(square).getPropertyValue('--owner-frame')) || 0;
+      const inset = (keepIcon ? ownerInset : 0) + 2;
+      const zone = { left: x0 + inset, top: y0 + inset, right: tile.right - square.clientLeft - inset,
+        bottom: tile.bottom - square.clientTop - inset };
+      const art = keepIcon && square.dataset.occupants === '0' ? ', .square-art' : '';
+      const obstructions = [...pawns, ...[...square.querySelectorAll('.square-price, .square-owner, .build-price' + art)]
+        .filter(node => node.checkVisibility({ checkVisibilityCSS: true })).map(node => node.getBoundingClientRect())]
+        .filter(rect => overlap(tile, rect) > .1);
+      const width = zone.right - zone.left;
+      const text = spaces[Number(square.dataset.space)].shortName;
+      name.textContent = text.split(' ').map(word => Object.hasOwn(nameBreaks, word)
+        ? nameBreaks[word].replaceAll('|', '\u00ad') : word).join(' ');
+      names.delete(name);
+      square.setAttribute('data-fitted-overlay', '');
+      const widths = [width, ...obstructions.flatMap(rect => [rect.left - zone.left - 1, zone.right - rect.right - 1])]
+        .filter(size => size >= 8);
+      for (const size of new Set(widths)) {
+        name.style.setProperty('--fitted-name-width', `${size}px`);
+        const box = name.getBoundingClientRect();
+        if (name.scrollWidth > name.clientWidth || name.scrollHeight > name.clientHeight) continue;
+        const right = zone.right - box.width;
+        const bottom = zone.bottom - box.height;
+        const middle = (zone.left + right) / 2;
+        const xs = [middle, zone.left, right, ...obstructions.flatMap(rect => [rect.left - box.width - 1, rect.right + 1])];
+        const ys = [bottom, zone.top, (zone.top + bottom) / 2,
+          ...obstructions.flatMap(rect => [rect.top - box.height - 1, rect.bottom + 1])];
+        for (const y of ys) {
+          for (const x of xs) {
+            const slot = { x, y, width: box.width, height: box.height };
+            if (x < zone.left || x > right || y < zone.top || y > bottom ||
+                obstructions.some(rect => overlap(slot, rect) > .1)) continue;
+            name.style.setProperty('--fitted-name-x', `${x - x0}px`);
+            name.style.setProperty('--fitted-name-y', `${y - y0}px`);
+            if (fitsLabel(name, tile) && [...labelRange.getClientRects()].every(line =>
+              obstructions.every(rect => overlap(line, rect) <= .1))) return true;
+          }
+        }
+      }
+      square.removeAttribute('data-fitted-overlay');
+      return false;
+    }
+
     function layout(indices) {
       const groups = new Map();
       for (const piece of pieces.values()) {
         if (!groups.has(piece.space)) groups.set(piece.space, []);
         groups.get(piece.space).push(piece);
       }
-      const compact = table.clientWidth < 536;
+      const compact = table.offsetWidth < 536;
       const preferredSize = Math.min(36, Math.round(table.clientWidth * .06));
       const tiles = indices ? indices.map(index => table.querySelector(`.square[data-space="${index}"]`))
-        : table.querySelectorAll('.square');
+        : [...table.querySelectorAll('.square')];
+      // Position the local flag after neighbouring titles and prices are settled.
+      const localIndex = pieces.get(own)?.space;
+      const localTile = tiles.findIndex(tile => Number(tile.dataset.space) === localIndex);
+      if (localTile >= 0) tiles.push(...tiles.splice(localTile, 1));
       for (const square of tiles) {
         const index = Number(square.dataset.space);
         const group = groups.get(index) || [];
         if (square.dataset.occupants !== String(group.length)) square.dataset.occupants = group.length;
         square.removeAttribute('data-pawn-room');
-        fitCaption(square);
+        square.removeAttribute('data-fitted-overlay');
+        square.removeAttribute('data-name-instead-of-icon');
+        square.removeAttribute('data-name-obstructed');
+        fitCaption(square, spaces[index]);
 
         group.sort((a, b) => Number(b.seat === own) - Number(a.seat === own) ||
           Number(b.seat === turn) - Number(a.seat === turn) || a.seat - b.seat);
@@ -489,12 +659,16 @@ const cartopolyVisuals = (() => {
         const available = () => placeOnTile(index, group, layer, tile, fixedSizes, preferredSize, compact);
         let placement = available();
         const name = square.querySelector('.square-name');
-        if (!desktop.matches && placement.slots.length < group.length && fixedSizes) {
+        const crowded = () => placement.slots.length < group.length || overlapsPawns(name, group, placement.badge);
+        if (!desktop.matches && placement.slots.length < group.length && (fixedSizes || landscapePhone.matches)) {
           square.setAttribute('data-pawn-room', '');
           placement = available();
         }
-        if (!desktop.matches && name.getClientRects().length && (placement.slots.length < group.length ||
-            overlapsPawns(name, group, placement.badge))) {
+        if (landscapePhone.matches && name.getClientRects().length && crowded()) {
+          fitCaption(square, spaces[index], true);
+          placement = available();
+        }
+        if (!desktop.matches && name.getClientRects().length && crowded()) {
           square.setAttribute('data-icon-only', '');
           placement = available();
         }
@@ -508,15 +682,46 @@ const cartopolyVisuals = (() => {
           square.setAttribute('data-icon-only', '');
           placement = available();
         }
+        if (square.hasAttribute('data-pawn-room') && placement.slots.length < group.length) {
+          // Without the caption, the normal lane can be wider than the reserved lane on a narrow owned tile.
+          square.removeAttribute('data-pawn-room');
+          const normal = available();
+          if (normal.slots.length > placement.slots.length) placement = normal;
+          else {
+            square.setAttribute('data-pawn-room', '');
+            placement = available();
+          }
+        }
         const { slots, counter } = placement;
         describeSquare(square, spaces[index], players, counter ? group.slice(0, slots.length) : group,
           counter ? group.slice(slots.length) : []);
+      }
+      if (phone.matches || landscapePhone.matches) {
+        const pawnBounds = [...table.querySelectorAll('.board-piece, .piece-you, .piece-name, .pawn-overflow')]
+          .filter(node => node.checkVisibility({ checkVisibilityCSS: true })).map(node => node.getBoundingClientRect());
+        // A flag can reach into the next tile, and glyphs can extend outside their line box.
+        for (const square of table.querySelectorAll('.square')) {
+          const name = square.querySelector('.square-name');
+          labelRange.selectNodeContents(name);
+          const bounds = [name.getBoundingClientRect(), ...labelRange.getClientRects()];
+          const obstructed = bounds.some(box => pawnBounds.some(pawn => overlap(box, pawn) > .1));
+          const empty = square.dataset.occupants === '0';
+          if ((obstructed && empty) || (tiles.includes(square) && square.hasAttribute('data-icon-only'))) {
+            square.setAttribute('data-icon-only', '');
+            square.removeAttribute('data-name-obstructed');
+            square.removeAttribute('data-name-instead-of-icon');
+            if (!fitOverlayName(square, pawnBounds) && empty && fitOverlayName(square, pawnBounds, false)) {
+              square.setAttribute('data-name-instead-of-icon', '');
+            }
+          } else square.toggleAttribute('data-name-obstructed', obstructed);
+        }
       }
     }
 
     function overlapsPawns(label, group, ...markers) {
       labelRange.selectNodeContents(label);
-      const lines = [...labelRange.getClientRects()];
+      const lines = label.matches('.square-name') && (phone.matches || landscapePhone.matches)
+        ? [label.getBoundingClientRect()] : [...labelRange.getClientRects()];
       const obstructions = [...markers, ...group.flatMap(({ node }) => [node, node.querySelector('.piece-you')])]
         .filter(node => node?.getClientRects().length).map(node => node.getBoundingClientRect());
       return lines.some(line => obstructions.some(rect => overlap(line, rect) > .5));
@@ -543,21 +748,36 @@ const cartopolyVisuals = (() => {
         });
         const price = square.querySelector('.square-price');
         const priceZone = price?.getClientRects().length ? relative(price.getBoundingClientRect()) : null;
+        const name = square.querySelector('.square-name');
+        const nameZone = (phone.matches || landscapePhone.matches) && name.getClientRects().length
+          ? relative(name.getBoundingClientRect()) : null;
         const flagWidth = flag?.offsetWidth || 23;
         const flagHeight = flag?.offsetHeight || 12;
         // Small tiles can use the inner edge of the track to clear every pawn.
         const extension = flagWidth + 4;
         const inward = square.dataset.edge || ({ 0: 'bottom', 8: 'left', 16: 'top', 24: 'right' }[index]);
-        const flagSpace = ['left', 'right'].includes(inward)
-          ? { ...zone, width: zone.width + extension, x: zone.x - (inward === 'right' ? extension : 0) }
-          : { ...zone, height: zone.height + extension, y: zone.y - (inward === 'bottom' ? extension : 0) };
+        const extend = edge => ['left', 'right'].includes(edge)
+          ? { ...zone, width: zone.width + extension, x: zone.x - (edge === 'right' ? extension : 0) }
+          : { ...zone, height: zone.height + extension, y: zone.y - (edge === 'bottom' ? extension : 0) };
+        const corner = square.classList.contains('corner');
+        const crowdedSide = smallScreen.matches && square.classList.contains('vertical-side') && group.length >= 3;
+        const flagSpaces = corner
+          ? [extend(column === 1 ? 'left' : 'right'), extend(row === 1 ? 'top' : 'bottom')]
+          : [extend(inward), ...(crowdedSide ? [extend('top'), extend('bottom')] : [])];
+        const adjacent = flag && (corner || crowdedSide) ? [index - 1, index + 1].flatMap(next => {
+          const tile = table.querySelector(`.square[data-space="${(next + spaces.length) % spaces.length}"]`);
+          return [...tile.querySelectorAll('.square-price, .square-owner, .square-name, .square-art, .board-piece')]
+            .filter(node => node.checkVisibility({ checkVisibilityCSS: true })).map(node => relative(node.getBoundingClientRect()));
+        }) : [];
+        const extendedFlag = (slot, blockers) => flagSpaces.reduce((found, space) => found ||
+          flagPlacement(slot, space, flagWidth, flagHeight, [...blockers, ...adjacent], true), null);
         chooseFlag = (slots, counter, strict) => {
           if (!flag) return null;
           const blockers = [...slots.slice(1), ...labels, priceZone, counter, ownership].filter(Boolean);
           return flagPlacement(slots[0], zone, flagWidth, flagHeight, blockers, smallScreen.matches) ||
-            (smallScreen.matches && flagPlacement(slots[0], flagSpace, flagWidth, flagHeight, blockers, true)) ||
-            (!strict && flagPlacement(slots[0], smallScreen.matches ? flagSpace : zone,
-              flagWidth, flagHeight, smallScreen.matches ? [...slots.slice(1), priceZone].filter(Boolean) : [], smallScreen.matches));
+            (smallScreen.matches && extendedFlag(slots[0], blockers)) ||
+            (!strict && (smallScreen.matches ? extendedFlag(slots[0], [...slots.slice(1), priceZone, ownership].filter(Boolean))
+              : flagPlacement(slots[0], zone, flagWidth, flagHeight, [], false)));
         };
         const turnIndex = group.findIndex(({ seat }) => seat === turn);
         const clearTurnMark = (slots, counter) => {
@@ -566,8 +786,9 @@ const cartopolyVisuals = (() => {
             blocker && coversPoint(blocker, current.x + current.width - 4, current.y + 4))) return null;
           return {};
         };
-        const evaluateLayout = desktop.matches || flag || turnIndex !== -1 ? (slots, counter) => {
+        const evaluateLayout = desktop.matches || flag || nameZone || turnIndex !== -1 ? (slots, counter) => {
           if (!clearTurnMark(slots, counter)) return null;
+          if (nameZone && [...slots, counter].filter(Boolean).some(slot => overlap(slot, nameZone) > .1)) return null;
           if (desktop.matches && [...slots, counter].filter(Boolean).some(slot => [...labels, ownership].filter(Boolean)
             .some(blocker => overlap(slot, blocker) > .1))) return null;
           const flagPos = chooseFlag(slots, counter, true);
@@ -579,7 +800,7 @@ const cartopolyVisuals = (() => {
         if (phone.matches && group.length === 3) minimum = 15;
         placement = fixedSizes
           ? placePawns(group, width, height, preferred, minimum, fixedSizes, evaluateLayout)
-          : placePawns(group, width, height, preferredSize, compact ? 12 : 15, null, evaluateLayout);
+          : placePawns(group, width, height, preferredSize, compact ? 12 : 16, null, evaluateLayout);
         const important = turnIndex + 1;
         if (desktop.matches && group.length > 3 && placement.slots.length < important) {
           placement = placePawns(group, width, height, preferred, 22, fixedSizes, evaluateLayout);
@@ -588,7 +809,7 @@ const cartopolyVisuals = (() => {
         if (!desktop.matches && flag && placement.slots.length < localPawns) {
           const compactFit = fixedSizes
             ? placePawns(group, width, height, preferred, minimum, fixedSizes, clearTurnMark)
-            : placePawns(group, width, height, preferredSize, compact ? 12 : 15, null, clearTurnMark);
+            : placePawns(group, width, height, preferredSize, compact ? 12 : 16, null, clearTurnMark);
           if (compactFit.slots.length > placement.slots.length) {
             const flagPosition = chooseFlag(compactFit.slots, compactFit.counter, false);
             if (flagPosition || !priceZone || !placement.slots.length) placement = { ...compactFit, flag: flagPosition };
@@ -791,6 +1012,7 @@ const cartopolyVisuals = (() => {
 
     document.addEventListener('click', showName, true);
     return { update, travel, locate, cueTurn, dispose() {
+      disposePeek();
       document.removeEventListener('click', showName, true);
       document.fonts.removeEventListener('loadingdone', refitAfterFonts);
       document.removeEventListener('pawnstylechange', refreshLayout);
@@ -850,9 +1072,11 @@ const cartopolyVisuals = (() => {
   }
 
   function stage(spaces, players) {
+    const rim = ['top', 'right', 'bottom', 'left', 'top-left', 'top-right', 'bottom-right', 'bottom-left']
+      .map(side => `<span class="board-rim-accent" data-rim-side="${side}" aria-hidden="true"></span>`).join('');
     return `<section class="stage" aria-labelledby="board-label">
         <h2 class="sr-only" id="board-label">Compact board</h2>
-        <div class="board" id="table-board">${bank()}${spaces.map((space, index) => square(space, index, players)).join('')}</div>
+        <div class="board" id="table-board">${bank()}${spaces.map((space, index) => square(space, index, players)).join('')}${rim}</div>
       </section>`;
   }
 

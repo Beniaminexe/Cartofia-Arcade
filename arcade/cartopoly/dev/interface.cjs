@@ -117,10 +117,15 @@ function inspectPrices(tiles, onTop) {
     const price = square?.querySelector('.square-price');
     if (amount === undefined) {
       const label = square?.querySelector('.square-role');
-      return !price && (onTop(label) && label.textContent === role || onTop(square?.querySelector('.square-art')))
+      return !price && (onTop(label) && label.textContent === role || onTop(square?.querySelector('.square-art')) ||
+        onTop(square?.querySelector('.square-name')) && square.getAttribute('aria-label')?.includes(role))
         ? [] : [`Space ${index} should show its ${role} label or icon without a figure`];
     }
-    if (!onTop(price)) return [`Space ${index} hides its figure ${amount}`];
+    if (!onTop(price)) {
+      const { x, y, width, height } = price.getBoundingClientRect();
+      const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+      return [`Space ${index} hides its figure ${amount} at ${x.toFixed(1)},${y.toFixed(1)} (hit ${hit?.localName}.${hit?.className} on space ${hit?.closest('.square')?.dataset.space})`];
+    }
     const range = document.createRange();
     range.selectNodeContents(price);
     const text = range.getBoundingClientRect();
