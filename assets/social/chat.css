@@ -40,6 +40,13 @@
 .social-chat .chat-emotes { display: none; }
 .social-close-icon { font: 400 19px/1 system-ui, sans-serif; }
 .social-chat-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* A slim, see-through scrollbar that suits the dark panels (the browser default is a grey bar with arrows). */
+.social-chat-log, .social-popover { scrollbar-width: thin; scrollbar-color: #ffffff3d transparent; }
+.social-chat-log::-webkit-scrollbar, .social-popover::-webkit-scrollbar { width: 6px; height: 6px; }
+.social-chat-log::-webkit-scrollbar-track, .social-popover::-webkit-scrollbar-track { background: transparent; }
+.social-chat-log::-webkit-scrollbar-thumb, .social-popover::-webkit-scrollbar-thumb { border-radius: 3px; background: #ffffff3d; }
+.social-chat-log::-webkit-scrollbar-thumb:hover, .social-popover::-webkit-scrollbar-thumb:hover { background: #ffffff66; }
+.social-chat-log::-webkit-scrollbar-button, .social-popover::-webkit-scrollbar-button { display: none; }
 .social-chat-log:focus-visible { outline-offset: -3px; }
 .social-chat-list { display: grid; gap: 4px; padding: 10px; margin: 0; }
 .social-chat-list:empty { display: none; }
