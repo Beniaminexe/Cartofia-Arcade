@@ -81,11 +81,10 @@ async function assertSocialPanels(page, context) {
   const landscape = await page.evaluate("matchMedia('(orientation: landscape) and (max-width: 1000px) and (max-height: 500px)').matches");
   await page.click(landscape ? '#chat-tab' : '[data-social="chat"]');
   await assertChat(page, context);
-  if (!landscape) await page.click('[data-social="close-chat"]');
-  await page.click(landscape ? '.chat-emotes' : '.players-head [data-social="emotes"]');
+  await page.click('.chat-emotes');
   await assertPanel(page, '#social-popover[data-kind="emotes"]', context);
   await page.click('#social-popover .close-button');
-  if (landscape) await page.click('[data-social="close-chat"]');
+  await page.click('[data-social="close-chat"]');
   await page.click('.social-avatar');
   await assertPanel(page, '#social-popover[data-kind="throw"]', context);
   await page.click('#social-popover .close-button');
@@ -93,6 +92,7 @@ async function assertSocialPanels(page, context) {
 
 async function assertChat(page, context) {
   const selector = '#table-chat';
+  await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'nearest', behavior: 'instant' })`);
   await page.wait(`(${hitTest})(document.querySelector(${JSON.stringify(selector)}))`, `${context} chat centre`);
   await assertPanel(page, selector, context);
   const issues = await page.evaluate(`(() => {

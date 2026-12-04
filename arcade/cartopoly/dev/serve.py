@@ -87,7 +87,7 @@ def configure_cartopoly(fast, seed, animation_scale, harvest_fixture):
         server.CartopolyGame = seeded_game
 
 
-def make_app(fast=False, seed=None, animation_scale=1, harvest_fixture=None):
+def make_app(fast=False, seed=None, animation_scale=1, harvest_fixture=None, ludo_baseline=False):
     local_environment()
     from flask import Flask, abort, redirect, request, send_file
     from api_server import app as api_app
@@ -125,6 +125,13 @@ def make_app(fast=False, seed=None, animation_scale=1, harvest_fixture=None):
         relative = Path(filename)
         if "\\" in filename or ":" in filename or any(part.startswith(".") for part in relative.parts):
             abort(404)
+        if ludo_baseline and relative.parts[:2] == ("arcade", "ludo"):
+            if len(relative.parts) == 2 and request.path.endswith("/"):
+                relative = relative / "index.html"
+            if len(relative.parts) == 3:
+                fixture = DATA_DIR / "ludo-baseline" / relative.name
+                if fixture.is_file():
+                    return send_file(fixture, max_age=0)
         path = (STATIC_ROOT / relative).resolve()
         if not path.is_relative_to(STATIC_ROOT):
             abort(404)
@@ -153,8 +160,9 @@ def main():
                         help="Scale movement pacing in the browser checks")
     parser.add_argument("--harvest-fixture", choices=("pass", "land", "card"),
                         help="Set up an opening move that earns a Harvest payment")
+    parser.add_argument("--ludo-baseline", action="store_true", help="Serve saved Ludo client files from .devdata/ludo-baseline")
     args = parser.parse_args()
-    app = make_app(args.fast, args.seed, args.animation_scale, args.harvest_fixture)
+    app = make_app(args.fast, args.seed, args.animation_scale, args.harvest_fixture, args.ludo_baseline)
     from werkzeug.serving import make_server
 
     with make_server("127.0.0.1", args.port, app, threaded=True) as server:

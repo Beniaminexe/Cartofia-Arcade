@@ -17,7 +17,8 @@
   <link rel="stylesheet" href="/arcade/game-common.css?v=1" />
   <link rel="stylesheet" href="/assets/throwables.css?v=1" />
   <link rel="stylesheet" href="/arcade/ludo/render.css?v=3" />
-  <link rel="stylesheet" href="/arcade/ludo/ui.css?v=5" />
+  <link rel="stylesheet" href="/assets/social/chat.css?v=1" />
+  <link rel="stylesheet" href="/arcade/ludo/ui.css?v=7" />
   <link rel="stylesheet" href="/assets/invite.css?v=1" />
 </head>
 <body class="ludo-body" data-screen="home">
@@ -224,24 +225,10 @@
 
           <div class="seat-grid" id="seatGrid" aria-label="Seats"></div>
 
-          <div class="chat-slot lobby-chat-slot" id="lobbyChatSlot">
-            <!-- Chat panel (moved between the lobby and the match by game.js) -->
-            <section class="chat-card glass" id="chatPanel" data-open="true" aria-label="Chat">
-              <button type="button" class="chat-head" id="chatToggle" aria-expanded="true" aria-controls="chatBody">
-                <span class="chat-head-title"><span aria-hidden="true">💬</span> Chat</span>
-                <span class="chat-badge hidden" id="chatBadge" aria-label="unread messages">0</span>
-                <span class="chat-chev" aria-hidden="true"></span>
-              </button>
-              <div class="chat-body" id="chatBody">
-                <ol class="chat-list" id="chatList" aria-live="polite" aria-relevant="additions" aria-label="Chat messages"></ol>
-                <p class="chat-empty" id="chatEmpty">No messages yet. Say hi!</p>
-                <form class="chat-form" id="chatForm" autocomplete="off">
-                  <label class="sr-only" for="chatInput">Chat message</label>
-                  <input id="chatInput" class="ludo-input chat-input" type="text" maxlength="200" placeholder="Say something nice…" enterkeyhint="send" spellcheck="true" />
-                  <button type="submit" class="btn btn-primary btn-sm chat-send" id="chatSend">Send</button>
-                </form>
-              </div>
-            </section>
+          <div class="lobby-chat-slot" id="lobbyChatSlot">
+            <button type="button" class="lobby-chat-toggle glass" id="btnLobbyChat" aria-expanded="false" aria-controls="table-chat">
+              <span aria-hidden="true">💬</span> Chat <span class="social-unread" hidden>0</span>
+            </button>
           </div>
 
           <div class="lobby-foot glass">
@@ -302,14 +289,11 @@
               </div>
 
               <div class="tools-card glass">
-                <div class="emote-wrap">
-                  <button type="button" class="tool-btn" id="btnEmote" aria-haspopup="true" aria-expanded="false" aria-controls="emotePop" title="Send an emote">
-                    <span aria-hidden="true">😀</span><span class="tool-label">Emote</span>
-                  </button>
-                  <div class="emote-pop hidden" id="emotePop" role="group" aria-label="Emotes"></div>
-                </div>
-                <button type="button" class="tool-btn" id="btnChat" aria-controls="chatPanel" title="Open chat">
-                  <span aria-hidden="true">💬</span><span class="tool-label">Chat</span><span class="tool-badge hidden" id="chatToolBadge">0</span>
+                <button type="button" class="tool-btn" id="btnEmote" aria-haspopup="dialog" aria-expanded="false" aria-controls="social-popover" title="Send an emote">
+                  <span aria-hidden="true">😀</span><span class="tool-label">Emote</span>
+                </button>
+                <button type="button" class="tool-btn" id="btnChat" aria-expanded="false" aria-controls="table-chat" title="Chat">
+                  <span aria-hidden="true">💬</span><span class="tool-label">Chat</span><span class="social-unread" hidden>0</span>
                 </button>
                 <button type="button" class="tool-btn" id="btnMute" aria-pressed="false" title="Mute sounds">
                   <span aria-hidden="true" id="muteIcon">🔊</span><span class="tool-label" id="muteLabel">Sound on</span>
@@ -326,15 +310,16 @@
               </div>
               </div>
 
-              <div class="chat-slot game-chat-slot" id="gameChatSlot"></div>
-
-              <div class="log-card glass" id="logCard" data-expanded="false">
-                <div class="card-head">
-                  <p class="field-label" id="logLabel">Match log</p>
-                  <span class="hint" id="matchMeta"></span>
+              <div class="game-activity">
+                <div class="game-chat-slot" id="gameChatSlot"></div>
+                <div class="log-card glass" id="logCard" data-expanded="false">
+                  <div class="card-head">
+                    <p class="field-label" id="logLabel">Match log</p>
+                    <span class="hint" id="matchMeta"></span>
+                  </div>
+                  <ol class="event-log" id="eventLog" aria-labelledby="logLabel"></ol>
+                  <button type="button" class="link-btn log-more hidden" id="btnLogMore" aria-expanded="false" aria-controls="eventLog">Show more</button>
                 </div>
-                <ol class="event-log" id="eventLog" aria-labelledby="logLabel"></ol>
-                <button type="button" class="link-btn log-more hidden" id="btnLogMore" aria-expanded="false" aria-controls="eventLog">Show more</button>
               </div>
             </aside>
           </div>
@@ -411,9 +396,11 @@
   <script src="/assets/site.js?v=10"></script>
   <script src="/assets/notifications.js?v=4" defer></script>
   <script src="/assets/throwables.js?v=1"></script>
+  <script src="/assets/social/emotes.js?v=1"></script>
+  <script src="/assets/social/chat.js?v=1"></script>
   <script src="/arcade/ludo/sfx.js?v=3"></script>
-  <script src="/arcade/ludo/render.js?v=3"></script>
+  <script src="/arcade/ludo/render.js?v=5"></script>
   <script src="/assets/invite.js?v=1" defer></script>
-  <script src="/arcade/ludo/game.js?v=5"></script>
+  <script src="/arcade/ludo/game.js?v=7"></script>
 </body>
 </html>

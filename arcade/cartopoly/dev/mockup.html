@@ -7,25 +7,28 @@
   <title>Cartopoly · Cartofia Arcade</title>
   <link rel="icon" href="../../../assets/icons/icon-192.png">
   <link rel="stylesheet" href="../../../assets/site.css?v=8">
-  <link rel="stylesheet" href="../fonts.css?v=6ec5c06">
-  <link rel="stylesheet" href="../presentation.css?v=6ec5c06">
-  <link rel="stylesheet" href="../../../assets/throwables.css?v=6ec5c06">
-  <link rel="stylesheet" href="../social.css?v=6ec5c06">
-  <link rel="stylesheet" href="../game.css?v=6ec5c06">
-  <link rel="stylesheet" href="../pawns.css?v=6ec5c06">
-  <link rel="stylesheet" href="../theme-decorations.css?v=6ec5c06">
-  <script>window.CARTOPOLY_BUILD = '6ec5c06';</script>
-  <script src="../asset-url.js?v=6ec5c06" defer></script>
-  <script src="../themes.js?v=6ec5c06" defer></script>
-  <script src="../theme-dates.js?v=6ec5c06" defer></script>
-  <script src="../theme-picker.js?v=6ec5c06" defer></script>
-  <script src="../art/marks.js?v=6ec5c06" defer></script>
-  <script src="../pawn-skins.js?v=6ec5c06" defer></script>
-  <script src="../visuals.js?v=6ec5c06" defer></script>
-  <script src="board-data.js?v=6ec5c06" defer></script>
-  <script src="../../../assets/throwables.js?v=6ec5c06" defer></script>
-  <script src="../social.js?v=6ec5c06" defer></script>
-  <script src="mockup.js?v=6ec5c06" defer></script>
+  <link rel="stylesheet" href="../fonts.css?v=c34c7da">
+  <link rel="stylesheet" href="../presentation.css?v=c34c7da">
+  <link rel="stylesheet" href="../../../assets/throwables.css?v=c34c7da">
+  <link rel="stylesheet" href="../../../assets/social/chat.css?v=c34c7da">
+  <link rel="stylesheet" href="../social.css?v=c34c7da">
+  <link rel="stylesheet" href="../game.css?v=c34c7da">
+  <link rel="stylesheet" href="../pawns.css?v=c34c7da">
+  <link rel="stylesheet" href="../theme-decorations.css?v=c34c7da">
+  <script>window.CARTOPOLY_BUILD = 'c34c7da';</script>
+  <script src="../asset-url.js?v=c34c7da" defer></script>
+  <script src="../themes.js?v=c34c7da" defer></script>
+  <script src="../theme-dates.js?v=c34c7da" defer></script>
+  <script src="../theme-picker.js?v=c34c7da" defer></script>
+  <script src="../art/marks.js?v=c34c7da" defer></script>
+  <script src="../pawn-skins.js?v=c34c7da" defer></script>
+  <script src="../visuals.js?v=c34c7da" defer></script>
+  <script src="board-data.js?v=c34c7da" defer></script>
+  <script src="../../../assets/throwables.js?v=c34c7da" defer></script>
+  <script src="../../../assets/social/emotes.js?v=c34c7da" defer></script>
+  <script src="../../../assets/social/chat.js?v=c34c7da" defer></script>
+  <script src="../social.js?v=c34c7da" defer></script>
+  <script src="mockup.js?v=c34c7da" defer></script>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -58,28 +61,7 @@
   </div>
   <p class="sr-only" id="announcement" role="status"></p>
 
-  <template id="social-chat-template">
-    <dialog class="social-chat panel" id="table-chat" aria-labelledby="chat-title">
-      <header class="social-chat-head">
-        <div><h2 id="chat-title">Table chat</h2><p>Players and game updates</p></div>
-        <button type="button" class="button chat-expand" aria-controls="table-chat" aria-expanded="false" hidden>Expand</button>
-        <button type="button" class="close-button" data-social="close-chat" aria-label="Close chat" autofocus></button>
-      </header>
-      <div class="social-chat-log" role="log" aria-label="Table messages" tabindex="0">
-        <ul class="social-chat-list"></ul>
-      </div>
-      <form class="social-chat-form">
-        <div class="social-chat-compose">
-          <input name="message" type="text" maxlength="200" autocomplete="off" placeholder="Message the table…" aria-label="Message the table" aria-describedby="chat-limit">
-          <button class="button primary" type="submit">Send</button>
-        </div>
-        <div class="social-chat-meta"><span class="social-chat-status" role="status"></span><span id="chat-limit">0 / 200</span></div>
-      </form>
-    </dialog>
-  </template>
-  <section class="social-popover panel" id="social-popover" role="dialog" aria-labelledby="social-popover-title" hidden></section>
   <div class="throwables-overlay" aria-hidden="true"></div>
-  <p class="social-notice" role="status"></p>
 
   <nav class="preview-dock" aria-label="Mockup previews">
     <div class="preview-inner">

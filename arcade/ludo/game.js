@@ -15,7 +15,6 @@
   const SIGN_IN_URL = "/api/auth/start?next=" + encodeURIComponent("/arcade/ludo/");
   const SEAT_COLOR = ["red", "green", "yellow", "blue"];
   const SEAT_LABEL = ["Red", "Green", "Yellow", "Blue"];
-  const EMOTES = ["👍", "😂", "😮", "😡", "🎉", "😭", "🔥", "🥔"];
   const LS_KEYS = { name: "cartofia_ludo_name", mode: "cartofia_ludo_mode", bots: "cartofia_ludo_bots", muted: "cartofia_ludo_muted" };
   const SS_RESUME = "cartofia_ludo_resume";
   const PING_MS = 25000;
@@ -34,10 +33,6 @@
     swap:        { name: "Swap",        emoji: "🌀", color: "#f472b6", description: "Before rolling: trade places with a rival token." },
   };
   const RARITY_ORDER = { common: 0, rare: 1, epic: 2, legendary: 3 };
-  const CHAT_MAX = 200;
-  const CHAT_GAP_MS = 1500;
-  const THROW_GAP_MS = 3000;
-  const CHAT_KEEP = 60;
   const SS_MUTES = "cartofia_ludo_mutes";
   // Server / engine error codes → player-friendly wording (fallback: server message).
   const FRIENDLY_ERRORS = {
@@ -205,7 +200,7 @@
     targetBar: $("targetBar"), targetText: $("targetText"), targetOptions: $("targetOptions"), btnCancelTarget: $("btnCancelTarget"),
     autopilotNote: $("autopilotNote"),
     powerCard: $("powerCard"), powerBar: $("powerBar"), powerUsedNote: $("powerUsedNote"),
-    btnEmote: $("btnEmote"), emotePop: $("emotePop"), btnMute: $("btnMute"), muteIcon: $("muteIcon"), muteLabel: $("muteLabel"),
+    btnEmote: $("btnEmote"), btnMute: $("btnMute"), muteIcon: $("muteIcon"), muteLabel: $("muteLabel"),
     btnResign: $("btnResign"), btnLeaveGame: $("btnLeaveGame"), btnAuto: $("btnAuto"), autoLabel: $("autoLabel"),
     eventLog: $("eventLog"), matchMeta: $("matchMeta"),
     // other screens
@@ -214,9 +209,8 @@
     confirmModal: $("confirmModal"), confirmTitle: $("confirmTitle"), confirmText: $("confirmText"), confirmYes: $("confirmYes"), confirmNo: $("confirmNo"),
     toastHost: $("toastHost"), srLive: $("srLive"),
     // chat
-    chatPanel: $("chatPanel"), chatToggle: $("chatToggle"), chatBadge: $("chatBadge"), chatBody: $("chatBody"),
-    chatList: $("chatList"), chatEmpty: $("chatEmpty"), chatForm: $("chatForm"), chatInput: $("chatInput"),
-    lobbyChatSlot: $("lobbyChatSlot"), gameChatSlot: $("gameChatSlot"), btnChat: $("btnChat"), chatToolBadge: $("chatToolBadge"),
+    lobbyChatSlot: $("lobbyChatSlot"), btnLobbyChat: $("btnLobbyChat"),
+    gameChatSlot: $("gameChatSlot"), btnChat: $("btnChat"),
     // log / power help
     logCard: $("logCard"), btnLogMore: $("btnLogMore"), powerHelp: $("powerHelp"), powerListGame: $("powerListGame"),
     // continue prompt
@@ -255,16 +249,11 @@
     resultsShown: false,
     cueKey: "",
     tickSecond: -1,
-    emoteReadyAt: 0,
     gen: 0,
     seatStatus: {},
     achExpanded: false,
     syncing: false,
-    chat: [],            // [{seat, name, text, ts}] — rendered with textContent only
-    chatUnread: 0,
-    chatOpenGame: !(window.matchMedia && window.matchMedia("(max-width: 920px)").matches),
-    chatReadyAt: 0,
-    throwReadyAt: 0,
+    chatOpenGame: !matchMedia("(max-width: 920px)").matches,
     again: null,         // pending play_again {at, kind, code}
     prompt: null,        // open continue prompt {deadline, winner}
   };
@@ -381,10 +370,13 @@
     }
     if (name !== "game" && prev === "game") teardownRenderer();
     closePodMenu();
-    placeChat(name);
+    placeChat(name, prev);
     updateHeaderStatus();
     updateNetUI();
-    if (name !== prev) window.scrollTo({ top: 0 });
+    if (name !== prev) {
+      window.scrollTo({ top: 0 });
+      if (name === "game") dom.boardHost.closest(".ludo-page").scrollTop = 0;
+    }
   }
 
   function setTab(tab, fromHash) {
@@ -937,12 +929,14 @@
       case "room_update": return onRoomUpdate(m);
       case "match_start": return onMatchStart(m);
       case "events": return onEvents(m);
-      case "emote": return onEmote(m);
+      case "emote": return social.receive(m);
       case "player_status": return onPlayerStatus(m);
       case "match_end": return onMatchEnd(m);
       case "room_closed": return onRoomClosed(m);
-      case "chat": return onChat(m);
-      case "throw": return onThrow(m);
+      case "chat": return social.receive(m);
+      case "throw": return social.receive({
+        type: "throw", from: m.from_seat, to: m.target_seat, item: m.item,
+      });
       case "continue_prompt": return onContinuePrompt(m);
       case "continue_status": return onContinueStatus(m);
       case "pong": return undefined;
@@ -991,6 +985,7 @@
     if (net.resuming) { resumeFailed(m.code === "resume_failed" ? null : msg); return; }
     if (app.again && ["not_in_match", "not_finished", "room_in_progress", "room_full", "busy"].includes(m.code)) { againFallback(m.code, msg); return; }
     if (SOCIAL_ERRORS.has(m.code)) {
+      if (m.code === "rate_limited" && /\b(chat|emote|throw)\b/i.test(m.message || "")) social.report(m.message);
       toast(msg, "info", 2200);
       if (m.code === "no_prompt" || m.code === "already_answered") closeContinue();
       if (m.code === "paused") { setPending(false); if (app.screen === "game") updateGameUI(); }
@@ -1040,6 +1035,7 @@
 
   function onRoomUpdate(m) {
     app.room = m;
+    syncSocialPlayers();
     if (Array.isArray(m.chat_history)) setChatHistory(m.chat_history);
     let fromAgain = false;
     if (app.again && app.again.kind !== "quick") {
@@ -1111,7 +1107,11 @@
     clearAgain();
     app.match = { match_id: m.match_id, you_seat: youSeat, seat_token: token, mode: m.state.mode || "power", started: Date.now() };
     carryMutes(prevScope, muteScope());
-    if (!sameMatch) closeContinue();
+    if (!sameMatch) {
+      closeContinue();
+      chatEvents.length = 0;
+    }
+    syncSocialPlayers(m.state.seats);
     if (Array.isArray(m.chat_history)) setChatHistory(m.chat_history);
     else if (!sameMatch && !(app.room && app.screen === "lobby")) clearChat();
     if (m.match_id && token) ssSet(SS_RESUME, { match_id: m.match_id, seat_token: token, you_seat: youSeat });
@@ -1141,12 +1141,6 @@
     anim.queue.push(item);
     pump();
     if (gap) requestSync(); // we missed a batch: ask for a fresh snapshot
-  }
-
-  function onEmote(m) {
-    if (!renderer || m.seat == null) return;
-    try { renderer.showEmote(m.seat, m.emote); } catch (_) { /* ignore */ }
-    if (!RENDERER_HANDLES_SFX) Sfx.play("emote");
   }
 
   function onPlayerStatus(m) {
@@ -1218,13 +1212,14 @@
   }
 
   // Phones: the play dock (turn card + power-ups) is fixed to the bottom of
-  // the screen. Publish its live height so the page can pad under it.
+  // the screen. Keep the play area clipped above the dock as its height changes.
   (function trackPlayDock() {
     const dock = document.getElementById("playDock");
     if (!dock || !window.ResizeObserver) return;
     const ro = new ResizeObserver(() => {
-      const h = getComputedStyle(dock).position === "fixed" ? dock.offsetHeight : 0;
-      document.documentElement.style.setProperty("--dock-h", h + "px");
+      if (getComputedStyle(dock).position === "fixed" && dock.offsetHeight) {
+        document.documentElement.style.setProperty("--dock-h", dock.offsetHeight + "px");
+      }
     });
     ro.observe(dock);
   })();
@@ -1295,7 +1290,7 @@
     app.cueKey = "";
     cancelTargeting(true);
     setPending(false);
-    closeEmotes();
+    social.closePicker();
     if (app.screen !== "game") showScreen("game");
     const seat = app.match.you_seat;
     ensureRenderer(seat);
@@ -1717,33 +1712,6 @@
   dom.btnRoll.addEventListener("click", () => { if (legal().roll) { Sfx.play("click"); sendAction({ type: "roll" }); } });
   dom.btnPass.addEventListener("click", () => { if (legal().pass) { Sfx.play("click"); sendAction({ type: "pass" }); } });
 
-  // Emotes -------------------------------------------------------------------------
-  EMOTES.forEach((e) => dom.emotePop.appendChild(h("button", { type: "button", class: "emote-btn", "aria-label": "Send " + e, onclick: () => sendEmote(e) }, e)));
-  function openEmotes() {
-    dom.emotePop.classList.remove("hidden");
-    dom.btnEmote.setAttribute("aria-expanded", "true");
-    const f = dom.emotePop.querySelector("button"); if (f) f.focus();
-  }
-  function closeEmotes(refocus) {
-    if (dom.emotePop.classList.contains("hidden")) return;
-    dom.emotePop.classList.add("hidden");
-    dom.btnEmote.setAttribute("aria-expanded", "false");
-    if (refocus) dom.btnEmote.focus();
-  }
-  dom.btnEmote.addEventListener("click", () => { if (dom.emotePop.classList.contains("hidden")) openEmotes(); else closeEmotes(); });
-  document.addEventListener("click", (e) => {
-    if (!dom.emotePop.classList.contains("hidden") && !e.target.closest(".emote-wrap")) closeEmotes();
-  });
-  function sendEmote(e) {
-    const now = Date.now();
-    closeEmotes(true);
-    if (now < app.emoteReadyAt) { toast("Easy there — one emote every 2 seconds.", "info", 1800); return; }
-    app.emoteReadyAt = now + 2000;
-    send({ type: "emote", emote: e });
-    dom.btnEmote.classList.add("cooldown");
-    setTimeout(() => dom.btnEmote.classList.remove("cooldown"), 2000);
-  }
-
   // Mute / resign / leave ------------------------------------------------------------
   function applyMute() {
     Sfx.setMuted(app.muted);
@@ -1920,6 +1888,9 @@
         default: break;
       }
       if (text) logLine(ev.type === "game_over" ? ev.winner : (ev.type === "shield_blocked" ? ev.victim_seat : ev.type === "play_continues" ? null : s), text, kind);
+      if (text && ["resigned", "seat_finished", "retired", "play_continues", "game_over"].includes(ev.type)) {
+        receiveChatEvent({ system: true, name: "Ludo", text });
+      }
       if (say) announce(say);
     }
   }
@@ -2336,104 +2307,130 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Chat (lobby + match). Every string from the server is rendered with
-  // textContent (via h(..., {text})) — never innerHTML. The server does not escape.
+  // Social adapter for Ludo rooms and matches.
   // ---------------------------------------------------------------------------
+  const portraitChat = matchMedia("(max-width: 920px) and (orientation: portrait)");
+  const landscapeChat = matchMedia("(min-width: 500px) and (max-width: 1100px) and (max-height: 620px) and (orientation: landscape)");
+  const chatEvents = [];
+  const chatHistoryLimit = 60;
+  const gameActivity = dom.gameChatSlot.parentElement;
+  const gameLayout = gameActivity.closest(".game-layout");
+  const social = window.Social.mount({
+    container: dom.lobbyChatSlot,
+    layout: chatLayout,
+    fallbackStyles: true,
+    compact: true,
+    expandable: () => app.screen === "game",
+    preserveScroll: () => app.screen === "game",
+    pickerContainer: (kind) => app.screen === "game" && kind === "emotes" ? gameActivity : null,
+    chatButton: () => app.screen === "lobby" ? dom.btnLobbyChat : dom.btnChat,
+    available: () => app.screen === "lobby" || app.screen === "game",
+    ownName: "You",
+    historyLimit: chatHistoryLimit,
+    timestamps: true,
+    trackHistoryUnread: true,
+    empty: "No messages yet. Say hi!",
+    placeholder: () => "Say something nice…",
+    onEmoteSent(button, duration) {
+      button.classList.add("cooldown");
+      setTimeout(() => button.classList.remove("cooldown"), duration);
+    },
+    muted: isMutedSeat,
+    feedback: (message) => toast(message, "info", 2200),
+    send: {
+      chat: (text) => { send({ type: "chat", text }); },
+      emote: (emote) => { send({ type: "emote", emote }); },
+      throw: (target_seat, item) => { send({ type: "throw", target_seat, item }); },
+    },
+    stylePlayer(line, marker, entry) {
+      const colour = SEAT_COLOR[entry.seat];
+      if (!colour) return;
+      const ink = "var(--seat-" + colour + ")";
+      marker.style.backgroundColor = ink;
+      line.style.setProperty("--speaker", entry.seat === mySeatNow() ? "var(--social-accent)" : ink);
+    },
+    onChat(line) {
+      if (line.system || line.reaction) return;
+      if (line.seat !== mySeatNow()) Sfx.play("chat");
+      if (renderer && app.screen === "game" && typeof renderer.showChat === "function") {
+        try { renderer.showChat(line.seat, line.text); } catch (_) { /* ignore */ }
+      }
+    },
+    onEmote(seat, item) {
+      if (!renderer) return;
+      try { renderer.showEmote(seat, item); } catch (_) { /* ignore */ }
+      if (!RENDERER_HANDLES_SFX) Sfx.play(item.sound);
+    },
+    onThrow,
+  });
+
   function mySeatNow() {
-    if (app.screen === "game" && app.match) return app.match.you_seat;
+    if (app.match && app.match.you_seat != null) return app.match.you_seat;
     if (app.room && app.room.you_seat != null) return app.room.you_seat;
-    return app.match ? app.match.you_seat : null;
+    return -1;
   }
-  function placeChat(screen) {
+
+  function syncSocialPlayers(seats) {
+    const players = seats || (app.screen === "game" ? app.shownState?.seats : app.room?.seats) || [];
+    social.setSelf(mySeatNow());
+    social.setPlayers(players.map((player, seat) => player || { name: SEAT_LABEL[seat] }));
+  }
+
+  function chatLayout() {
+    if (app.screen !== "game") return "inline";
+    if (portraitChat.matches) return "portrait";
+    return landscapeChat.matches ? "landscape" : "inline";
+  }
+
+  function layoutChat() {
+    const mode = chatLayout();
+    if (mode === "landscape") {
+      if (dom.powerHelp.parentElement !== gameActivity) gameActivity.append(dom.powerHelp);
+    } else if (dom.powerHelp.parentElement === gameActivity) {
+      gameLayout.after(dom.powerHelp);
+    }
+    social.setLayout(mode);
+  }
+
+  function placeChat(screen, previous) {
+    if (screen !== previous) {
+      if (previous === "game") app.chatOpenGame = social.isOpen();
+      social.close();
+      social.closePicker();
+    }
     const slot = screen === "lobby" ? dom.lobbyChatSlot : screen === "game" ? dom.gameChatSlot : null;
     if (!slot) return;
-    if (dom.chatPanel.parentNode !== slot) slot.appendChild(dom.chatPanel);
-    setChatOpen(screen === "lobby" ? true : app.chatOpenGame);
+    social.setContainer(slot);
+    syncSocialPlayers(screen === "game" ? app.startState?.seats : app.room?.seats);
+    layoutChat();
+    if (screen !== previous && (screen === "lobby" || app.chatOpenGame)) social.open();
   }
-  function chatIsOpen() { return dom.chatPanel.dataset.open === "true"; }
-  function setChatOpen(open, focus) {
-    dom.chatPanel.dataset.open = open ? "true" : "false";
-    dom.chatToggle.setAttribute("aria-expanded", open ? "true" : "false");
-    dom.btnChat.setAttribute("aria-expanded", open ? "true" : "false");
-    if (app.screen === "game") app.chatOpenGame = !!open;
-    if (open) {
-      app.chatUnread = 0;
-      dom.chatList.scrollTop = dom.chatList.scrollHeight;
-      if (focus) { try { dom.chatInput.focus({ preventScroll: true }); } catch (_) { dom.chatInput.focus(); } }
-    }
-    updateChatBadge();
+
+  function receiveChatEvent(line) {
+    const entry = { ...line, type: "chat", ts: Date.now() };
+    chatEvents.push(entry);
+    if (chatEvents.length > chatHistoryLimit) chatEvents.shift();
+    social.receive(entry);
   }
-  function updateChatBadge() {
-    const n = app.chatUnread;
-    const txt = n > 9 ? "9+" : String(n);
-    [dom.chatBadge, dom.chatToolBadge].forEach((b) => { b.textContent = txt; b.classList.toggle("hidden", n <= 0); });
-    dom.btnChat.setAttribute("aria-label", n > 0 ? "Chat, " + n + " unread" : "Chat");
+
+  function setChatHistory(lines) {
+    social.setHistory(chatEvents.length ? [...lines, ...chatEvents].sort((a, b) => a.ts - b.ts) : lines);
   }
-  function validLine(l) { return l && typeof l === "object" && l.text != null && String(l.text).trim() !== ""; }
-  function chatLineEl(l) {
-    const seat = num(l.seat, -1);
-    const mine = seat >= 0 && seat === mySeatNow();
-    const when = l.ts ? new Date(num(l.ts, 0) < 1e12 ? num(l.ts, 0) * 1000 : num(l.ts, 0)) : null;
-    return h("li", { class: "chat-line" + (SEAT_COLOR[seat] ? " seat-" + SEAT_COLOR[seat] : "") + (mine ? " mine" : ""), title: when && !isNaN(when) ? when.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : null },
-      h("span", { class: "chat-dot", "aria-hidden": "true" }),
-      h("span", { class: "chat-name", text: mine ? "You" : String(l.name || SEAT_LABEL[seat] || "Player").slice(0, 24) }),
-      h("span", { class: "chat-text", text: String(l.text).slice(0, CHAT_MAX) }));
-  }
-  function renderChat() {
-    const near = dom.chatList.scrollHeight - dom.chatList.scrollTop - dom.chatList.clientHeight < 40;
-    dom.chatList.textContent = "";
-    const lines = app.chat.filter((l) => !isMutedSeat(num(l.seat, -1)));
-    lines.forEach((l) => dom.chatList.appendChild(chatLineEl(l)));
-    dom.chatEmpty.classList.toggle("hidden", lines.length > 0);
-    if (near || !lines.length) dom.chatList.scrollTop = dom.chatList.scrollHeight;
-  }
-  function setChatHistory(list) {
-    const lines = list.filter(validLine).slice(-CHAT_KEEP);
-    const lastTs = app.chat.length ? num(app.chat[app.chat.length - 1].ts, 0) : 0;
-    const me = mySeatNow();
-    const fresh = app.chat.length ? lines.filter((l) => num(l.ts, 0) > lastTs && num(l.seat, -1) !== me && !isMutedSeat(num(l.seat, -1))).length : 0;
-    app.chat = lines;
-    if (fresh && !chatIsOpen()) { app.chatUnread += fresh; updateChatBadge(); }
-    renderChat();
-  }
+
   function clearChat() {
-    app.chat = [];
-    app.chatUnread = 0;
-    updateChatBadge();
-    renderChat();
+    chatEvents.length = 0;
+    social.clear();
   }
-  function onChat(m) {
-    if (!validLine(m)) return;
-    const seat = num(m.seat, -1);
-    if (isMutedSeat(seat)) return;
-    const line = { seat, name: m.name, text: String(m.text), ts: m.ts };
-    app.chat.push(line);
-    if (app.chat.length > CHAT_KEEP) app.chat.splice(0, app.chat.length - CHAT_KEEP);
-    const near = dom.chatList.scrollHeight - dom.chatList.scrollTop - dom.chatList.clientHeight < 40;
-    dom.chatList.appendChild(chatLineEl(line));
-    while (dom.chatList.children.length > CHAT_KEEP) dom.chatList.firstChild.remove();
-    dom.chatEmpty.classList.add("hidden");
-    if (near) dom.chatList.scrollTop = dom.chatList.scrollHeight;
-    const mine = seat === mySeatNow();
-    if (!mine && (!chatIsOpen() || document.hidden)) { app.chatUnread += 1; updateChatBadge(); }
-    if (!mine) Sfx.play("chat");
-    if (renderer && app.screen === "game" && typeof renderer.showChat === "function") { try { renderer.showChat(seat, line.text); } catch (_) { /* ignore */ } }
-  }
-  dom.chatToggle.addEventListener("click", () => setChatOpen(!chatIsOpen(), !chatIsOpen()));
+
+  for (const query of [portraitChat, landscapeChat]) query.addEventListener("change", layoutChat);
+  dom.btnLobbyChat.addEventListener("click", () => social.open({ focus: true }));
   dom.btnChat.addEventListener("click", () => {
-    setChatOpen(true, true);
-    try { dom.chatPanel.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" }); } catch (_) { /* ignore */ }
+    if (social.isOpen()) social.close({ restoreFocus: true });
+    else social.open({ focus: chatLayout() === "inline" });
   });
-  dom.chatForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const text = dom.chatInput.value.replace(/\s+/g, " ").trim().slice(0, CHAT_MAX);
-    if (!text) return;
-    if (!(app.screen === "lobby" || app.screen === "game")) return;
-    const now = Date.now();
-    if (now < app.chatReadyAt) { toast("One message every 1.5 seconds.", "info", 1600); return; }
-    app.chatReadyAt = now + CHAT_GAP_MS;
-    send({ type: "chat", text });
-    dom.chatInput.value = "";
+  dom.btnEmote.addEventListener("click", () => {
+    if (dom.btnEmote.getAttribute("aria-expanded") === "true") social.closePicker(true);
+    else social.openPicker(dom.btnEmote, "emotes");
   });
 
   // ---------------------------------------------------------------------------
@@ -2470,7 +2467,7 @@
     const keys = Object.keys(store);
     if (keys.length > 8) keys.slice(0, keys.length - 8).forEach((k) => { if (k !== sc) delete store[k]; });
     ssSet(SS_MUTES, store);
-    renderChat();
+    social.renderHistory();
     syncMutedPods();
     const name = (anySeatInfo(seat) || {}).name || SEAT_LABEL[seat];
     announce(on ? name + " muted. You won’t see their chat or throws." : name + " unmuted.");
@@ -2490,22 +2487,16 @@
   // ---------------------------------------------------------------------------
   // Throwables
   // ---------------------------------------------------------------------------
-  function onThrow(m) {
-    const from = num(m.from_seat, -1), to = num(m.target_seat, -1);
-    const item = window.Throwables.get(m.item);
-    if (from < 0 || to < 0 || !item) return;
-    if (isMutedSeat(from)) return;
+  function onThrow({ from, to, item: id }) {
+    const item = window.Throwables.get(id);
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || !item) return;
     if (!renderer || app.screen !== "game" || typeof renderer.throwItem !== "function") return;
-    try { renderer.throwItem(from, to, m.item); } catch (err) { console.warn("[ludo] throw failed", err); }
-    const me = mySeatNow();
-    if (to === me && from !== me) announce(seatName(from, null, false) + " threw " + throwPhrase(item) + " at you!");
-  }
-  function sendThrow(target, item) {
-    const now = Date.now();
-    if (now < app.throwReadyAt) { toast("One throw every 3 seconds.", "info", 1600); return; }
-    app.throwReadyAt = now + THROW_GAP_MS;
-    send({ type: "throw", target_seat: target, item });
-    closePodMenu(true);
+    try { renderer.throwItem(from, to, id); } catch (err) { console.warn("[ludo] throw failed", err); }
+    receiveChatEvent({
+      seat: from, name: seatName(from, null, false), reaction: "throw",
+      text: "Threw " + throwPhrase(item) + " at " + seatName(to, null, false) + ".",
+    });
+    if (to === mySeatNow() && from !== to) announce(seatName(from, null, false) + " threw " + throwPhrase(item) + " at you!");
   }
 
   // ---------------------------------------------------------------------------
@@ -2561,14 +2552,14 @@
       items.appendChild(h("p", { class: "pm-label", text: "Throw at " + name }));
       const grid = h("div", { class: "pm-throws", role: "group", "aria-label": "Throw something at " + name });
       window.Throwables.items.forEach((item) => {
-        grid.appendChild(h("button", { type: "button", class: "pm-throw", "data-item": item.id, title: item.label, "aria-label": "Throw " + throwPhrase(item) + " at " + name, onclick: () => sendThrow(seat, item.id) },
+        grid.appendChild(h("button", { type: "button", class: "pm-throw", "data-item": item.id, title: item.label, "aria-label": "Throw " + throwPhrase(item) + " at " + name, onclick: () => { if (social.sendThrow(seat, item.id)) closePodMenu(true); } },
           throwArt(item), h("span", { class: "pm-throw-name", text: item.label })));
       });
       items.appendChild(grid);
       const cd = h("p", { class: "pm-cool hidden", "aria-live": "polite" });
       items.appendChild(cd);
       const tick = () => {
-        const left = app.throwReadyAt - Date.now();
+        const left = social.cooldown("throw");
         grid.querySelectorAll("button").forEach((b) => { b.disabled = left > 0; });
         cd.classList.toggle("hidden", left <= 0);
         if (left > 0) cd.textContent = "Next throw in " + Math.ceil(left / 1000) + "s";
@@ -2686,7 +2677,7 @@
     if (podMenu && e.key === "Escape") { e.preventDefault(); closePodMenu(true); return; }
     if (!dom.resultsModal.classList.contains("hidden")) { trapFocus(dom.resultsModal, e); return; }
     if (e.key === "Escape") {
-      if (!dom.emotePop.classList.contains("hidden")) { closeEmotes(true); return; }
+      if (social.closePicker(true)) { e.preventDefault(); return; }
       if (app.targeting) { e.preventDefault(); cancelTargeting(); return; }
       return;
     }
@@ -2725,7 +2716,7 @@
     setTargeting(spec) { this.target = spec; this.draw(); }
     setDice(d) { this.dice = d || {}; this.draw(); }
     setTimer() { /* no-op */ }
-    showEmote(seat, e) { this.emotes[seat] = e; this.draw(); setTimeout(() => { delete this.emotes[seat]; this.draw(); }, 2000); }
+    showEmote(seat, e) { this.emotes[seat] = e.emoji; this.draw(); setTimeout(() => { delete this.emotes[seat]; this.draw(); }, 2000); }
     flash() { /* no-op */ }
     celebrate() { /* no-op */ }
     resize() { /* no-op */ }

@@ -205,6 +205,7 @@ kbd {
 .ludo-tab[aria-selected="true"] { color: #fff; background: linear-gradient(135deg, rgba(79, 125, 249, 0.9), rgba(124, 91, 245, 0.85)); box-shadow: 0 4px 16px rgba(79, 125, 249, 0.3); }
 
 .ludo-screen { animation: ludo-rise 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
+.ludo-screen[data-screen="game"] { animation: none; }
 .ludo-screen.hidden { display: none !important; }
 
 /* ==========================================================================
@@ -495,14 +496,13 @@ kbd {
   min-height: 460px;
 }
 .game-side > * { flex-shrink: 0; }
-.game-side > .game-chat-slot { flex: 1 1 auto; flex-shrink: 1; min-height: 150px; display: flex; flex-direction: column; }
-.game-side > .game-chat-slot:empty { display: none; }
-.game-side > .game-chat-slot > .chat-card { flex: 1 1 auto; min-height: 0; }
-.game-side > .game-chat-slot > .chat-card[data-open="false"] { flex: 0 0 auto; }
-.game-side > .game-chat-slot:has(> .chat-card[data-open="false"]) { flex: 0 0 auto; min-height: 0; }
-.game-side > .log-card { flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0; }
-.game-side > .log-card[data-expanded="true"] { flex: 1 1 auto; flex-shrink: 1; min-height: 120px; }
-.game-side > .log-card .event-log { flex: 1 1 auto; max-height: none; min-height: 0; }
+.game-activity {
+  display: flex; flex-direction: column; position: relative;
+  min-width: 0; min-height: 0; height: 220px; overflow: auto; scrollbar-width: thin;
+}
+.game-activity > .log-card { flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0; }
+.game-activity > .log-card[data-expanded="true"] { flex: 1 1 auto; min-height: 120px; }
+.game-activity .event-log { flex: 1 1 auto; max-height: none; min-height: 0; }
 
 .turn-card { padding: 14px; display: grid; gap: 12px; transition: border-color 0.3s, box-shadow 0.3s; --seat: #7ca6ff; }
 .turn-card[data-seat="red"] { --seat: var(--seat-red); }
@@ -599,23 +599,6 @@ kbd {
 .tool-btn[aria-pressed="true"] { color: #ffd59b; background: rgba(251, 191, 36, 0.1); }
 .tool-btn.cooldown { opacity: 0.5; }
 .tool-label { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
-.emote-wrap { position: relative; }
-.emote-pop {
-  position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30;
-  display: grid; grid-template-columns: repeat(4, 44px); gap: 4px; padding: 8px; border-radius: 16px;
-  background: #171233; border: 1px solid var(--glass-border-h); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
-  animation: ludo-rise 0.18s ease-out;
-}
-.emote-pop.hidden { display: none; }
-/* The tools card is its own stacking context (.glass backdrop-filter), so the
-   pop's z-index can't beat the board's layers (tokens 4, pods 6, flashes 55)
-   on its own: on phones the pop opened under the board. Lift the whole card
-   only while the pop is open (a permanent lift would cover the sticky header
-   when scrolled); 58 stays under the phone play dock (60). */
-.tools-card:has(.emote-pop:not(.hidden)) { position: relative; z-index: 58; }
-.emote-btn { width: 44px; height: 44px; border-radius: 11px; font-size: 24px; transition: transform 0.12s, background 0.12s; }
-.emote-btn:hover { background: rgba(255, 255, 255, 0.08); transform: scale(1.12); }
-
 .log-card { padding: 12px 14px; }
 .log-card .card-head { margin-bottom: 5px; }
 /* Only the latest line until "Show more" */
@@ -874,8 +857,8 @@ kbd {
   .board-host { width: min(100%, 680px); height: auto; min-height: 0; }
   .game-side { position: static; display: grid; grid-template-columns: 1fr 1fr; max-height: none; min-height: 0; }
   .turn-card { grid-column: 1 / -1; }
-  .log-card { grid-column: 1 / -1; }
-  .game-side > .log-card .event-log { max-height: 220px; }
+  .game-activity { grid-column: 1 / -1; }
+  .game-activity .event-log { max-height: 220px; }
 }
 
 @media (max-width: 760px) {
@@ -930,7 +913,7 @@ kbd {
   .tools-card { grid-template-columns: repeat(6, 1fr); padding: 6px; gap: 2px; }
   .tool-btn { padding-left: 2px; padding-right: 2px; }
   .tool-label { font-size: 10.5px; }
-  .game-side > .log-card .event-log { max-height: 180px; }
+  .game-activity .event-log { max-height: 180px; }
   .placement { grid-template-columns: 28px 8px minmax(0, 1fr); }
   .pl-xp { grid-column: 3; }
   .guest-cta { grid-template-columns: auto minmax(0, 1fr); }
@@ -963,42 +946,9 @@ kbd {
 }
 
 /* ==========================================================================
-   BATCH 2 — chat, player menu, continue prompt, tool badge
+   PLAYER MENU AND CONTINUE PROMPT
    ========================================================================== */
 .tool-btn { position: relative; }
-.tool-badge, .chat-badge {
-  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
-  display: inline-flex; align-items: center; justify-content: center;
-  font: 700 10.5px/1 var(--font-mono); color: #fff; background: #ef4444; box-shadow: 0 0 0 2px #0d1322;
-}
-.tool-badge { position: absolute; top: 2px; right: 6px; }
-.tool-badge.hidden, .chat-badge.hidden { display: none; }
-
-.chat-slot:empty { display: none; }
-.lobby-chat-slot { margin-bottom: 16px; }
-.chat-card { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.chat-head {
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 14px; min-height: 44px;
-  color: var(--text-primary); text-align: left; background: none; border: 0; cursor: pointer;
-}
-.chat-head-title { font-size: 13px; font-weight: 700; letter-spacing: 0.02em; }
-.chat-chev { margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--text-secondary); border-bottom: 2px solid var(--text-secondary); transform: rotate(-135deg); transition: transform 0.2s; }
-.chat-card[data-open="false"] .chat-chev { transform: rotate(45deg) translateY(-2px); }
-.chat-card[data-open="false"] .chat-body { display: none; }
-.chat-body { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; border-top: 1px solid var(--glass-border); }
-.chat-list { list-style: none; margin: 0; padding: 8px 12px; display: grid; align-content: start; gap: 3px; overflow-y: auto; min-height: 64px; max-height: 220px; flex: 1 1 auto; scrollbar-width: thin; }
-.game-chat-slot .chat-list { max-height: none; }
-.chat-line { display: grid; grid-template-columns: 7px auto minmax(0, 1fr); align-items: baseline; column-gap: 6px; font-size: 13px; line-height: 1.4; padding: 2px 0; }
-.chat-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--seat, rgba(255, 255, 255, 0.35)); transform: translateY(-1px); }
-.chat-name { font-weight: 700; color: color-mix(in srgb, var(--seat, #c7d2fe) 70%, #fff); white-space: nowrap; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
-.chat-name::after { content: ":"; color: var(--text-muted); }
-.chat-text { color: var(--text-primary); overflow-wrap: anywhere; white-space: pre-wrap; }
-.chat-line.mine .chat-name { color: var(--text-accent); }
-.chat-empty { padding: 6px 12px 2px; font-size: 12.5px; color: var(--text-muted); }
-.chat-empty.hidden { display: none; }
-.chat-form { display: flex; gap: 6px; padding: 8px 10px 10px; }
-.chat-input { flex: 1 1 auto; min-width: 0; min-height: 38px; padding: 8px 11px; font-size: 14px; }
-.ludo-body .chat-form .btn { width: auto; flex: 0 0 auto; }
 
 /* lobby seat avatar opens the player menu */
 .seat-avatar-btn { cursor: pointer; border: 0; padding: 0; color: inherit; font: inherit; transition: transform 0.15s, box-shadow 0.15s; }
@@ -1070,16 +1020,9 @@ kbd {
   /* play buttons first on phones */
   .home-side .play-card { order: -1; }
 }
-@media (max-width: 920px) {
-  .game-side > .game-chat-slot { grid-column: 1 / -1; min-height: 0; }
-  .game-chat-slot .chat-list { max-height: 220px; }
-}
 @media (max-width: 640px) {
   .power-help { margin-top: 10px; }
 }
-/* the in-match chat shares the sticky side column: let the list shrink, keep the input visible */
-.game-chat-slot .chat-list { min-height: 0; }
-.game-chat-slot .chat-form, .game-chat-slot .chat-empty, .game-chat-slot .chat-head { flex-shrink: 0; }
 
 /* ==========================================================================
    PLAY DOCK — phones keep Roll + power-ups under the thumb
@@ -1151,9 +1094,7 @@ kbd {
   .play-dock .power-slot.empty { position: relative; }
   .play-dock .power-slot.empty .pw-icon { opacity: 0.45; }
 
-  /* Tools (emote, chat, sound, autopilot, resign, leave) ride in the dock as a
-     compact icon strip so they stay reachable; the emote pop then opens above
-     the dock, over the board. Labels stay for screen readers only. */
+  /* Match tools stay in the dock, with their labels available to screen readers. */
   .play-dock > .tools-card {
     grid-area: tools; display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px;
     padding: 0; margin: 0 0 2px; background: none; border: 0; box-shadow: none; border-radius: 0;
@@ -1165,12 +1106,17 @@ kbd {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
   }
   .play-dock .tool-btn { position: relative; }
-  .play-dock .emote-pop { left: 0; bottom: calc(100% + 10px); }
 
-  .ludo-body[data-screen="game"] main.ludo-inner { padding-bottom: calc(var(--dock-h, 166px) + 16px); }
-  /* scrollIntoView / focus scrolling must stop above the fixed dock, or the
-     chat box opens (and stays) hidden behind it. */
-  html:has(body.ludo-body[data-screen="game"]) { scroll-padding-bottom: calc(var(--dock-h, 166px) + 12px); }
+  .ludo-body[data-screen="game"] {
+    display: flex; flex-direction: column; height: 100dvh; min-height: 0; overflow: hidden;
+  }
+  .ludo-body[data-screen="game"] > .ludo-header { flex: none; }
+  /* Scroll the board and activity in a region that ends at the play dock. */
+  .ludo-body[data-screen="game"] .ludo-page {
+    flex: 1 1 0; overflow: hidden auto; overflow-anchor: none;
+    margin-bottom: var(--dock-h, 166px);
+  }
+  .ludo-body[data-screen="game"] main.ludo-inner { padding-bottom: 16px; }
   /* Board sized from the height left between the headers and a typical dock
      (a fixed figure, so the board doesn't jump when the dock grows for a
      target choice). The board plus player pods is ~1.36x taller than wide. */
@@ -1179,3 +1125,157 @@ kbd {
     margin: 0 auto;
   }
 }
+
+/* Shared chat placement in the lobby and at the match table. */
+.ludo-body {
+  --paper: var(--text-primary);
+  --social-accent: var(--text-accent);
+  --social-surface: #171233;
+  --social-border: var(--glass-border-h);
+  --social-muted: var(--text-secondary);
+  --social-picker-z: 64;
+}
+.ludo-body #btnChat .social-unread { position: absolute; top: 2px; right: 2px; }
+.lobby-chat-slot { margin-bottom: 16px; }
+.lobby-chat-toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 10px 13px; font-weight: 700; text-align: left;
+}
+.lobby-chat-slot:has(.social-chat[open]) > .lobby-chat-toggle { display: none; }
+.lobby-chat-slot .social-chat { height: 240px; }
+.ludo-body .social-chat {
+  border-radius: 16px; gap: 0; padding: 0; min-width: 0; width: 100%; max-width: none;
+}
+.ludo-body .social-popover { gap: 0; padding: 9px; }
+.ludo-body .social-chat .close-button,
+.ludo-body .social-popover .close-button { min-width: 28px; min-height: 28px; }
+/* Keep Ludo's purple Send button (same look as .btn-primary before the shared chat). */
+.ludo-body .social-chat-form button[type="submit"] {
+  color: #fff; font-weight: 700; background: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 70%, #000);
+}
+.game-chat-slot { display: none; }
+.game-chat-slot:has(.social-chat[open]) {
+  display: block; min-height: 0;
+}
+.ludo-body .game-chat-slot .social-chat {
+  position: static; height: 160px; min-height: 0;
+}
+.ludo-body .game-chat-slot .social-chat[data-expanded] { height: 220px; }
+.ludo-body .game-activity > .social-popover {
+  position: absolute; inset: 0 0 auto; width: 100%; max-height: 100%;
+}
+.game-activity:has(.social-chat[open], > .social-popover:not([hidden])) > .log-card { display: none; }
+
+@media (max-width: 920px) and (orientation: portrait) {
+  .game-layout { row-gap: 4px; }
+  .game-activity { height: min(220px, 40dvh); }
+  .ludo-body .game-chat-slot .social-chat { max-height: 40dvh; }
+  .ludo-body .game-chat-slot .social-chat-head { padding: 4px 10px; }
+  .ludo-body .game-chat-slot .social-chat-form { padding: 4px 8px; }
+  .ludo-body .game-activity > .social-popover:not([hidden]) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    gap: 3px; padding: 3px;
+  }
+  .game-activity .social-popover-head { display: contents; }
+  .game-activity .social-popover-head h2 {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+  }
+  .game-activity .social-popover-head .close-button { grid-area: 1 / 2; }
+  .game-activity .social-options {
+    grid-area: 1 / 1; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px;
+  }
+  .game-activity .social-popover .social-choice { min-height: 34px; padding: 1px; }
+  .game-activity .social-popover .social-emoji { font-size: 18px; }
+}
+
+@media (min-width: 500px) and (max-width: 1100px) and (max-height: 620px) and (orientation: landscape) {
+  .ludo-body[data-screen="game"] {
+    padding-top: 0; height: 100dvh; min-height: 0; overflow: clip;
+  }
+  .ludo-body[data-screen="game"] > .nav { visibility: hidden; }
+  .ludo-body[data-screen="game"] > :is(.ludo-header, .site-menu-float) { display: none; }
+  .ludo-body[data-screen="game"] > .net-banner { position: fixed; inset: 0 0 auto; }
+  .ludo-body[data-screen="game"] .ludo-page { overflow: clip; }
+  .ludo-body[data-screen="game"] main.ludo-inner {
+    padding: calc(8px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right))
+      calc(8px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+  }
+  .game-layout {
+    --match-pod-height: 48px;
+    --match-lane-min: 146px;
+    --match-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    --between-pods: calc(var(--match-pod-height) + 6px);
+    position: relative; height: var(--match-height); gap: 0; align-items: stretch;
+    grid-template-columns: minmax(0, 1fr) min(var(--match-height), calc(100% - 2 * var(--match-lane-min))) minmax(0, 1fr);
+  }
+  /* The renderer spans all lanes so its corner pods and effects share one stage. */
+  .game-layout .board-col { position: absolute; inset: 0; pointer-events: none; }
+  .game-layout .board-host { width: 100%; height: 100%; min-height: 0; }
+  .game-layout .lr-board { pointer-events: auto; }
+  .game-side { display: contents; }
+  .game-activity, .play-dock {
+    grid-row: 1; margin-block: var(--between-pods);
+    min-height: 0; min-width: 0; height: auto;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .game-activity {
+    grid-column: 1; margin-inline-end: 8px;
+    overflow: auto; scrollbar-width: thin;
+  }
+  .game-activity > .log-card { padding: 8px; }
+  .game-activity .power-help { margin: 0; flex: none; }
+  .game-activity .power-help-sum { padding: 6px 8px; min-height: 36px; font-size: 12px; }
+  .game-activity .power-list { grid-template-columns: 1fr; padding: 0 6px 6px; }
+  .game-activity .power-item { padding: 6px; }
+  .game-activity:has(.social-chat[open], > .social-popover:not([hidden])) > .power-help { display: none; }
+  .game-activity > .game-chat-slot:has(.social-chat[open]) { flex: 1; }
+  .ludo-body .game-chat-slot .social-chat { height: min(100%, 220px); }
+  .ludo-body .game-chat-slot .social-chat[data-expanded] { height: 100%; }
+  .ludo-body .game-activity > .social-popover { inset: 0; }
+  .ludo-body .game-activity .social-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .play-dock {
+    grid-column: 3; margin-inline-start: 8px;
+    overflow: auto; scrollbar-width: thin;
+  }
+  .play-dock .turn-card { grid-template-columns: minmax(0, 1fr); padding: 6px; gap: 6px; }
+  .play-dock .turn-row { gap: 4px; }
+  .play-dock .turn-dot { width: 8px; height: 8px; }
+  .play-dock .turn-title { font-size: 14px; }
+  .play-dock .turn-sub { font-size: 11px; min-height: 0; }
+  .play-dock .turn-clock { min-width: 30px; padding: 2px 4px; font-size: 12px; }
+  .play-dock .act-roll { min-height: 44px !important; }
+  .play-dock :is(.act-roll kbd, .choose-label) { display: none; }
+  .play-dock .power-card { padding: 5px; }
+  .play-dock .power-card .card-head { margin-bottom: 3px; }
+  .play-dock .power-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .play-dock .power-slot {
+    min-height: 40px; padding: 3px; gap: 1px; flex-direction: column; justify-content: center;
+  }
+  .play-dock .power-slot .pw-icon { width: 22px; height: 22px; font-size: 14px; }
+  .play-dock .power-slot .pw-icon img { width: 18px; height: 18px; }
+  .play-dock .power-slot-text { max-width: 100%; }
+  .play-dock .power-slot-name { font-size: 10px; }
+  .play-dock .power-slot-desc { display: none; }
+  .play-dock .tools-card {
+    order: -1; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 3px; gap: 2px;
+  }
+  .play-dock .tool-btn { min-width: 0; min-height: 36px; padding: 3px 1px; font-size: 15px; }
+  .play-dock .tool-label { font-size: 9px; }
+  .play-dock .target-bar { padding: 6px; gap: 4px; }
+}
+
+@media (min-width: 500px) and (max-width: 1100px) and (max-height: 440px) and (orientation: landscape) {
+  .play-dock { gap: 4px; }
+  .play-dock .turn-card { gap: 4px; }
+  .play-dock .turn-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .play-dock .tool-label { white-space: nowrap; }
+  .play-dock .power-card { padding: 3px; }
+  .play-dock .power-card .card-head { margin-bottom: 2px; line-height: 1; }
+  .play-dock .power-slot { flex-direction: row; min-height: 34px; padding-block: 2px; gap: 3px; }
+  .play-dock .power-slot .pw-icon { flex: none; }
+  .play-dock .power-slot.empty .power-slot-text {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
+  }
+}
+

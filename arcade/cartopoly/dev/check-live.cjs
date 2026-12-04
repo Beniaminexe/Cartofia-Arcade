@@ -512,6 +512,7 @@ async function social(alice, bob, room) {
   await bob.click('[data-social="chat"]');
   await input(alice, '#table-chat [name="message"]', literal);
   let mark = bob.messages.length;
+  let senderMark = alice.messages.length;
   await alice.click('#table-chat button[type="submit"]');
   const chat = await waitMessage(bob, (message) => message.type === 'chat' && message.name === 'Alice' && message.text === literal,
     'plain text chat to Bob', mark);
@@ -521,6 +522,9 @@ async function social(alice, bob, room) {
   const line = await bob.wait(`Array.from(document.querySelectorAll('.social-line-text')).find(node =>
     node.textContent === ${JSON.stringify(literal)})?.outerHTML`, 'rendered plain text chat');
   assert.ok(line.includes('&lt;strong&gt;'));
+  await waitMessage(alice, message => message.type === 'chat' && message.text === literal, 'plain text chat echoed to Alice', senderMark);
+  await alice.wait(`[...document.querySelectorAll('.social-line-text')].some(node =>
+    node.textContent === ${JSON.stringify(literal)} && !node.children.length)`, 'plain text chat rendered for Alice');
   for (const [page, text] of [[bob, 'Anyone saving up for a Sprout?'], [alice, 'I’m keeping some gold for rent.']]) {
     if (page === alice) await delay(1500);
     await input(page, '#table-chat [name="message"]', text);
@@ -536,6 +540,7 @@ async function social(alice, bob, room) {
     await settleBoard(bob, width, height);
     await pickTheme(bob, theme);
     await bob.click('[data-social="chat"]');
+    await bob.evaluate("document.querySelector('#table-chat').scrollIntoView({ block: 'nearest', behavior: 'instant' })");
     await assertPanel(bob, '#table-chat', theme);
     assert.equal(await bob.evaluate('document.querySelectorAll(".social-line[data-event]").length'), 1);
     await save(bob, `v3/chat-open-${theme}-${width}x${height}`);
@@ -545,6 +550,7 @@ async function social(alice, bob, room) {
 
   await alice.click('[data-social="emotes"]');
   mark = bob.messages.length;
+  senderMark = alice.messages.length;
   await alice.click('.social-choice[aria-label="Celebrate"]');
   await waitMessage(bob, (message) => message.type === 'emote' && message.seat === room.you_seat && message.emote === '🎉',
     'emote from Alice at Bob’s browser', mark);
@@ -552,11 +558,16 @@ async function social(alice, bob, room) {
     'emote in Table chat', mark);
   await bob.wait(`Array.from(document.querySelectorAll('.social-reaction')).some(node =>
     parseFloat(getComputedStyle(node).opacity) > .8)`, 'rendered emote');
+  await waitMessage(alice, message => message.type === 'emote' && message.emote === '🎉', 'emote echoed to Alice', senderMark);
+  await alice.wait(`[...document.querySelectorAll('.social-reaction')].some(node =>
+    node.textContent === '🎉' && +getComputedStyle(node).opacity > .8)`, 'rendered emote for Alice');
   await save(bob, 'emote-1280x800');
+  await alice.click('[data-social="close-chat"]');
 
   const bobSeat = latest(bob, matchView).you_seat;
   await alice.click(`[data-social-target="${bobSeat}"]`);
   mark = bob.messages.length;
+  senderMark = alice.messages.length;
   await alice.click('.social-choice[data-item="tomato"]');
   await waitMessage(bob, (message) => message.type === 'throw' && message.item === 'tomato' && message.target_seat === bobSeat,
     'throwable at Bob’s seat', mark);
@@ -564,6 +575,10 @@ async function social(alice, bob, room) {
     'throw in Table chat', mark);
   await bob.wait(`Array.from(document.querySelectorAll('.throwables-splat')).some(node =>
     parseFloat(getComputedStyle(node).opacity) > .8)`, 'rendered throwable impact');
+  await waitMessage(alice, message => message.type === 'throw' && message.item === 'tomato',
+    'throw echoed to Alice', senderMark);
+  await alice.wait(`[...document.querySelectorAll('.throwables-splat')].some(node =>
+    +getComputedStyle(node).opacity > .8)`, 'rendered throwable impact for Alice');
   await save(bob, 'throwable-1280x800');
   await alice.wait(`!document.querySelector('.social-reaction, .throwables-effect')`, 'social effects cleared');
 }
@@ -1172,6 +1187,81 @@ async function checkHeaderChips(page) {
   console.log(`PASS desktop header: ${total} unclipped chip measurements across four viewports`);
 }
 
+async function checkChatBoard(page, seat) {
+  const sizes = [[390, 844], [360, 740], [412, 915], [915, 412], [844, 390], [740, 360], [667, 375],
+    [932, 430], [1024, 600], [1280, 800]];
+  const measure = () => page.evaluate(`(() => {
+    const chat = document.querySelector('#table-chat');
+    const picker = document.querySelector('#social-popover:not([hidden])');
+    const board = document.querySelector('#table-board').getBoundingClientRect();
+    const protectedControls = '#table-board, #dice, [data-social-piece="${seat}"], .turn button, .header-table-tools button';
+    const targets = [...document.querySelectorAll(protectedControls)].filter(node => node.checkVisibility());
+    const overlaps = [chat.open ? chat : null, picker].filter(Boolean).flatMap(panel => {
+      const a = panel.getBoundingClientRect();
+      return targets.filter(node => {
+        const b = node.getBoundingClientRect();
+        return Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      }).map(node => node.id || node.dataset.action || node.className);
+    });
+    return { rect: [board.x, board.y, board.width, board.height], overlaps, open: chat.open,
+      expanded: chat.hasAttribute('data-expanded'), picker: picker?.dataset.kind };
+  })()`);
+  const activate = selector => page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  for (const [width, height] of sizes) {
+    await settleBoard(page, width, height);
+    const dimensions = `${width}x${height}`;
+    const closed = await measure();
+    assert.equal(closed.open, false, `${dimensions} chat starts closed`);
+    await activate(await page.evaluate(`${visible('#chat-tab')}`) ? '#chat-tab' : '[data-social="chat"]');
+    const open = await measure();
+    assert.equal(open.open, true, `${dimensions} chat is open`);
+    const composer = await page.evaluate(`(() => {
+      const hit = ${hitTest};
+      return ['#table-chat input', '#table-chat button[type="submit"]'].map(selector =>
+        hit(document.querySelector(selector), undefined, true));
+    })()`);
+    assert.deepEqual(composer, [true, true], `${dimensions} chat input and Send are reachable`);
+    await activate('#table-chat .chat-expand');
+    const expanded = await measure();
+    assert.equal(expanded.expanded, true, `${dimensions} chat is expanded`);
+    await activate('.chat-emotes');
+    const picker = await measure();
+    assert.equal(picker.picker, 'emotes', `${dimensions} emote picker is open`);
+    await activate('#social-popover .close-button');
+    await activate('[data-social="close-chat"]');
+    const reclosed = await measure();
+    assert.equal(reclosed.open, false, `${dimensions} chat reclosed`);
+    const assertBoardRect = (reference, state, measurement) => {
+      assert.ok(measurement.rect.every((value, index) => Math.abs(value - reference.rect[index]) <= 1),
+        `${dimensions} ${state} moved or resized the board: ${reference.rect} → ${measurement.rect}`);
+      assert.deepEqual(measurement.overlaps, [], `${dimensions} ${state} overlaps the board or match controls`);
+    };
+    for (const [state, measurement] of Object.entries({ open, expanded, picker, reclosed })) {
+      assertBoardRect(closed, state, measurement);
+    }
+    if (width < height) {
+      await activate('[data-social="chat"]');
+      await activate('#table-chat .chat-expand');
+      await page.evaluate("scrollTo({ top: document.scrollingElement.scrollHeight, behavior: 'instant' })");
+      assert.ok(await page.evaluate('scrollY > 0'), `${dimensions} expanded chat allows scrolling`);
+      const atBottom = await measure();
+      await page.click('#table-chat .chat-expand');
+      await page.evaluate('new Promise(done => requestAnimationFrame(done))');
+      const collapsed = await measure();
+      assert.equal(collapsed.expanded, false);
+      assertBoardRect(atBottom, 'collapse at the bottom of the page', collapsed);
+      await page.click('[data-social="close-chat"]');
+      await page.evaluate('new Promise(done => requestAnimationFrame(done))');
+      const closedWhileScrolled = await measure();
+      assert.equal(closedWhileScrolled.open, false);
+      assertBoardRect(atBottom, 'close at the bottom of the page', closedWhileScrolled);
+    }
+    const size = ({ rect }) => rect.slice(2).map(value => value.toFixed(2)).join('x');
+    console.log(`PASS Cartopoly board ${dimensions}: closed ${size(closed)}, open ${size(open)}, expanded ${size(expanded)}, picker ${size(picker)}`);
+  }
+}
+
 async function phoneChat(origin, newPage) {
   const { host, friend } = await openTwoPlayerTable(origin, newPage);
   const [start] = await startTable(host, friend);
@@ -1186,6 +1276,7 @@ async function phoneChat(origin, newPage) {
     ...[0, 3000, 6000, 11000].map(ts => ({ seat: 1, name: 'Bob', text: 'Threw a tomato at Alice.', reaction: 'throw', ts })),
   ].map(line => ({ ...line, pawn: start.state.seats[line.seat].pawn }));
   await host.evaluate(`cartopolySocial.setHistory(${JSON.stringify(sample)})`);
+  await checkChatBoard(host, start.you_seat);
   await settleBoard(host, 390, 844);
   await host.click(openChat);
   const portrait = await host.evaluate(`(() => {
@@ -1212,6 +1303,7 @@ async function phoneChat(origin, newPage) {
   assert.equal(portrait.font, '13px');
   assert.equal(portrait.continued, 'See you at Harvest.');
   assert.deepEqual(portrait.lines.slice(-3), ['🎉', '🍅 → Alice ×3', '🍅 → Alice']);
+  await host.evaluate("document.querySelector('#table-chat').scrollIntoView({ block: 'nearest', behavior: 'instant' })");
   await save(host, 'game/chat-phone-390x844');
   assert.equal(await host.evaluate(visible('#chat-limit')), false);
   await input(host, field, 'a'.repeat(151));
@@ -1228,15 +1320,17 @@ async function phoneChat(origin, newPage) {
   await host.wait(`!document.querySelector('${chat}').open`, 'swipe closes compact chat');
   await host.click(openChat);
   const outside = await host.evaluate(`(() => {
-    const { left, top, height } = document.querySelector('#page-title').getBoundingClientRect();
-    return [left + 15, top + height / 2];
+    const dice = document.querySelector('#dice');
+    dice.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    const { left, top, width, height } = dice.getBoundingClientRect();
+    return [left + width / 2, top + height / 2];
   })()`);
   await tap(host, ...outside);
   await host.wait(`!document.querySelector('${chat}').open`, 'outside tap closes compact chat');
   await host.call('Emulation.setTouchEmulationEnabled', { enabled: false });
   await host.click(openChat);
   await host.click(closeChat);
-  console.log(`PASS portrait chat: ${portrait.height.toFixed(1)}px sheet, ${portrait.compose}px compose, ${portrait.reachable} top-half tiles and Roll reachable`);
+  console.log(`PASS portrait chat: ${portrait.height.toFixed(1)}px panel, ${portrait.compose}px compose, ${portrait.reachable} top-half tiles and Roll reachable`);
 
   await settleBoard(host, 915, 412);
   await host.click('#chat-tab');
@@ -1247,6 +1341,7 @@ async function phoneChat(origin, newPage) {
       chat.right <= sidebar.right && chat.top >= sidebar.top && chat.bottom <= sidebar.bottom,
       playersHidden: !document.querySelector('.players').checkVisibility(), roll: ${visible('.turn .roll')},
       tabs: ${visible('#players-tab')} && ${visible('#chat-tab')}, send: ${visible('#table-chat button[type="submit"]')},
+      emoteSize: [rect('.chat-emotes').width, rect('.chat-emotes').height],
       emotes: ${visible('.chat-emotes')} && rect('.chat-emotes').width >= 40 && rect('.chat-emotes').height >= 40 };
   })()`);
   assert.ok(landscape.clears && landscape.playersHidden && landscape.roll && landscape.tabs && landscape.send && landscape.emotes, JSON.stringify(landscape));

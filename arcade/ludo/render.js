@@ -400,17 +400,17 @@
     }
     showEmote(seat, emote) {
       const pod = this.pods[seat | 0];
-      if (!pod || !emote) return;
+      const item = typeof emote === 'string' ? window.SocialEmotes?.get(emote) : emote;
+      if (!pod || !item) return;
       const anchor = pod._p.emote;
-      const b = h('div', 'lr-emote');
-      b.textContent = String(emote).slice(0, 8);
-      anchor.innerHTML = '';
-      anchor.appendChild(b);
-      if (this.opts.sound) sfx('emote');
-      const life = 2400;
-      if (this.rm) { setTimeout(() => b.remove(), life); return; }
-      b.animate([{ transform: 'scale(.2) translateY(30%)', opacity: 0 }, { transform: 'scale(1.18)', opacity: 1, offset: 0.12 }, { transform: 'scale(1)', opacity: 1, offset: 0.2 }, { transform: 'scale(1) translateY(-8%)', opacity: 1, offset: 0.85 }, { transform: 'scale(.9) translateY(-30%)', opacity: 0 }], { duration: life, easing: 'ease-out', fill: 'forwards' }).finished.then(() => b.remove(), () => b.remove());
-      pod._p.avw.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12) rotate(-6deg)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' });
+      const bubble = h('div', 'lr-emote');
+      bubble.textContent = item.emoji;
+      anchor.replaceChildren(bubble);
+      if (this.opts.sound) sfx(item.sound);
+      const { pod: animation, avatar } = item.animation;
+      if (this.rm) { setTimeout(() => bubble.remove(), animation.duration); return; }
+      bubble.animate(animation.keyframes, animation).finished.then(() => bubble.remove(), () => bubble.remove());
+      pod._p.avw.animate(avatar.keyframes, avatar);
     }
     flash(text, kind, opts) {
       opts = opts || {};
@@ -621,6 +621,9 @@
       if (W < 40) return;
       const autoH = H < 80;
       if (autoH) H = Math.max(300, Math.min((window.innerHeight || 800) - 12, W * 1.42));
+      const hostStyle = getComputedStyle(host);
+      const sidePodHeight = parseFloat(hostStyle.getPropertyValue('--match-pod-height')) || 0;
+      const laneMin = parseFloat(hostStyle.getPropertyValue('--match-lane-min')) || 0;
       const g = 0.018;
       let Sp = Math.min(W, H / (1 + 2 * (0.13 + g)));
       let ph = Math.max(46, Sp * 0.13);
@@ -628,10 +631,13 @@
       let Sl = Math.min(H, W / (1 + 2 * (0.3 + g)));
       let pw = Math.max(136, Sl * 0.3);
       if (Sl + 2 * (pw + g * Sl) > W) Sl = Math.max(140, (W - 2 * pw) / (1 + 2 * g));
-      const land = Sl > Sp * 1.06;
-      const S = Math.floor(land ? Sl : Sp);
+      const land = sidePodHeight > 0 || Sl > Sp * 1.06;
+      const S = Math.floor(sidePodHeight ? Math.min(H, W - 2 * laneMin) : land ? Sl : Sp);
       let stageW, stageH, bx, by, podW, podH;
-      if (land) {
+      if (sidePodHeight) {
+        stageW = W; stageH = H; bx = (W - S) / 2; by = (H - S) / 2;
+        podW = bx - 8; podH = sidePodHeight;
+      } else if (land) {
         pw = Math.max(136, S * 0.3); podW = pw; podH = Math.min(S * 0.4, pw * 0.86);
         stageW = S + 2 * (pw + g * S); stageH = S; bx = pw + g * S; by = 0;
       } else {
@@ -647,17 +653,18 @@
       bs.left = Math.round(bx) + 'px'; bs.top = Math.round(by) + 'px'; bs.width = S + 'px'; bs.height = S + 'px';
       const fs = this.flashEl.style;
       fs.left = bs.left; fs.top = bs.top; fs.width = bs.width; fs.height = bs.height;
-      root.classList.toggle('lr-land', land);
-      root.classList.toggle('lr-port', !land);
+      const verticalPods = land && !sidePodHeight;
+      root.classList.toggle('lr-land', verticalPods);
+      root.classList.toggle('lr-port', !verticalPods);
       root.style.setProperty('--S', S + 'px');
       root.style.setProperty('--ph', podH.toFixed(1) + 'px');
       root.style.setProperty('--pw', podW.toFixed(1) + 'px');
-      const av = land ? Math.min(podW * 0.29, podH * 0.36) : podH * 0.78;
-      const ds = land ? Math.min(podW * 0.2, podH * 0.25) : podH * 0.56;
+      const av = verticalPods ? Math.min(podW * 0.29, podH * 0.36) : podH * 0.78;
+      const ds = verticalPods ? Math.min(podW * 0.2, podH * 0.25) : podH * 0.56;
       root.style.setProperty('--av', av.toFixed(1) + 'px');
       root.style.setProperty('--ds', ds.toFixed(1) + 'px');
       root.style.setProperty('--ds2', (ds * 0.84).toFixed(1) + 'px');
-      root.style.setProperty('--fs', clamp(land ? podW * 0.085 : podH * 0.25, 11, 17).toFixed(1) + 'px');
+      root.style.setProperty('--fs', clamp(verticalPods ? podW * 0.085 : podH * 0.25, 11, 17).toFixed(1) + 'px');
       this.L = { S: S, land: land, stageW: stageW, stageH: stageH, bx: Math.round(bx), by: Math.round(by), podW: podW, podH: podH,
         gx: Math.round(bx) + S * 16 / 632, gy: Math.round(by) + S * 16 / 632, cell: S * 600 / 632 / 15 };
       this._podBox = { podW: podW, podH: podH, stageW: stageW, stageH: stageH, S: S, land: land };
@@ -680,7 +687,7 @@
         const ps = pod.style;
         ps.width = Math.round(B.podW) + 'px'; ps.height = Math.round(B.podH) + 'px';
         ps.left = Math.round(right ? W - B.podW : 0) + 'px';
-        ps.top = Math.round(bottom ? (B.land ? B.S : B.stageH) - B.podH : 0) + 'px';
+        ps.top = Math.round(bottom ? B.stageH - B.podH : 0) + 'px';
       }
     }
 

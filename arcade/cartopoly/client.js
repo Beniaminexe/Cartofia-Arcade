@@ -760,8 +760,7 @@ const cartopolyClient = (() => {
         break;
       case 'emote':
         if (view || room) {
-          cartopolySocial.receiveEmote(message.seat, message.emote);
-          cartopolySfx.play('emote', { level: soundLevel(message.seat) });
+          cartopolySocial.receiveEmote(message.seat, message.emote, soundLevel(message.seat));
         }
         break;
       case 'throw':
