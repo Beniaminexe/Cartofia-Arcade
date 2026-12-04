@@ -95,6 +95,15 @@ def make_app(fast=False, seed=None, animation_scale=1, harvest_fixture=None, lud
     from profile_routes import _ensure_profile
 
     configure_cartopoly(fast, seed, animation_scale, harvest_fixture)
+    if grace := os.environ.get("CARTOPOLY_DEV_LOBBY_GRACE_SECONDS"):
+        from cartopoly import server as cartopoly_server
+        from ludo import server as ludo_server
+
+        seconds = int(grace)
+        if seconds <= 0:
+            raise ValueError("CARTOPOLY_DEV_LOBBY_GRACE_SECONDS must be positive")
+        cartopoly_server.LOBBY_GRACE_SECONDS = seconds
+        ludo_server.manager.lobby_grace_seconds = seconds
     static_app = Flask(__name__, static_folder=None)
     for app in (api_app, static_app):
         app.config["TRUSTED_HOSTS"] = ["127.0.0.1", "localhost"]

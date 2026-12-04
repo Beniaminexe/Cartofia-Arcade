@@ -830,6 +830,18 @@ const cartopolyClient = (() => {
     });
   }
 
+  function reconnectOnReturn() {
+    if (socket?.readyState === WebSocket.OPEN) {
+      if (Date.now() - lastFrame <= 40000) {
+        raw({ type: 'ping' });
+        return;
+      }
+      socket.close();
+    }
+    clearTimeout(retryTimer);
+    connect();
+  }
+
   function setGuestName(name) {
     if (currentScreen !== 'home' || !identity?.guest) return;
     guestName = name;
@@ -937,9 +949,10 @@ const cartopolyClient = (() => {
       if (Date.now() - lastFrame > 40000) socket.close();
       else raw({ type: 'ping' });
     }, 10000);
-    window.addEventListener('online', () => {
-      clearTimeout(retryTimer);
-      if (!socket || socket.readyState >= WebSocket.CLOSING) connect();
+    window.addEventListener('online', reconnectOnReturn);
+    window.addEventListener('pageshow', reconnectOnReturn);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) reconnectOnReturn();
     });
   }
 

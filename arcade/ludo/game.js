@@ -56,6 +56,7 @@
     not_host: "Only the host can do that.",
     seat_taken: "Someone just took that seat.",
     cannot_start: "Need at least 2 players, and everyone ready.",
+    players_disconnected: "Wait for the seated players to reconnect.",
     rate_limited: "Slow down a little!",
     server_error: "Something went wrong on the server. Try again.",
     hello_required: "Still connecting — try again in a second.",
@@ -698,7 +699,8 @@
           h("span", { class: "seat-kind", text: isBot ? "Bot" : s.kind === "guest" ? "Guest" : ("@" + (s.username || "player")) })));
         const hostSeat = i === r.host_seat;
         const ready = isBot || hostSeat || !!s.ready;
-        bodyEl.appendChild(h("span", { class: "ready-pill " + (ready ? "on" : "off"), text: ready ? "Ready" : "Not ready" }));
+        bodyEl.appendChild(h("span", { class: "ready-pill " + (ready && !s.reconnecting ? "on" : "off"),
+          text: s.reconnecting ? "Reconnecting…" : ready ? "Ready" : "Not ready" }));
       } else if (reserved.includes(i)) {
         bodyEl.appendChild(h("span", { class: "seat-avatar empty", "aria-hidden": "true", text: "⏳" }));
         bodyEl.appendChild(h("div", { class: "seat-who" },
@@ -733,7 +735,9 @@
     dom.btnStart.classList.toggle("hidden", !isHost);
     dom.btnStart.disabled = !r.can_start;
     let hint;
-    if (isHost) {
+    if (seats.some((s) => s?.reconnecting)) {
+      hint = FRIENDLY_ERRORS.players_disconnected;
+    } else if (isHost) {
       if (r.can_start) hint = "Everyone’s ready — start whenever you like.";
       else if (occupied < 2) hint = "You need at least 2 players. Share the invite link or add a bot.";
       else hint = "Waiting for the other players to press Ready.";
@@ -751,12 +755,19 @@
   });
   dom.btnStart.addEventListener("click", () => { app.awaiting = "match"; send({ type: "start" }); });
   dom.btnLeaveLobby.addEventListener("click", () => {
-    send({ type: "leave" });
+    net.leavingLobby = true;
+    net.outbox.length = 0;
+    // Keep the credential in this page until the server can acknowledge the leave.
+    ssDel(SS_RESUME);
     app.room = null;
     app.intent = null;
     clearChat();
     setRoomParam(null);
     showScreen("home");
+    app.awaiting = "lobby";
+    renderPlayButtons();
+    if (net.welcomed && !net.resuming && net.ws?.readyState === WebSocket.OPEN) rawSend(net.ws, { type: "leave" });
+    else connect();
   });
   dom.btnCopyInvite.addEventListener("click", async () => {
     const url = dom.inviteLink.value;
@@ -787,14 +798,22 @@
   const net = {
     ws: null, state: "idle", welcomed: false, outbox: [], attempt: 0,
     retryTimer: null, pingTimer: null, lastRx: 0, manualClose: false,
-    resuming: false, resumeTimer: null, helloName: "",
+    resuming: null, resumeTimer: null, helloName: "", leavingLobby: false,
   };
 
+  let savedResume = ssGet(SS_RESUME);
   function readResume() {
-    const r = ssGet(SS_RESUME);
-    return r && r.match_id && r.seat_token ? r : null;
+    const r = savedResume;
+    return r?.seat_token && (r.room_code || r.match_id) ? r : null;
   }
-  function clearResume() { ssDel(SS_RESUME); }
+  function saveResume(resume) {
+    savedResume = resume;
+    ssSet(SS_RESUME, resume);
+  }
+  function clearResume() {
+    savedResume = null;
+    ssDel(SS_RESUME);
+  }
 
   function needsConnection() {
     return app.screen === "queue" || app.screen === "lobby" || app.screen === "game"
@@ -809,8 +828,8 @@
     const show = net.state === "reconnecting" && (app.screen === "queue" || app.screen === "lobby" || app.screen === "game");
     dom.netBanner.classList.toggle("hidden", !show);
     dom.body.classList.toggle("is-reconnecting", show);
-    if (show) dom.netBannerText.textContent = app.screen === "game"
-      ? "Connection lost — reconnecting… a bot keeps your seat warm."
+    if (show) dom.netBannerText.textContent = app.screen === "lobby" ? "Reconnecting…"
+      : app.screen === "game" ? "Connection lost — reconnecting… a bot keeps your seat warm."
       : "Connection lost — reconnecting…";
   }
 
@@ -819,7 +838,9 @@
     clearTimeout(net.retryTimer);
     net.manualClose = false;
     net.welcomed = false;
-    setNetState(net.attempt > 0 ? "reconnecting" : "connecting");
+    clearTimeout(net.resumeTimer);
+    net.resuming = null;
+    setNetState(net.attempt > 0 || app.screen === "lobby" ? "reconnecting" : "connecting");
     let ws;
     try { ws = new WebSocket(WS_URL); } catch (_) { scheduleReconnect(); return; }
     net.ws = ws;
@@ -829,8 +850,9 @@
       const hello = { type: "hello", name: guestName() };
       const res = followingInvite ? null : readResume();
       if (res) {
-        hello.resume = { match_id: res.match_id, seat_token: res.seat_token };
-        net.resuming = true;
+        hello.resume = res.room_code ? { room_code: res.room_code, seat_token: res.seat_token }
+          : { match_id: res.match_id, seat_token: res.seat_token };
+        net.resuming = res.room_code ? "lobby" : "match";
       }
       net.helloName = hello.name;
       rawSend(ws, hello);
@@ -852,6 +874,8 @@
     if (net.ws !== ws) return;
     net.ws = null;
     net.welcomed = false;
+    clearTimeout(net.resumeTimer);
+    net.resuming = null;
     stopPing();
     if (net.manualClose) { setNetState("idle"); return; }
     if (needsConnection()) scheduleReconnect();
@@ -882,7 +906,7 @@
     try { ws.send(JSON.stringify(msg)); return true; } catch (_) { return false; }
   }
   function send(msg) {
-    if (net.welcomed && net.ws && net.ws.readyState === WebSocket.OPEN) {
+    if (net.welcomed && net.resuming !== "lobby" && net.ws?.readyState === WebSocket.OPEN) {
       if (rawSend(net.ws, msg)) return true;
     }
     net.outbox.push(msg);
@@ -910,11 +934,22 @@
   }
   function stopPing() { clearInterval(net.pingTimer); net.pingTimer = null; }
 
-  window.addEventListener("online", () => { if (!net.ws && needsConnection()) { net.attempt = Math.max(net.attempt, 1); connect(); } });
+  function reconnectOnReturn() {
+    if (!needsConnection()) return;
+    const ws = net.ws;
+    if (ws?.readyState === WebSocket.OPEN) {
+      if (Date.now() - net.lastRx <= STALE_MS) { rawSend(ws, { type: "ping" }); return; }
+      ws.close();
+    }
+    if (ws && ws.readyState >= WebSocket.CLOSING) onSocketClosed(ws);
+    connect();
+  }
+  window.addEventListener("online", reconnectOnReturn);
+  window.addEventListener("pageshow", reconnectOnReturn);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       document.title = baseTitle;
-      if (!net.ws && needsConnection()) connect();
+      reconnectOnReturn();
     }
   });
 
@@ -949,8 +984,9 @@
     net.welcomed = true;
     net.attempt = 0;
     app.welcome = m;
-    setNetState("open");
+    setNetState(net.resuming === "lobby" ? "reconnecting" : "open");
     if (m.user && app.auth === false) { app.auth = { username: m.user.username }; loadMyStats().then(renderAccount); }
+    if (net.leavingLobby && !net.resuming) { rawSend(net.ws, { type: "leave" }); return; }
 
     // Re-establish whatever we were doing before the drop.
     if (wasReconnect && !net.resuming) {
@@ -964,15 +1000,28 @@
     }
     if (net.resuming) {
       clearTimeout(net.resumeTimer);
-      net.resumeTimer = setTimeout(() => { if (net.resuming) resumeFailed(); }, 6000);
+      net.resumeTimer = setTimeout(() => {
+        if (net.resuming === "lobby" && net.ws) {
+          const ws = net.ws;
+          ws.close();
+          onSocketClosed(ws);
+        } else if (net.resuming) resumeFailed();
+      }, 6000);
     }
-    flushOutbox();
+    if (net.resuming !== "lobby") flushOutbox();
   }
 
   function resumeFailed(message) {
-    net.resuming = false;
+    const lobby = net.resuming === "lobby";
+    net.resuming = null;
     clearTimeout(net.resumeTimer);
     clearResume();
+    if (lobby) {
+      net.outbox.length = 0;
+      setNetState("open");
+      onRoomClosed({ reason: "resume_failed" });
+      return;
+    }
     if (app.screen === "game" || app.match) {
       if (!app.ended) toast(message || "That match has ended.", "info");
       if (!app.resultsShown) leaveMatchUI();
@@ -982,6 +1031,10 @@
 
   function onServerError(m) {
     const msg = FRIENDLY_ERRORS[m.code] || m.message || m.code || "Something went wrong.";
+    if (net.resuming === "lobby") {
+      if (m.code === "resume_failed") resumeFailed();
+      return;
+    }
     if (net.resuming) { resumeFailed(m.code === "resume_failed" ? null : msg); return; }
     if (app.again && ["not_in_match", "not_finished", "room_in_progress", "room_full", "busy"].includes(m.code)) { againFallback(m.code, msg); return; }
     if (SOCIAL_ERRORS.has(m.code)) {
@@ -1034,6 +1087,16 @@
   }
 
   function onRoomUpdate(m) {
+    const resumed = net.resuming === "lobby";
+    if (resumed) {
+      net.resuming = null;
+      clearTimeout(net.resumeTimer);
+      setNetState("open");
+    }
+    if (net.leavingLobby) {
+      if (resumed) rawSend(net.ws, { type: "leave" });
+      return;
+    }
     app.room = m;
     syncSocialPlayers();
     if (Array.isArray(m.chat_history)) setChatHistory(m.chat_history);
@@ -1052,19 +1115,25 @@
     clearAwaiting();
     // "Play again" from a room match creates a fresh room in the same mode.
     if (!app.intent || (app.intent.kind !== "join" && app.intent.kind !== "create")) app.intent = { kind: "join", code: m.code };
-    if (followingInvite) {
-      followingInvite = false;
-      clearResume();
-    }
+    if (m.seat_token) saveResume({ room_code: m.code, seat_token: m.seat_token });
+    else if (followingInvite) clearResume();
+    followingInvite = false;
     setRoomParam(m.code);
     if (app.screen !== "lobby") showScreen("lobby");
     renderLobby();
+    if (resumed) flushOutbox();
   }
 
   function onRoomClosed(m) {
     const code = String(m.reason || "");
+    if (net.leavingLobby) {
+      net.leavingLobby = false;
+      clearResume();
+      clearAwaiting();
+      return;
+    }
     if (code === "left") return; // ack of our own `leave`
-    if (code === "replaced") {
+    if (code === "replaced" && app.screen !== "lobby") {
       // This seat was resumed from another tab/device: don't fight over it.
       clearResume();
       if (app.screen === "game" && !app.resultsShown) { toast("This match is now open in another tab.", "info", 6000); leaveMatchUI(); }
@@ -1077,13 +1146,17 @@
       leaveMatchUI();
       return;
     }
+    if (readResume()?.room_code) clearResume();
     const reason = code === "stale" ? "inactive for too long" : code.replace(/_/g, " ");
     app.room = null;
     if (app.screen === "lobby" || app.screen === "queue") clearChat();
     app.roomAfterMatch = false;
     renderResultsActions();
     if (app.screen === "lobby" || app.screen === "queue") {
-      toast("Room closed" + (reason ? ": " + reason : "") + ".", "info");
+      const text = code === "resume_failed" ? "Room closed. Your seat could not be restored."
+        : code === "replaced" ? "This room is now open in another tab."
+        : "Room closed" + (reason ? ": " + reason : "") + ".";
+      toast(text, "info");
       setRoomParam(null);
       clearAwaiting();
       showScreen("home");
@@ -1092,16 +1165,17 @@
 
   function onMatchStart(m) {
     if (!m || !m.state) return;
+    if (net.leavingLobby) { rawSend(net.ws, { type: "leave" }); return; }
     const sameMatch = !!(app.match && app.match.match_id === m.match_id);
-    const resumed = net.resuming || sameMatch;
+    const resumed = net.resuming === "match" || sameMatch;
     const quiet = app.syncing && sameMatch;
     app.syncing = false;
-    net.resuming = false;
+    net.resuming = null;
     clearTimeout(net.resumeTimer);
     clearAwaiting();
     app.pendingRoom = null;
     const youSeat = num(m.you_seat != null ? m.you_seat : (m.you && m.you.seat), 0);
-    const token = m.seat_token || (readResume() || {}).seat_token || (app.match && app.match.seat_token);
+    const token = m.seat_token || (sameMatch && app.match.seat_token);
     const prevScope = muteScope();
     app.startState = m.state;
     clearAgain();
@@ -1114,7 +1188,8 @@
     syncSocialPlayers(m.state.seats);
     if (Array.isArray(m.chat_history)) setChatHistory(m.chat_history);
     else if (!sameMatch && !(app.room && app.screen === "lobby")) clearChat();
-    if (m.match_id && token) ssSet(SS_RESUME, { match_id: m.match_id, seat_token: token, you_seat: youSeat });
+    if (m.match_id && token) saveResume({ match_id: m.match_id, seat_token: token, you_seat: youSeat });
+    else if (readResume()?.room_code) clearResume();
     setRoomParam(null);
     app.gen += 1;
     anim.queue.length = 0;
@@ -2763,8 +2838,13 @@
     const joinParam = normCode(params.get("join"));
     const roomParam = joinParam || normCode(params.get("room"));
     const resume = readResume();
-    followingInvite = joinParam.length >= 4;
-    if (resume && !followingInvite) {
+    followingInvite = joinParam.length >= 4 || !!(resume?.room_code && roomParam && roomParam !== resume.room_code);
+    if (resume?.room_code && !followingInvite) {
+      app.room = { code: resume.room_code };
+      showScreen("lobby");
+      renderLobby();
+      connect();
+    } else if (resume?.match_id && !followingInvite) {
       // Reload mid-match: reconnect and ask the server to restore our seat.
       showScreen("game");
       dom.turnTitle.textContent = "Rejoining your match…";
