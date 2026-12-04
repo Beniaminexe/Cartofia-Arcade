@@ -1392,4 +1392,29 @@ Planned behaviour:
 - Same preset plus the new `vercel.json`: build succeeds, static output only (no functions), all 19 HTML pages and `cartofia-game.apk` present.
 - With `.vercelignore`: `src/`, `requirements.txt`, `templates/`, `Docs/`, `PROJECT_LOG.md`, `TODO.md`, `.github/`, `init_bot_structure.sh` absent from the output; no page references them.
 
+## 2026-12-04 - Mahjong Solitaire (1,000 levels, Cartofia tiles, account saving)
+
+**Summary**
+
+- New single-player game at `/arcade/mahjong/`: 1,000 seeded levels in 40 chapters, Relaxed or Timed (chosen before each level), stars, unlimited undo, hint, shuffle, and progress saved to the Cartofia account so it follows the player between phone, tablet and laptop.
+- Two tile sets: **Cartofia** (spuds, fries, potato sacks, Spud crew honours, potato blossoms, dressed-up seasonal spuds; default) and **Classic**. Every tile keeps a big corner index (3, 7, E…).
+
+**Details**
+
+- `arcade/mahjong/engine.js` (no DOM, also runs in Node): levels are built backwards from the full layout, so every deal is solvable. Boards up to 72 tiles use each face once, which makes them impossible to get stuck on. Bigger boards must reuse faces; for those, `tools/build-level-table.js` plays up to 36 candidate deals per level 40 times each with a random player and stores which candidate is closest to the level's "stuck" target (0% early, rising to 50% by level 1000) in `level-table.js`. Measured on fresh games: ~5% stuck for levels ≤150, ~25% for 151–500, ~40% for 501+.
+- **Re-run `node arcade/mahjong/tools/build-level-table.js` after any change to `engine.js` or `layouts.js`** (deals change); `tests/engine.test.js` fails when the table is stale.
+- Solver + hints: safe moves (a face's last two tiles) first, branching only on four-of-a-kind faces. Used for the hint, and for an optional "this board can't be finished any more — undo?" note after a move.
+- `layouts.js`: 31 layouts (16–144 tiles), each also mirrored. `tiles.js`: SVG sprite, symbols `#mj-<set>-<face>`.
+- Saving: localStorage first (works offline and for guests), synced through the API (`cartofia-api/mahjong_progress.py`). Guest progress is merged into the account on sign-in. A level in progress resumes after a reload on the same device.
+- Shared files: `assets/game-utils.js` and `assets/game-stats.js` list `mahjong` (stats modal + achievement toasts); arcade card + cover (`assets/games/mahjong.svg`, generated from the real tile art); profile/achievement pages know its name and colour.
+- Phones held sideways get a side-column layout so big boards use the full height (Turtle: 35px tiles on an 844×390 phone, 48px on a tablet, 57px on a laptop). Portrait phones show a "turn sideways" tip on wide boards.
+
+**Validation performed**
+
+- `node arcade/mahjong/tests/engine.test.js`: all 1,000 levels build deterministically (slowest 11 ms), valid tile sets, stored solutions clear every board, reshuffles keep the tiles and stay solvable, hint-guided play clears big boards, star rules.
+- Playwright on 390×844, 844×390, 360×640, 820×1180 and 1280×800 against the real API: level 1 cleared by clicking, win screen, server progress + arcade stats + achievement toast, hint/shuffle/undo, resume after reload, tile-set switch, a forced dead end (stuck note + no-moves dialog + shuffle), zero page errors.
+- `cartofia-api`: `python3 -m pytest tests/ -q` — 417 passed (new `tests/test_mahjong.py`).
+
+---
+
 *This log is updated as new milestones and design decisions are made.*
