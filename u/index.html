@@ -459,7 +459,7 @@ document.getElementById('activityMoreBtn').addEventListener('click', async () =>
 const GAME_ACCENT = {
   cartofia: '#7cc8ff', ludo: '#ffb54a', snake: '#8bd94a', chess: '#b08cff', 'brick-blitz': '#ff52a2',
   'bomber-raid': '#ff8c3a', minesweeper: '#9fb4d8', blackjack: '#2fc184', 'maze-chase': '#8c84ff',
-  'word-puzzle': '#f2c94c', zuma: '#2cc6b4',
+  'word-puzzle': '#f2c94c', zuma: '#2cc6b4', mahjong: '#4fc69b',
 };
 const GAME_ACCENT_FALLBACK = ['#8b6cff', '#ff6b4a', '#3ee6a6', '#ffd84a', '#7cc8ff'];
 let arcadeStats = null;
@@ -486,7 +486,7 @@ const GAME_ALIASES = { 'zuma-temple': 'zuma' };
 const GAME_NAMES = {
   'bomber-raid': 'Bomber Raid', blackjack: 'Blackjack', chess: 'Chess', snake: 'Snake',
   cartofia: 'Cartofia', zuma: 'Zuma Temple', minesweeper: 'Minesweeper', 'maze-chase': 'Maze Chase',
-  ludo: 'Ludo', 'word-puzzle': 'Word Puzzle', 'brick-blitz': 'Brick Blitz',
+  ludo: 'Ludo', 'word-puzzle': 'Word Puzzle', 'brick-blitz': 'Brick Blitz', mahjong: 'Mahjong Solitaire',
 };
 function gameSlug(g) { g = String(g || '').toLowerCase(); return GAME_ALIASES[g] || g; }
 function gameName(g) { const s = gameSlug(g); return GAME_NAMES[s] || (s ? s.replace(/-/g, ' ') : 'a game'); }

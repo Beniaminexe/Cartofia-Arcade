@@ -11,7 +11,7 @@
 (function () {
   "use strict";
   var GAMES = ["snake", "minesweeper", "bomber-raid", "word-puzzle", "maze-chase",
-               "blackjack", "zuma", "chess", "brick-blitz"];
+               "blackjack", "zuma", "chess", "brick-blitz", "mahjong"];
   var m = location.pathname.match(/\/arcade\/([^\/?#]+)/);
   var slug = m ? m[1].toLowerCase() : "";
   if (GAMES.indexOf(slug) < 0) return;
