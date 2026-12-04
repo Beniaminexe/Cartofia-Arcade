@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <defs>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#c4deff"/><stop offset=".43" stop-color="#3f62db"/><stop offset="1" stop-color="#202753"/>
+    </linearGradient>
+    <linearGradient id="steel" x1=".21" y1=".08" x2=".61" y2="1">
+      <stop stop-color="#9bc4ff"/><stop offset=".52" stop-color="#5277ed"/><stop offset="1" stop-color="#292d73"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".7" y2="1">
+      <stop stop-color="#f0fcff"/><stop offset=".5" stop-color="#a6e0fa"/><stop offset="1" stop-color="#5978bb"/>
+    </linearGradient>
+    <radialGradient id="tire" cx=".29" cy=".28" r=".82">
+      <stop stop-color="#5f667d"/><stop offset=".46" stop-color="#292c48"/><stop offset="1" stop-color="#121526"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="48" cy="86" rx="39" ry="7" fill="#110c20" opacity=".32"/>
+  <path d="M15 46c-9 6-12 20-5 28-7 6-5 12 0 15 15 7 62 7 76 0 6-3 8-11 0-16l1-28c0-5-7-8-14-8V23c0-3-10-3-10 0v14h-6l-9-19c-2-4-6-5-11-5H22c-5 0-8 4-8 9l1 24Z"
+    fill="#e7f0ff" stroke="#e7f0ff" stroke-width="4.5" stroke-linejoin="round"/>
+  <path d="M9 78h78v6c0 12-78 12-78 0z" fill="url(#rim)" stroke="#23294e" stroke-width="2.6"/>
+  <ellipse cx="48" cy="78" rx="39" ry="9" fill="#5a81ea" stroke="#23294e" stroke-width="2.6"/>
+  <path d="M17 77q31-12 62 0" fill="none" stroke="#ceddff" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M64 43V22q0-3 4-3 5 0 5 3v21" fill="#5c647d" stroke="#282940" stroke-width="2.8"/>
+  <path d="M14 45V24c0-7 3-11 10-11h14c6 0 9 2 11 6l10 21h18c6 0 10 4 10 8v14l-7 5H16Z"
+    fill="url(#steel)" stroke="#202742" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M23 21h15c3 0 4 2 5 4l6 14H22V24q0-3 1-3Z" fill="url(#glass)" stroke="#2d4080" stroke-width="2.1"/>
+  <path d="m26 23 8-1-8 13z" fill="#fff" opacity=".7"/>
+  <path d="M58 45h18m2 6v6m-5-6v6" fill="none" stroke="#d9e9ff" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="27" cy="62" r="20" fill="url(#tire)" stroke="#17182b" stroke-width="2.8"/>
+  <circle cx="72" cy="67" r="15" fill="url(#tire)" stroke="#17182b" stroke-width="2.8"/>
+  <path d="M13 59a15 15 0 0 1 16-12m34 15a10 10 0 0 1 12-5" fill="none" stroke="#a9b5cd" stroke-width="2.5" opacity=".68" stroke-linecap="round"/>
+  <circle cx="27" cy="62" r="10" fill="url(#steel)" stroke="#96b6fc" stroke-width="1.8"/>
+  <circle cx="72" cy="67" r="7" fill="url(#steel)" stroke="#96b6fc" stroke-width="1.8"/>
+  <path d="M22 62h10m-5-5v10m41 0h8m-4-4v8" stroke="#203278" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

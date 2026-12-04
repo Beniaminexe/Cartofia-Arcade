@@ -32,6 +32,11 @@ const cartopolyPawnSkins = (() => {
     }),
     classic: svgSkin('Classic', 'classic', { visibleHeight: .927 }),
     counters: svgSkin('Counters', 'counters', { ratio: 1 }),
+    // The first pawn art (2 Dec 2026), brought back by request. Square 96x96 drawings.
+    original: svgSkin('Original', 'original', {
+      ratio: 1,
+      visibleHeight: { sprout: .965, wedge: .956, fries: .994, sack: .981, tractor: .887, crown: .983 },
+    }),
   };
   const isSkin = (id) => Object.hasOwn(skins, id);
   const preview = new URLSearchParams(location.search).get('pawns');
