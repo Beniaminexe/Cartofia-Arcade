@@ -24,6 +24,10 @@ const cartopolyGame = (() => {
   let pieces;
   let sale;
   let roll;
+  let bonusRolls = 0;
+  let bonusTurn;
+  let doubles;
+  let playerOut = false;
   let cards = {};
   let history = [];
   let active;
@@ -46,8 +50,9 @@ const cartopolyGame = (() => {
   const names = (seat) => state?.seats[seat]?.name || 'Bank';
   const nameSlot = (seat) => `<span class="pawn-name" data-seat-name="${seat}" style="${visuals.pawnStyle(players[seat])}"></span>`;
   const titleCase = (id) => id.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-  const has = (type) => view.you.legal_actions.some((action) => action.type === type);
-  const ownDecision = () => view.you_seat !== null && view.you_seat === state.decision_seat;
+  const legalActions = () => playerOut ? [] : view.you.legal_actions;
+  const has = (type) => legalActions().some((action) => action.type === type);
+  const ownDecision = () => !playerOut && view.you_seat !== null && view.you_seat === state.decision_seat;
   const button = (action, label, style = 'secondary', art = '', disabled = false) =>
     actionButton(action, label, style, art).replace('<button ',
       `<button ${disabled || playback && !['close', 'locate', 'help', 'history'].includes(action) ? 'disabled ' : ''}`);
@@ -55,7 +60,7 @@ const cartopolyGame = (() => {
     .replace('<button ', `<button aria-label="${label}" `)
     .replace(`>${label}</button>`, `><span class="full-label">${label}</span><span class="short-label" aria-hidden="true">${short}</span></button>`);
   const icon = (art) => `<span class="sheet-icon">${mark(art)}</span>`;
-  const ownLocation = () => visuals.locationText(spaces[players[view.you_seat]?.space]);
+  const ownLocation = () => playerOut ? '' : visuals.locationText(spaces[players[view.you_seat]?.space]);
 
   function paint(node, markup) {
     if (previousMarkup.get(node) === markup) return false;
@@ -93,7 +98,7 @@ const cartopolyGame = (() => {
   }
 
   function buildingAction(space, type) {
-    const action = view.you.legal_actions.find((legal) => legal.type === type && legal.group === space.rulesGroup);
+    const action = legalActions().find((legal) => legal.type === type && legal.group === space.rulesGroup);
     return action && buildingTile(action.group, type)?.index === space.index ? action : null;
   }
 
@@ -170,10 +175,10 @@ const cartopolyGame = (() => {
       if (!propertyGroups.has(space.rulesGroup)) propertyGroups.set(space.rulesGroup, []);
       propertyGroups.get(space.rulesGroup).push(space);
     }
-    if (buildMode && (buildMode.turn !== state.turn || state.phase === 'finished' || players[view.you_seat]?.resigned)) {
+    if (buildMode && (buildMode.turn !== state.turn || state.phase === 'finished' || playerOut)) {
       buildMode = undefined;
     }
-    groupNotices = state.phase === 'finished' ? [] : [...propertyGroups.keys()].filter((name) => {
+    groupNotices = playerOut || state.phase === 'finished' ? [] : [...propertyGroups.keys()].filter((name) => {
       if (!owns(propertyGroups.get(name), view.you_seat)) return false;
       return starting || groupNotices.includes(name) || previousSeat === view.you_seat && previous.has(name) &&
         !owns(previous.get(name), previousSeat);
@@ -221,7 +226,7 @@ const cartopolyGame = (() => {
       paint(focus, renderGroupNotice());
       return;
     }
-    const ownSpace = players[view.you_seat]?.space;
+    const ownSpace = playerOut ? null : players[view.you_seat]?.space;
     const inspecting = active?.type === 'property';
     const index = inspecting ? active.index : ownSpace ?? players[state.current_seat]?.space;
     const label = inspecting ? 'Inspecting' : ownSpace != null ? 'Your space' : 'Current space';
@@ -260,11 +265,12 @@ const cartopolyGame = (() => {
       }).join('');
     }
     const order = players.map((_, offset) => (state.current_seat + offset) % players.length);
-    const activeOrder = order.filter(index => !players[index].bankrupt);
+    const eliminated = (index) => players[index].bankrupt || playerOut && index === view.you_seat;
+    const activeOrder = order.filter(index => !eliminated(index));
     const next = activeOrder.find(index => index !== state.current_seat);
     const rows = new Map(Array.from(list.children, row => [Number(row.dataset.socialPlayer), row]));
     const displayOrder = state.phase === 'finished' ? players.map(({ index }) => index)
-      : [...activeOrder, ...order.filter(index => players[index].bankrupt)];
+      : [...activeOrder, ...order.filter(eliminated)];
     for (const [position, index] of displayOrder.entries()) {
       const row = rows.get(index);
       const previous = list.children[position];
@@ -277,7 +283,7 @@ const cartopolyGame = (() => {
     for (const [index, row] of rows) {
       const seat = state.seats[index];
       const player = players[index];
-      const isTurn = index === state.current_seat && state.phase !== 'finished';
+      const isTurn = index === state.current_seat && state.phase !== 'finished' && !eliminated(index);
       const isYou = index === view.you_seat;
       row.classList.toggle('is-active', isTurn);
       row.classList.toggle('is-you', isYou);
@@ -288,10 +294,10 @@ const cartopolyGame = (() => {
       location.textContent = isYou ? ownLocation() : '';
       location.hidden = !location.textContent;
       const locate = row.querySelector('.locate-avatar');
-      if (locate) locate.disabled = player.bankrupt;
+      if (locate) locate.disabled = eliminated(index);
       row.dataset.autopilot = String(seat.autopilot);
       row.dataset.connected = String(seat.connected);
-      row.dataset.bankrupt = String(player.bankrupt);
+      row.dataset.bankrupt = String(eliminated(index));
       const status = row.querySelector('.player-name small');
       status.textContent = seatStatus(seat, player);
       status.toggleAttribute('data-compact-hide', status.textContent === 'Bot' || status.textContent === 'You');
@@ -321,10 +327,11 @@ const cartopolyGame = (() => {
   }
 
   function mainAction() {
+    if (playerOut) return '';
     if (state.phase === 'buy') return button('buy_sheet', 'View purchase', ownDecision() ? 'primary' : 'secondary');
     if (state.phase === 'auction') return button('auction_sheet', 'View auction', ownDecision() ? 'primary' : 'secondary', 'auction');
     if (state.phase === 'trade') return button('trade_sheet', 'View trade', ownDecision() ? 'primary' : 'secondary', 'trade');
-    if (has('roll')) return button('roll', state.extra_roll ? 'Bonus roll' : 'Roll dice', 'primary roll', '', !online);
+    if (has('roll')) return button('roll', doublesNotice() ? 'Bonus roll' : 'Roll dice', 'primary roll', '', !online);
     if (has('end_turn')) return button('end_turn', 'End turn', 'primary turn-main', '', !online);
     if (state.phase === 'debt') return button('debt_sheet', 'View debt', ownDecision() ? 'primary' : 'secondary');
     return '';
@@ -333,7 +340,7 @@ const cartopolyGame = (() => {
   function turnTitle() {
     const seat = state.decision_seat;
     if (seat === null) return 'Match complete';
-    if (seat !== view.you_seat) return names(seat);
+    if (seat !== view.you_seat || playerOut) return names(seat);
     return ({ auction: 'Your bid', trade: 'Your response', debt: 'Your debt' })[state.phase] || 'Your turn';
   }
 
@@ -348,19 +355,44 @@ const cartopolyGame = (() => {
       case 'debt': return `Owes ${gold(state.debt.amount)}`;
       default:
         if (players[seat].compost !== null) return 'Roll doubles to leave the Compost';
-        if (state.extra_roll && state.phase === 'roll') return 'Doubles · roll again';
         return history[0] || (state.phase === 'roll' ? 'Ready to roll' : 'Manage titles or end the turn');
     }
   }
 
+  function recordDoubles(events) {
+    for (const [index, event] of events.entries()) {
+      if (event.type === 'turn_started') {
+        bonusRolls = event.bonus ? (event.turn === bonusTurn + 1 ? bonusRolls + 1 : 1) : 0;
+        bonusTurn = event.bonus ? event.turn : undefined;
+        if (!event.bonus) doubles = undefined;
+      } else if (event.type === 'rolled') {
+        const entered = events[index + 1];
+        // Only the third doubles sends the roller straight to the Compost before movement.
+        doubles = event.dice[0] === event.dice[1] ? {
+          seat: event.seat, count: bonusRolls + 1, third: entered?.type === 'compost_entered' && entered.seat === event.seat,
+        } : undefined;
+      }
+    }
+  }
+
+  function doublesNotice() {
+    if (!doubles || doubles.seat !== state.current_seat || state.phase === 'finished') return '';
+    if (doubles.third) return state.phase === 'roll' ? '' : '<strong>Third doubles: off to the Compost</strong>';
+    if (!state.extra_roll && !(state.phase === 'roll' && bonusTurn === state.turn)) return '';
+    const max = board.economy.doubles_limit - 1;
+    return `<strong>Doubles! Roll again</strong><span>${doubles.count} of ${max} bonus rolls</span>${
+      doubles.count === max ? '<span>A third doubles sends you to the Compost.</span>' : ''}`;
+  }
+
   function updateTurn() {
     const chair = players[state.decision_seat];
-    const takingOver = state.phase !== 'finished' && state.seats[view.you_seat]?.autopilot;
-    const canManage = view.you.legal_actions.some((action) => assets.has(action.type));
+    const takingOver = !playerOut && state.phase !== 'finished' && state.seats[view.you_seat]?.autopilot;
+    const hasPawn = !playerOut && players[view.you_seat]?.space != null;
+    const canManage = legalActions().some((action) => assets.has(action.type));
     const controls = [
-      players[view.you_seat]?.space != null ? compactButton('locate', 'Where am I?', 'Locate', 'secondary', 'compass') : '',
+      hasPawn ? compactButton('locate', 'Where am I?', 'Locate', 'secondary', 'compass') : '',
       has('pay_compost') ? button('pay_compost', `Pay ${gold(board.economy.compost_fee)} to leave`, 'secondary', '', !online) : '',
-      players[view.you_seat]?.space != null && state.phase !== 'finished'
+      hasPawn && state.phase !== 'finished'
         ? compactButton('assets', 'Manage titles', 'Titles', canManage ? 'secondary' : 'secondary landscape-only', 'grid') : '',
       takingOver ? button('reclaim', 'Reclaim seat', 'primary', '', !online) : '',
       history.length ? button('history', 'Activity', 'secondary') : ''
@@ -376,13 +408,19 @@ const cartopolyGame = (() => {
       <button type="button" class="board-help" data-action="help" aria-label="How to play and title groups" aria-haspopup="dialog">?</button></div>
       <progress class="turn-timer" id="turn-progress" max="45" value="0" aria-label="Decision time remaining"${state.deadline_ms === null ? ' hidden' : ''}></progress>
       <div class="turn-actions${has('build') ? ' can-build' : ''}">${dice}${mainAction()}${has('build') ? button('build_mode', 'Build', 'build-trigger', '', !online) : ''}
-        ${view.you.trade_targets.length ? button('trade', 'Trade', 'secondary turn-trade', 'trade', !online)
+        ${playerOut ? '' : view.you.trade_targets.length ? button('trade', 'Trade', 'secondary turn-trade', 'trade', !online)
           : view.you_seat !== null && state.phase !== 'finished' ? button('trade', 'Trade', 'secondary turn-trade landscape-only', 'trade', true) : ''}</div>
-      <p class="turn-note" id="turn-note"></p>${controls.length ? `<div class="turn-extra">${controls.join('')}</div>` : ''}`);
+      <p class="turn-note" id="turn-note"></p><div class="doubles-notice turn-doubles" role="status"></div>
+      ${controls.length ? `<div class="turn-extra">${controls.join('')}</div>` : ''}`);
     const heading = turn.querySelector('#turn-title');
     heading.textContent = turnTitle();
     heading.style.cssText = chair ? visuals.pawnStyle(chair) : '';
-    turn.querySelector('#turn-note').textContent = turnNote();
+    const notice = doublesNotice();
+    const note = turn.querySelector('#turn-note');
+    note.textContent = turnNote();
+    note.hidden = Boolean(notice);
+    paint(turn.querySelector('.turn-doubles'), notice);
+    paint(game.querySelector('.board-doubles'), !playerOut && doubles?.seat === view.you_seat ? notice : '');
     const location = turn.querySelector('.turn-location');
     location.textContent = ownLocation();
     location.hidden = !location.textContent;
@@ -527,7 +565,7 @@ const cartopolyGame = (() => {
   function renderProperty(index) {
     const space = spaces[index];
     const district = area(space);
-    const actions = view.you.legal_actions.filter((action) => assets.has(action.type) && action.space === index);
+    const actions = legalActions().filter((action) => assets.has(action.type) && action.space === index);
     const ownTitle = view.you_seat !== null && space.owner === view.you_seat && space.build_cost;
     const canBuild = ownTitle && Boolean(buildingAction(space, 'build'));
     const canSell = ownTitle && Boolean(buildingAction(space, 'sell'));
@@ -595,7 +633,7 @@ const cartopolyGame = (() => {
     return sheetHead('How to play', 'Cartopoly', icon('grid'), 'var(--lemon)') +
       `<div class="sheet-body">
         <ol class="help-steps">
-          <li><strong>Roll and move</strong><p>Roll two dice and move clockwise by the total. Reach or pass Harvest to collect ${gold(board.economy.harvest_payout)} at the standard rate. Doubles usually give you another roll.</p></li>
+          <li><strong>Roll and move</strong><p>Roll two dice and move clockwise by the total. Reach or pass Harvest to collect ${gold(board.economy.harvest_payout)} at the standard rate.</p><p>Outside the Compost, doubles can grant up to two bonus rolls in a turn. A third doubles sends you straight to the Compost.</p></li>
           <li><strong>Buy, collect rent and build</strong><p>Buy an available title when you land on it, or decline to send it to auction. Pay rent if another player owns the title and it’s clear.</p><p>Own a whole colour group to build. Tap Build.</p></li>
           <li><strong>Win the match</strong><p>The last player standing wins. At the round limit, remaining players compare cash, title values after mortgage costs, and building resale value. The highest net worth wins. Tied leaders share the win.</p></li>
         </ol>
@@ -621,7 +659,7 @@ const cartopolyGame = (() => {
   }
 
   function renderAssets(debt = false) {
-    const actions = view.you.legal_actions.filter((action) => assets.has(action.type));
+    const actions = legalActions().filter((action) => assets.has(action.type));
     const due = state.debt;
     const dueMessage = debt && due ? `<div class="readouts">${readout('Amount due', gold(due.amount))}</div>
       <div class="sheet-owner"><span>Pay to</span><strong>${person(due.creditor, 'Tofi’s Bank')}</strong></div>
@@ -845,6 +883,7 @@ const cartopolyGame = (() => {
   }
 
   function refreshDecision(events) {
+    if (playerOut) return;
     const previous = decisionKey;
     decisionKey = ({ buy: `buy:${state.turn}:${state.buy_space}`, auction: `auction:${state.auction?.space}:${state.decision_seat}`,
       trade: `trade:${view.seq}`, debt: `debt:${state.turn}` })[state.phase];
@@ -852,7 +891,6 @@ const cartopolyGame = (() => {
     const phaseSheets = { buy: 'buy', auction: 'auction', trade: 'trade', debt: 'debt', bankruptcy: 'debt' };
     const mode = phaseSheets[active?.type];
     if (mode && state.phase !== mode) closeSheet();
-    if (players[view.you_seat]?.resigned && ['assets', 'build-confirm', 'sell-building-confirm'].includes(active?.type)) closeSheet();
     if (active?.type === 'trade-editor' && (!draft || (draft.counter ? !view.you.can_counter_trade || draft.key !== decisionKey : !view.you.trade_targets.includes(draft.target)))) {
       draft = undefined;
       closeSheet();
@@ -971,8 +1009,9 @@ const cartopolyGame = (() => {
     }
   }
 
-  function render(message, publicBoard, events = [], starting = false, caughtUp = false) {
+  function render(message, publicBoard, events = [], starting = false, caughtUp = false, out = false) {
     if (view && view.match_id !== message.match_id) reset();
+    playerOut = out;
     const previousSeat = view?.you_seat;
     board = publicBoard;
     view = message;
@@ -1004,8 +1043,13 @@ const cartopolyGame = (() => {
       history = [...message.activity_history].reverse().map(describeEvent);
       cards = { ...message.latest_cards };
       roll = message.activity_history.findLast((event) => event.type === 'rolled');
+      [bonusRolls, bonusTurn, doubles] = [0, undefined, undefined];
+      recordDoubles(message.activity_history);
+      if (bonusTurn !== state.turn) bonusRolls = 0;
+      if (doubles && state.extra_roll) doubles.count = bonusRolls + 1;
     }
     absorb(events);
+    recordDoubles(events);
     if (!game?.isConnected) {
       pieces?.dispose();
       scene.innerHTML = `<div class="game">${visuals.stage(spaces, players)}
@@ -1032,6 +1076,7 @@ const cartopolyGame = (() => {
     game.dataset.phase = state.phase;
     game.dataset.seq = String(view.seq);
     game.toggleAttribute('data-playing', playback);
+    game.toggleAttribute('data-player-out', playerOut);
     if (caughtUp) {
       clearTimeout(noticeTimer);
       game.querySelector('.move-notice').hidden = true;
@@ -1041,7 +1086,7 @@ const cartopolyGame = (() => {
     pieces.update(spaces, players, view.you_seat, state.phase === 'finished' ? null : state.current_seat);
     updatePlayers();
     updateTurn();
-    if (players[view.you_seat]?.resigned) hidePieceCard();
+    if (playerOut) hidePieceCard();
     else if (view.you_seat !== null && !showFirstHelp(starting)) {
       if (starting) showPieceCard();
       if ((starting && view.you_seat === state.current_seat) ||
@@ -1053,6 +1098,20 @@ const cartopolyGame = (() => {
     drawSheet();
     updateClock();
     cartopolySocial.refresh();
+  }
+
+  function setPlayerOut() {
+    playerOut = true;
+    if (!game?.isConnected) return;
+    buildMode = undefined;
+    groupNotices = [];
+    draft = undefined;
+    game.setAttribute('data-player-out', '');
+    closeSheet(false);
+    hidePieceCard();
+    updateBoard();
+    updatePlayers();
+    updateTurn();
   }
 
   function setOnline(connected) {
@@ -1081,6 +1140,8 @@ const cartopolyGame = (() => {
     bidEntry = undefined;
     sale = undefined;
     roll = undefined;
+    [bonusRolls, bonusTurn, doubles] = [0, undefined, undefined];
+    playerOut = false;
     cards = {};
     history = [];
     squareKeys = [];
@@ -1091,7 +1152,7 @@ const cartopolyGame = (() => {
 
   document.addEventListener('click', (event) => {
     if (!game?.isConnected) return;
-    if (!event.target.closest('button') && event.target.closest('.game .player.is-you[data-bankrupt="false"]')) {
+    if (!playerOut && !event.target.closest('button') && event.target.closest('.game .player.is-you[data-bankrupt="false"]')) {
       pieces.locate();
       showPieceCard();
       return;
@@ -1099,6 +1160,7 @@ const cartopolyGame = (() => {
     const target = event.target.closest('button, .scrim');
     if (!target || target.disabled || (!game.contains(target) && !overlay.contains(target))) return;
     const { action, space, view: deck } = target.dataset;
+    if (playerOut && action && !['inspect', 'close', 'market', 'history', 'luck', 'pick', 'help'].includes(action)) return;
     if (space !== undefined) {
       const index = Number(space);
       if (!buildMode) setSheet('property', index, target);
@@ -1112,7 +1174,7 @@ const cartopolyGame = (() => {
     if (deck === 'luck' || deck === 'pick') { setSheet(deck, undefined, target); return; }
     switch (action) {
       case 'inspect': setSheet('property', Number(target.dataset.inspect), target); break;
-      case 'build_mode': setBuildMode(view.you.legal_actions.find((legal) => legal.type === 'build')?.group); break;
+      case 'build_mode': setBuildMode(legalActions().find((legal) => legal.type === 'build')?.group); break;
       case 'build_now': {
         const group = groupNotices.shift();
         setBuildMode(group);
@@ -1169,7 +1231,7 @@ const cartopolyGame = (() => {
 
   sheet.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (!online || !view || playback) return;
+    if (!online || !view || playback || playerOut) return;
     const form = event.target;
     if (form.id === 'bid-form' && has('bid')) {
       cartopolyClient.action({ type: 'bid', amount: Number(form.elements.amount.value) });
@@ -1187,7 +1249,7 @@ const cartopolyGame = (() => {
     } else if (form.dataset.asset) {
       const space = spaces[Number(form.dataset.ref)];
       const type = form.dataset.asset;
-      const action = view.you.legal_actions.find((legal) => legal.type === type && (legal.space === space.index || legal.group === space.rulesGroup));
+      const action = legalActions().find((legal) => legal.type === type && (legal.space === space.index || legal.group === space.rulesGroup));
       if (action) cartopolyClient.action(form.elements.count ? { ...action, count: Number(form.elements.count.value) } : action);
     }
   });
@@ -1214,7 +1276,7 @@ const cartopolyGame = (() => {
   });
 
   window.setInterval(updateClock, 250);
-  return { render, play, setPlaying, reset, setOnline, describeEvent,
+  return { render, play, setPlaying, setPlayerOut, reset, setOnline, describeEvent,
     showHelp: (opener) => setSheet('help', undefined, opener),
     suspend: () => { hidePieceCard(); pieces?.dispose(); closeSheet(false); } };
 })();

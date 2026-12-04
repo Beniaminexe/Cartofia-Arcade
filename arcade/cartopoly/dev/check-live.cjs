@@ -58,7 +58,7 @@ async function input(page, selector, value) {
 }
 
 async function save(page, name) {
-  const batch = name.startsWith('game/');
+  const batch = name.startsWith('game/') || name.startsWith('site/');
   if (verifyOnly || (!batch && !name.startsWith('v3/') && !process.env.CARTOPOLY_SCREENSHOTS_DIR)) return;
   await page.evaluate('document.fonts.ready.then(() => true)');
   const path = join(batch && !process.env.CARTOPOLY_SCREENSHOTS_DIR ? join(shots, 'v4') : shots, `${name}.png`);
@@ -782,6 +782,11 @@ async function building(origin, newPage) {
   await host.wait(`document.querySelector('.group-complete-notice')?.textContent.includes(
     'You can now build. Rent is already doubled.')`, 'colour group completion notice');
   assert.match(await host.evaluate("document.querySelector('.group-complete-notice').textContent"), /You own all of Mash Quarter/);
+  for (const [width, height] of [[390, 844], [360, 780]]) {
+    await settleBoard(host, width, height);
+    assert.ok(await host.evaluate(`${visible(action('build_now'))} && ${visible(action('build_mode'))} && scrollY === 0`),
+      `Build controls are reachable without scrolling at ${width}x${height}`);
+  }
   await settleBoard(host, 1280, 800);
   await save(host, 'v3/group-complete-notice-1280x800');
   await host.click(action('build_now'));
@@ -929,6 +934,458 @@ async function resignAndRematch(origin, newPage) {
   assert.equal(rematch.code, start.code);
   assert.deepEqual(rematch.state.seats, start.state.seats);
   console.log('PASS resign confirmation, spectator chat and emotes, same-room rematch, lobby refresh and manual start');
+}
+
+async function resignDuringPlayback(origin, newPage) {
+  const page = await newPage();
+  await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `
+    const probe = window.resignProbe = { sends: 0, syncs: 0, toasts: [] };
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args);
+        this.addEventListener('message', ({ data }) => {
+          const message = JSON.parse(data);
+          if (!message.events?.some(event => event.type === 'resigned' && event.seat === message.you_seat)) return;
+          const confirmed = performance.now();
+          const resign = document.querySelector('#resign-match');
+          probe.playbackAtConfirmation = !!document.querySelector('.game[data-playing]');
+          probe.sheetAtConfirmation = !document.querySelector('#overlay').hidden;
+          const check = () => {
+            const out = document.querySelector('#match-meta').textContent.includes('You resigned');
+            const controls = document.querySelector('.turn-actions button, .turn-extra button:not([data-action="history"]), [data-action="build_now"]');
+            if (out && resign.hidden && !controls && document.querySelector('#overlay').hidden) {
+              probe.ms = performance.now() - confirmed;
+              probe.playbackAtFeedback = !!document.querySelector('.game[data-playing]');
+              resign.click();
+              this.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'error', code: 'wrong_player' }) }));
+            } else if (performance.now() - confirmed <= 300) requestAnimationFrame(check);
+          };
+          requestAnimationFrame(check);
+        });
+      }
+      send(data) {
+        const message = JSON.parse(data);
+        if (message.type === 'sync') probe.syncs++;
+        if (message.action?.type === 'resign' && ++probe.sends === 1) {
+          probe.playbackAtSend = !!document.querySelector('.game[data-playing]');
+          queueMicrotask(() => {
+            const resign = document.querySelector('#resign-match');
+            probe.pending = resign.disabled && resign.textContent === 'Resigning???' &&
+              document.querySelector('#match-meta').textContent.includes('Resigning???');
+            resign.click();
+            document.querySelector('.square[data-space="1"]').click();
+          });
+        }
+        super.send(data);
+      }
+    };
+    window.addEventListener('DOMContentLoaded', () => {
+      const error = document.querySelector('#game-error');
+      if (error) new MutationObserver(() => {
+        if (!error.hidden) probe.toasts.push(error.textContent.trim());
+      }).observe(error, { attributes: true, childList: true, subtree: true });
+    });
+  ` });
+  await login(page, origin, 'Playback Tester');
+  await createRoom(page);
+  await addBots(page, [1, 2]);
+  await page.evaluate(`cartopolyClient.send({ type: 'set_settings', preset: 'custom',
+    settings: { twist: 'classic', dealt_properties: 0, turn_timer: null, speed_die: false } })`);
+  await waitMessage(page, message => message.preset === 'custom', 'resignation fixture settings');
+  await page.click('#start-match');
+  const start = await waitMessage(page, message => message.type === 'match_start', 'bot starts the match');
+  assert.notEqual(start.state.current_seat, start.you_seat);
+  await assertBoard(page);
+  await dismissOnboarding(page);
+  await page.click('#table-options-toggle');
+  await page.click('#resign-match');
+  await page.wait(`document.querySelector('.game[data-playing]')`, 'bot roll playback');
+  await page.click('#resign-dialog [value="resign"]');
+  await waitMessage(page, event('resigned'), 'server confirms resignation');
+  const probe = await page.wait('window.resignProbe.ms !== undefined && window.resignProbe', 'resignation feedback by the next paint');
+  assert.ok(probe.playbackAtSend && probe.playbackAtConfirmation && probe.playbackAtFeedback && probe.sheetAtConfirmation, JSON.stringify(probe));
+  assert.ok(probe.ms <= 300 && probe.pending, JSON.stringify(probe));
+  assert.equal(probe.sends, 1, 'repeated taps send exactly one resignation');
+  assert.equal(probe.syncs, 1, 'out-of-game action rejection requests a sync');
+  assert.deepEqual(probe.toasts, []);
+  console.log(`PASS resign during bot playback: ${probe.ms.toFixed(1)}ms to visible feedback, ${probe.sends} request, ${probe.toasts.length} toasts`);
+}
+
+async function doublesFeedback(origin, newPage) {
+  const { host, friend } = await openTwoPlayerTable(origin, newPage);
+  await host.evaluate(`cartopolyClient.send({ type: 'set_settings', preset: 'custom',
+    settings: { twist: 'classic', dealt_properties: 0, turn_timer: null, speed_die: false } })`);
+  await waitMessage(friend, message => message.preset === 'custom', 'doubles fixture settings');
+  await friend.click('[data-ready="true"]');
+  const [start] = await startTable(host, friend);
+  assert.equal(start.state.current_seat, start.you_seat);
+  await checkHeaderChips(host);
+  let view = start;
+  for (const count of [1, 2, 3]) {
+    const mark = host.messages.length;
+    await host.click(action('roll'));
+    const rolled = await waitMessage(host, event('rolled'), `doubles roll ${count}`, mark);
+    const { dice } = rolled.events.find(({ type }) => type === 'rolled');
+    assert.equal(dice[0], dice[1]);
+    assert.equal(rolled.state.extra_roll, count < 3);
+    const copy = count === 3 ? ['Third doubles: off to the Compost'] : ['Doubles! Roll again', `${count} of 2 bonus rolls`];
+    if (count === 2) copy.push('A third doubles sends you to the Compost.');
+    await Promise.all([host, friend].map(page => page.wait(`JSON.stringify([...document.querySelector('.turn-doubles').children]
+      .map(node => node.textContent)) === ${JSON.stringify(JSON.stringify(copy))}`, `turn panel shows doubles ${count}`)));
+    assert.equal(await host.evaluate(`document.querySelector('.board-doubles').textContent`), copy.join(''));
+    assert.equal(await friend.evaluate(`document.querySelector('.board-doubles').textContent`), '');
+    if (count === 3) {
+      assert.deepEqual(rolled.events.map(({ type }) => type), ['rolled', 'compost_entered']);
+      break;
+    }
+    view = await playUntil([host, friend], host, { ...rolled, board: view.board }, `bonus roll ${count}`,
+      state => state.phase === 'roll' && state.current_seat === start.you_seat, 5);
+    await host.wait(`document.querySelector('[data-action="roll"]')?.textContent === 'Bonus roll'`, 'bonus roll button');
+    if (await host.evaluate(visible(close))) await host.click(close);
+    if (count === 2) {
+      for (const [width, height] of [[1280, 800], [915, 412]]) {
+        await settleBoard(host, width, height);
+        for (const selector of ['.board-doubles', '.turn-doubles', action('roll')]) {
+          assert.ok(await host.evaluate(visible(selector)), `${selector} at ${width}x${height}`);
+        }
+        await save(host, `game/doubles-banner-${width}x${height}`);
+      }
+      await settleBoard(host, 1280, 800);
+    }
+  }
+  console.log('PASS all three doubles outcomes on the roller and other player, 2 banner viewport checks');
+}
+
+async function achievementsFilters(origin, newPage) {
+  const page = await newPage();
+  await login(page, origin, 'Achievements Tester');
+  await page.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const left = '[data-direction="-1"]';
+  const right = '[data-direction="1"]';
+  const bar = '#achGameFilter';
+  const scrollLeft = `document.querySelector('${bar}').scrollLeft`;
+  const point = (game) => `(() => {
+    const chip = document.querySelector(${JSON.stringify(`${bar} [data-game="${game}"]`)});
+    const row = chip.parentElement.getBoundingClientRect();
+    const { left, right, top, height } = chip.getBoundingClientRect();
+    const x = Math.round((left + right) / 2), y = Math.round(top + height / 2);
+    return left >= row.left - 1 && right <= row.right + 1 && chip.contains(document.elementFromPoint(x, y)) ? { x, y } : false;
+  })()`;
+
+  for (const [width, height] of [[1456, 720], [1280, 800], [768, 1024], [390, 844]]) {
+    const size = `${width}x${height}`;
+    const narrow = width <= 900;
+    await page.resize(width, height, narrow);
+    await page.navigate(`${origin}/achievements/`);
+    await page.wait(`document.querySelectorAll('${bar} button').length > 8`, 'achievement game catalog');
+    await page.evaluate('document.fonts.ready.then(() => true)');
+    const games = await page.evaluate(`[...document.querySelectorAll('${bar} button')].map(chip => chip.dataset.game)`);
+    const rows = await page.evaluate(`new Set([...document.querySelectorAll('${bar} button')].map(chip => chip.offsetTop)).size`);
+    assert.equal(rows === 1, narrow, `${size} chip wrapping`);
+    if (width === 1456 || width === 390) await save(page, `site/achievements-${size}`);
+    if (narrow) {
+      assert.ok(await page.evaluate(`document.querySelector('.ach-game-viewport').hasAttribute('data-more-right')`));
+      assert.equal(await page.evaluate(point(games.at(-1))), false, `${size} last chip starts outside the row`);
+    }
+    for (const game of games) {
+      let hit = await page.evaluate(point(game));
+      for (let step = 0; narrow && !hit && step < games.length; step++) {
+        assert.equal(await page.evaluate(`document.querySelector('${right}').getAttribute('aria-disabled')`), 'false', `${size} needs another scroll for ${game}`);
+        await page.click(right);
+        hit = await page.evaluate(point(game));
+      }
+      assert.ok(hit, `${size} ${game} chip hit test`);
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await page.call('Input.dispatchMouseEvent', { type, ...hit, button: 'left', clickCount: 1 });
+      }
+      assert.equal(await page.evaluate(`document.querySelector('${bar} [aria-pressed="true"]').dataset.game`), game);
+    }
+    if (narrow) {
+      await page.wait(`document.querySelector('${right}').getAttribute('aria-disabled') === 'true'`, 'right scroll limit');
+      const end = await page.evaluate(scrollLeft);
+      await page.click(left);
+      const middle = await page.wait(`${scrollLeft} < ${end} && ${scrollLeft}`, 'left arrow moves the chips');
+      const at = await page.evaluate(`(() => { const r = document.querySelector('${bar}').getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+      for (const [deltaX, deltaY] of [[0, -100], [-100, 0]]) {
+        const before = await page.evaluate(scrollLeft);
+        await page.call('Input.dispatchMouseEvent', { type: 'mouseWheel', ...at, deltaX, deltaY });
+        await page.wait(`${scrollLeft} < ${before}`, deltaX ? 'horizontal trackpad scroll' : 'vertical mouse wheel scroll');
+      }
+      assert.ok(await page.evaluate(scrollLeft) < middle);
+      await page.evaluate(`document.querySelector('${bar} button').focus()`);
+      for (const game of games.slice(1)) {
+        await key(page, 'Tab', 9);
+        assert.equal(await page.evaluate('document.activeElement.dataset.game'), game);
+        assert.ok(await page.evaluate(point(game)), `${size} Tab reveals ${game}`);
+      }
+      await page.call('Emulation.setTouchEmulationEnabled', { enabled: true });
+      const touch = await page.evaluate(`(() => { const r = document.querySelector('${bar}').getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 3), y: Math.round(r.top + r.height / 2) }; })()`);
+      const beforeTouch = await page.evaluate(scrollLeft);
+      await page.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] });
+      for (const dx of [20, 45, 80, 120]) {
+        await page.call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touch.x + dx, y: touch.y }] });
+      }
+      await page.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.wait(`${scrollLeft} < ${beforeTouch}`, 'touch swipe scrolls the chip row');
+      await page.call('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
+    console.log(`PASS achievements ${size}: ${games.length} chip clicks via elementFromPoint, ${rows} row(s)`);
+  }
+}
+
+async function checkHeaderChips(page) {
+  let total = 0;
+  for (const [width, height] of [[1920, 1080], [1440, 900], [1366, 768], [1280, 720]]) {
+    await settleBoard(page, width, height);
+    const chips = await page.evaluate(`(() => {
+      const bar = document.querySelector('#match-meta');
+      const header = bar.closest('.page-head').getBoundingClientRect();
+      const box = bar.getBoundingClientRect();
+      return [...bar.querySelectorAll('.tag')].map(chip => {
+        const rect = chip.getBoundingClientRect();
+        return { text: chip.textContent, fits: chip.scrollWidth <= chip.clientWidth &&
+          [box, header].every(b => rect.left >= b.left && rect.right <= b.right && rect.top >= b.top && rect.bottom <= b.bottom) };
+      });
+    })()`);
+    assert.ok(chips.length >= 2 && chips.every(chip => chip.fits), `${width}x${height}: ${JSON.stringify(chips)}`);
+    total += chips.length;
+  }
+  await settleBoard(page, 1280, 800);
+  console.log(`PASS desktop header: ${total} unclipped chip measurements across four viewports`);
+}
+
+async function phoneChat(origin, newPage) {
+  const { host, friend } = await openTwoPlayerTable(origin, newPage);
+  await friend.click('[data-ready="true"]');
+  const [start] = await startTable(host, friend);
+  const chat = '#table-chat';
+  const field = `${chat} input`;
+  const closeChat = '[data-social="close-chat"]';
+  const openChat = '[data-social="chat"]';
+  const sample = [
+    { seat: 1, name: 'Bob', text: 'Good luck!' },
+    { seat: 1, name: 'Bob', text: 'See you at Harvest.' },
+    { seat: 0, name: 'Alice', text: '🎉', reaction: 'emote' },
+    ...[0, 3000, 6000, 11000].map(ts => ({ seat: 1, name: 'Bob', text: 'Threw a tomato at Alice.', reaction: 'throw', ts })),
+  ].map(line => ({ ...line, pawn: start.state.seats[line.seat].pawn }));
+  await host.evaluate(`cartopolySocial.setHistory(${JSON.stringify(sample)})`);
+  await settleBoard(host, 390, 844);
+  await host.click(openChat);
+  const portrait = await host.evaluate(`(() => {
+    const hit = ${hitTest};
+    const get = selector => document.querySelector(selector);
+    const bounds = node => node.getBoundingClientRect();
+    const board = bounds(get('.board'));
+    const topTiles = [...document.querySelectorAll('.board .square')].filter(tile => {
+      const r = bounds(tile);
+      return r.top + r.height / 2 < board.top + board.height / 2;
+    });
+    return { height: bounds(get('${chat}')).height, viewport: innerHeight, modal: get('${chat}').matches(':modal'),
+      topTiles: topTiles.length, reachable: topTiles.filter(tile => hit(tile)).length,
+      turn: hit(get('.turn .roll')), compose: bounds(get('.social-chat-form')).height,
+      heights: [...document.querySelectorAll('.social-line')].map(line => bounds(line).height),
+      gap: getComputedStyle(get('.social-chat-list')).rowGap, font: getComputedStyle(get('.social-line')).fontSize,
+      continued: get('.social-line[data-continued] .social-line-text')?.textContent,
+      lines: [...document.querySelectorAll('.social-line-text')].map(line => line.textContent) };
+  })()`);
+  assert.ok(!portrait.modal && portrait.height <= portrait.viewport * 0.4, JSON.stringify(portrait));
+  assert.ok(portrait.topTiles > 0 && portrait.topTiles === portrait.reachable && portrait.turn, JSON.stringify(portrait));
+  assert.ok(portrait.compose >= 38 && portrait.compose <= 43 && portrait.heights.every(height => height <= 20), JSON.stringify(portrait));
+  assert.equal(portrait.gap, '5px');
+  assert.equal(portrait.font, '13px');
+  assert.equal(portrait.continued, 'See you at Harvest.');
+  assert.deepEqual(portrait.lines.slice(-3), ['🎉', '🍅 → Alice ×3', '🍅 → Alice']);
+  await save(host, 'game/chat-phone-390x844');
+  assert.equal(await host.evaluate(visible('#chat-limit')), false);
+  await input(host, field, 'a'.repeat(151));
+  assert.equal(await host.evaluate(visible('#chat-limit')), true);
+  await input(host, field, '');
+  await host.click('.chat-expand');
+  assert.equal(await host.evaluate(`document.querySelector('${chat}').offsetHeight`), 633);
+  await host.click('.chat-expand');
+  await host.call('Emulation.setTouchEmulationEnabled', { enabled: true });
+  const y = await host.evaluate("Math.ceil(document.querySelector('.social-chat-head').getBoundingClientRect().top) + 12");
+  for (const [type, touchPoints] of [['touchStart', [{ x: 36, y }]], ['touchMove', [{ x: 38, y: y + 60 }]], ['touchEnd', []]]) {
+    await host.call('Input.dispatchTouchEvent', { type, touchPoints });
+  }
+  await host.wait(`!document.querySelector('${chat}').open`, 'swipe closes compact chat');
+  await host.click(openChat);
+  const outside = await host.evaluate(`(() => {
+    const { left, top, height } = document.querySelector('#page-title').getBoundingClientRect();
+    return [left + 15, top + height / 2];
+  })()`);
+  await tap(host, ...outside);
+  await host.wait(`!document.querySelector('${chat}').open`, 'outside tap closes compact chat');
+  await host.call('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await host.click(openChat);
+  await host.click(closeChat);
+  console.log(`PASS portrait chat: ${portrait.height.toFixed(1)}px sheet, ${portrait.compose}px compose, ${portrait.reachable} top-half tiles and Roll reachable`);
+
+  await settleBoard(host, 915, 412);
+  await host.click(openChat);
+  const landscape = await host.evaluate(`(() => {
+    const rect = selector => document.querySelector(selector).getBoundingClientRect();
+    const sidebar = rect('.game-sidebar'), chat = rect('${chat}'), board = rect('.board');
+    return { width: chat.width, height: chat.height, clears: chat.right <= board.left && chat.left >= sidebar.left &&
+      chat.right <= sidebar.right && chat.top >= sidebar.top && chat.bottom <= sidebar.bottom,
+      playersHidden: !document.querySelector('.players').checkVisibility(), roll: ${visible('.turn .roll')},
+      tabs: ${visible('#players-tab')} && ${visible('#chat-tab')}, send: ${visible('#table-chat button[type="submit"]')} };
+  })()`);
+  assert.ok(landscape.clears && landscape.playersHidden && landscape.roll && landscape.tabs && landscape.send, JSON.stringify(landscape));
+  await save(host, 'game/chat-phone-915x412');
+  await host.click('#players-tab');
+  assert.ok(await host.evaluate(visible('.players')));
+  assert.equal(await host.evaluate(visible(chat)), false);
+  await host.click('#chat-tab');
+  await host.click(closeChat);
+  console.log(`PASS landscape chat: ${Math.round(landscape.width)}×${Math.round(landscape.height)}px in left column, Players and Chat tabs`);
+}
+
+async function phonePages(origin, newPage) {
+  const host = await newPage();
+  await login(host, origin, 'ajba');
+  await pickTheme(host, 'spud-farm');
+  const surface = await host.evaluate('getComputedStyle(document.body).background');
+  assert.ok(!surface.includes('78, 122, 44'), 'Board theme does not colour the page');
+  const toast = '#game-error';
+  const expectError = async (page, code, mark) => {
+    const received = await waitFor(() => page.messages.slice(mark).find(message => message.code === code), code);
+    page.messages.splice(page.messages.indexOf(received), 1);
+  };
+  for (const [width, height] of [[390, 844], [915, 412], [667, 375], [1280, 800]]) {
+    await settleBoard(host, width, height);
+    for (const selector of ['#create-room', '#join-room input[name="code"]', '#join-room button', '.room-identity', '.room-help-link']) {
+      assert.ok(await host.evaluate(visible(selector)), `${width}x${height} home ${selector}`);
+    }
+    if (width !== 667) {
+      await save(host, `site/start-${width}x${height}`);
+      const mark = host.messages.length;
+      await host.evaluate(`cartopolyClient.send({type: 'join_room', code: 'ZZZZ'})`);
+      await expectError(host, 'room_not_found', mark);
+      await host.wait(visible('#dismiss-error'), 'unobstructed toast dismiss button');
+      const clearance = await host.evaluate(`(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const banner = rect('${toast}');
+        return { gap: banner.top - rect('#site-bar').bottom, bottom: banner.bottom,
+          title: rect('#page-title').top, viewport: innerHeight };
+      })()`);
+      assert.ok(clearance.gap >= 8 && clearance.bottom <= clearance.title && clearance.bottom < clearance.viewport,
+        JSON.stringify(clearance));
+      console.log(`PASS ${width}x${height} toast: ${clearance.gap}px below header, close button hit-testable`);
+      if (width === 390) {
+        await save(host, 'site/start-toast-390x844');
+        const start = Date.now();
+        await host.wait(`document.querySelector('${toast}').hidden`, 'toast auto-dismisses', 6200);
+        console.log(`PASS toast automatically dismissed after ${Date.now() - start}ms`);
+      } else {
+        await host.click('#dismiss-error');
+        assert.equal(await host.evaluate(visible(toast)), false);
+      }
+    }
+  }
+  await host.click('.room-help-link');
+  assert.ok(await host.evaluate(`document.querySelector('#room-help').textContent.includes('Three doubles')`));
+  await host.click('#room-help button');
+
+  const stale = await newPage();
+  await stale.call('Page.addScriptToEvaluateOnNewDocument', { source: `
+    sessionStorage.setItem('cartopoly-seat', JSON.stringify({ match_id: 'expired', seat_token: 'x'.repeat(32) }));
+    sessionStorage.setItem('cartopoly-room', JSON.stringify({code: 'ZZZZ'}));
+    window.sawResumeToast = false;
+    new MutationObserver(() => {
+      if (document.querySelector('#game-error:not([hidden])')) window.sawResumeToast = true;
+    }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  ` });
+  await stale.navigate(origin + gamePath);
+  await expectError(stale, 'resume_failed', 0);
+  await stale.wait(`sessionStorage.getItem('cartopoly-seat') === null && !window.sawResumeToast && ${visible('#create-room')}`,
+    'expired saved seat clears silently');
+  await input(stale, '.room-guest input', 'Guest Tester');
+  const nameMark = stale.messages.length;
+  await stale.click('.room-guest button');
+  await waitMessage(stale, message => message.type === 'welcome' && message.name === 'Guest Tester', 'inline guest name saved', nameMark);
+
+  await settleBoard(host, 390, 844);
+  const room = await createRoom(host);
+  const checkLobby = async (page, width, height, primary, shot) => {
+    await settleBoard(page, width, height);
+    assert.equal(await page.evaluate('getComputedStyle(document.body).background'), surface);
+    const layout = await page.evaluate(`(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const content = document.querySelector('.lobby-content');
+      const primary = rect('${primary}');
+      return { codes: document.querySelectorAll('.room-code').length, dock: ${visible('.live-dock')},
+        rulesOpen: document.querySelector('.lobby-rules').open, footer: rect('.lobby-footer').top,
+        primaryBottom: primary.bottom, viewport: innerHeight, contentBottom: content.getBoundingClientRect().bottom,
+        primaryHit: ${visible(primary)}, statusHit: ${visible('#room-start-status')} };
+    })()`);
+    assert.ok(layout.codes === 1 && !layout.dock && layout.primaryHit && layout.statusHit &&
+      layout.contentBottom <= layout.footer && layout.primaryBottom <= height, JSON.stringify(layout));
+    await save(page, `site/${shot}`);
+    console.log(`PASS ${width}x${height} lobby: ${Math.round(layout.footer - layout.contentBottom)}px between scroll area and footer, primary hit-testable`);
+  };
+  await checkLobby(host, 390, 844, '#start-match', 'lobby-host-390x844');
+  assert.match(await host.evaluate(`document.querySelector('#rules-summary').textContent`), /Quick · Compact 32 · 20 rounds · Market events/);
+  assert.ok(await host.evaluate(`!document.querySelector('.lobby-rules').open && document.querySelector('#start-match').disabled`));
+  await checkLobby(host, 915, 412, '#start-match', 'lobby-915x412');
+  await checkLobby(host, 1280, 800, '#start-match', 'lobby-1280x800');
+  const friend = await newPage();
+  await login(friend, origin, 'Bob');
+  await settleBoard(friend, 390, 844);
+  await joinTable(friend, room.code);
+  await pickTheme(friend, 'spud-farm');
+  await checkLobby(friend, 390, 844, '[data-ready]', 'lobby-guest-390x844');
+  await friend.click('.lobby-rules summary');
+  assert.ok(await friend.evaluate(`[...document.querySelectorAll('#room-settings input')].every(field => field.matches(':disabled'))`));
+  await friend.click('[data-ready="true"]');
+
+  await settleBoard(host, 390, 844);
+  const filled = host.messages.length;
+  await host.click('#fill-bots');
+  await waitMessage(host, message => message.type === 'room_update' && message.seats.every(Boolean), 'Fill with bots', filled);
+  const [start] = await startTable(host, friend);
+  const roller = start.state.current_seat === start.you_seat ? host : friend;
+  await roller.wait(visible(action('roll')), 'human can roll');
+  for (const [width, height] of [[390, 844], [360, 780]]) {
+    await settleBoard(roller, width, height);
+    const layout = await roller.evaluate(`(() => {
+      const hit = ${hitTest};
+      const controls = [...document.querySelectorAll('#main :is(button, input, select, summary, a[href])')]
+        .filter(control => !control.disabled && control.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      return { controls: controls.length, blocked: controls.filter(control => !hit(control))
+        .map(control => control.id || control.className || control.textContent.trim()),
+        rollBottom: document.querySelector('${action('roll')}').getBoundingClientRect().bottom,
+        boardBottom: document.querySelector('.board').getBoundingClientRect().bottom,
+        scroll: scrollY, background: getComputedStyle(document.body).background, dock: ${visible('.live-dock')} };
+    })()`);
+    assert.ok(!layout.scroll && !layout.dock && layout.background === surface && layout.boardBottom <= height &&
+      layout.rollBottom <= height && layout.blocked.length === 0, JSON.stringify(layout));
+    await save(roller, `game/game-portrait-${width}x${height}`);
+    await roller.click('#table-options-toggle');
+    for (const selector of ['#board-palette', '#pawn-style-menu summary']) {
+      assert.ok(await roller.evaluate(visible(selector)), `Portrait menu ${selector}`);
+    }
+    await roller.click('#close-table-options');
+    console.log(`PASS ${width}x${height} portrait game: ${layout.controls} controls, board and Roll on-screen at scrollY 0`);
+  }
+  const managing = await playUntil([host, friend], host, start, 'portrait End turn',
+    state => state.phase === 'manage' && state.current_seat === start.state.current_seat, 5);
+  await roller.wait(`document.querySelector('.game:not([data-playing])')?.dataset.seq === '${managing.seq}'`, 'manage turn settled');
+  if (await roller.evaluate(visible(close))) await roller.click(close);
+  for (const [width, height] of [[390, 844], [360, 780]]) {
+    await settleBoard(roller, width, height);
+    assert.ok(await roller.evaluate(`${visible(action('end_turn'))} && scrollY === 0`),
+      `End turn is reachable without scrolling at ${width}x${height}`);
+  }
+  const resumed = host.messages.length;
+  await host.navigate(`${origin}${gamePath}?entry=home`);
+  await waitMessage(host, message => message.type === 'match_start' && message.match_id === start.match_id, 'saved seat validated', resumed);
+  await host.wait(visible('#rejoin-table'), 'live seat rejoin card');
+  await host.click('#rejoin-table');
+  await assertBoard(host);
+  console.log('PASS live seat rejoin card, silent expired seat, guest rename and Fill with bots');
 }
 
 async function harvest(origin, newPage, fixture) {
@@ -1823,6 +2280,11 @@ async function main() {
     ['--multiplayer-only', {}, multiplayer],
     ['--building-only', { seed: 446, animationScale: 0 }, building],
     ['--rematch-only', { seed: 1, animationScale: 0 }, resignAndRematch],
+    ['--resign-playback-only', { seed: 9, animationScale: 1 }, resignDuringPlayback],
+    ['--doubles-only', { seed: 512, animationScale: 0 }, doublesFeedback],
+    ['--achievements-only', {}, achievementsFilters],
+    ['--phone-chat-only', { seed: 512, animationScale: 0 }, phoneChat],
+    ['--phone-pages-only', { seed: 19, animationScale: 0 }, phonePages],
     ...['pass', 'land', 'card'].map(fixture => [`--harvest-${fixture}`,
       { seed: 9, animationScale: fixture === 'pass' ? 1 : 0.4, harvestFixture: fixture },
       (origin, newPage) => harvest(origin, newPage, fixture)]),

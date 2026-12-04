@@ -8,62 +8,82 @@ const cartopolyRooms = (() => {
   let settingsKey;
   let settingsSubmission;
   let seated;
+  const compactLobby = matchMedia('(max-width: 680px), (orientation: landscape) and (max-width: 1000px) and (max-height: 500px)');
 
-  function updateIdentity(home, identity) {
+  function updateIdentity(home, identity, savedCode) {
     home.querySelector('.room-identity').hidden = !identity;
     home.querySelector('.room-guest').hidden = !identity?.guest;
     home.querySelector('.room-signed-in').hidden = Boolean(identity?.guest);
     home.querySelector('#room-identity-name').textContent = identity?.name ?? '';
+    const avatar = home.querySelector('.room-avatar');
+    const avatarUrl = identity?.user?.avatar_url;
+    if (avatar.dataset.url !== (avatarUrl ?? '')) {
+      avatar.dataset.url = avatarUrl ?? '';
+      avatar.replaceChildren();
+      if (avatarUrl) {
+        const image = document.createElement('img');
+        image.alt = '';
+        image.addEventListener('error', () => image.remove());
+        image.src = avatarUrl;
+        avatar.append(image);
+      }
+    }
+    avatar.dataset.initials = (identity?.name ?? '').trim().split(/\s+/).slice(0, 2).map(part => part[0] ?? '').join('').toUpperCase();
     const field = home.querySelector('.room-guest [name="name"]');
     if (identity?.guest && document.activeElement !== field) field.value = identity.name;
+    home.querySelector('.room-rejoin').hidden = !savedCode;
+    home.querySelector('.room-rejoin-code').textContent = savedCode ? `Table ${savedCode}` : '';
   }
 
-  function home(identity, prefillCode = '') {
+  function home(identity, prefillCode = '', savedCode) {
     const code = /^[a-z0-9]{4}$/i.test(prefillCode) ? prefillCode.toUpperCase() : '';
     const existing = scene.querySelector('.room-home');
     if (existing) {
-      updateIdentity(existing, identity);
+      updateIdentity(existing, identity, savedCode);
       const field = existing.querySelector('#join-room [name="code"]');
       if (!field.value) field.value = code;
       return;
     }
     scene.innerHTML = `<div class="room-home scene-grid">
+      <section class="panel scene-panel room-rejoin" hidden>
+        <div><h2>Rejoin your table</h2><p class="room-rejoin-code"></p></div>
+        <button type="button" class="button primary" id="rejoin-table">Rejoin</button>
+      </section>
       <section class="panel scene-panel room-create">
-        <h2>Start a new table</h2>
-        <p>Choose your rules, invite friends and fill any open seats with bots.</p>
+        <h2>Create a table</h2>
         <button type="button" class="button primary" id="create-room">Create room</button>
       </section>
       <section class="panel scene-panel room-join">
-        <h2>Join a table</h2>
         <form id="join-room">
-          <label class="select-setting">Room code
+          <label class="select-setting">Join with code
             <input name="code" type="text" maxlength="4" minlength="4" pattern="[A-Za-z0-9]{4}"
-              autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+              placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
           </label>
           <button class="button secondary" type="submit">Join room</button>
           <label class="room-checkbox"><input type="checkbox" name="spectate"> Watch as a spectator</label>
         </form>
       </section>
-      <section class="room-identity" hidden>
+      <section class="panel scene-panel room-identity" hidden>
+        <span class="room-avatar" aria-hidden="true"></span>
         <p class="room-signed-in">Playing as <strong id="room-identity-name"></strong></p>
         <form class="room-guest" hidden>
-          <label class="select-setting">Guest name <input name="name" type="text" maxlength="20" autocomplete="off" required></label>
-          <button type="submit" class="button">Set name</button>
+          <label class="select-setting">Playing as <input name="name" type="text" maxlength="20" autocomplete="off" required></label>
+          <button type="submit" class="button">Save</button>
         </form>
       </section>
-      <a class="room-help-link" href="#room-help" aria-haspopup="dialog">How to play</a>
+      <button type="button" class="button room-help-link" aria-haspopup="dialog">How to play</button>
     </div>`;
-    updateIdentity(scene, identity);
-    scene.querySelector('#create-room').addEventListener('click', () => cartopolyClient.send({ type: 'create_room' }));
-    scene.querySelector('.room-help-link').addEventListener('click', (event) => {
-      event.preventDefault();
+    updateIdentity(scene, identity, savedCode);
+    scene.querySelector('#create-room').addEventListener('click', () => cartopolyClient.openTable({ type: 'create_room' }));
+    scene.querySelector('#rejoin-table').addEventListener('click', () => cartopolyClient.rejoinSavedTable());
+    scene.querySelector('.room-help-link').addEventListener('click', () => {
       document.getElementById('room-help').showModal();
     });
     const join = scene.querySelector('#join-room');
     join.elements.code.value = code;
     join.addEventListener('submit', (event) => {
       event.preventDefault();
-      cartopolyClient.send({ type: 'join_room', code: join.elements.code.value.toUpperCase(), spectate: join.elements.spectate.checked });
+      cartopolyClient.openTable({ type: 'join_room', code: join.elements.code.value.toUpperCase(), spectate: join.elements.spectate.checked });
     });
     const guest = scene.querySelector('.room-guest');
     guest.addEventListener('submit', (event) => {
@@ -114,8 +134,7 @@ const cartopolyRooms = (() => {
   function settings(form, room) {
     const current = room.settings;
     const canEdit = room.you_host;
-    form.innerHTML = `<h2>Table rules</h2>
-      ${options('preset', 'Preset', presets, room.preset, !canEdit)}
+    form.innerHTML = `${options('preset', 'Preset', presets, room.preset, !canEdit)}
       ${options('board', 'Board', [['compact', 'Compact · 32']], 'compact', true)}
       <div class="room-custom">
         ${options('end_mode', 'Game ends', endModes, current.end_mode)}
@@ -256,8 +275,7 @@ const cartopolyRooms = (() => {
   }
 
   function inviteButton(code, lobby = false) {
-    const invite = new URL(location.pathname, location.origin);
-    invite.searchParams.set('room', code);
+    const invite = inviteUrl(code);
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'button room-code-button';
@@ -268,13 +286,13 @@ const cartopolyRooms = (() => {
     roomCode.textContent = code;
     const label = button.querySelector('.room-code-label');
     const status = button.querySelector('[role="status"]');
-    const idle = lobby ? 'Copy invite link' : 'Room';
+    const idle = lobby ? 'Copy' : 'Room';
     label.textContent = idle;
     let reset;
     button.addEventListener('click', async () => {
       clearTimeout(reset);
       try {
-        await navigator.clipboard.writeText(invite.href);
+        await navigator.clipboard.writeText(invite);
         label.textContent = 'Copied';
         status.textContent = 'Invite link copied.';
       } catch {
@@ -289,6 +307,12 @@ const cartopolyRooms = (() => {
     return button;
   }
 
+  function inviteUrl(code) {
+    const invite = new URL(location.pathname, location.origin);
+    invite.searchParams.set('room', code);
+    return invite.href;
+  }
+
   function lobby(room) {
     let table = scene.querySelector('#room-lobby');
     if (!table || lobbyCode !== room.code) {
@@ -296,33 +320,46 @@ const cartopolyRooms = (() => {
       settingsKey = null;
       settingsSubmission = null;
       seated = null;
-      scene.innerHTML = `<div class="lobby scene-grid" id="room-lobby">
-        <form class="panel scene-panel lobby-settings" id="room-settings"></form>
-        <section class="panel scene-panel seats">
-          <div class="scene-section-head"><h2>At the table</h2><span class="tag" id="seat-count"></span></div>
-          <div class="room-actions">
+      scene.innerHTML = `<div class="lobby" id="room-lobby">
+        <div class="lobby-content scene-grid">
+          <section class="panel scene-panel lobby-invite" aria-label="Invite players">
+            <div class="room-actions"><button type="button" class="button" id="share-invite" hidden>Share</button></div>
             <div id="lobby-social-tools"></div>
-          </div>
-          <ul id="room-seats"></ul>
-          <p id="rematch-progress" role="status" hidden></p>
+          </section>
+          <details class="panel scene-panel lobby-rules" ${compactLobby.matches ? '' : 'open'}>
+            <summary><strong>Table rules</strong><span id="rules-summary"></span></summary>
+            <form class="lobby-settings" id="room-settings"></form>
+          </details>
+          <section class="panel scene-panel seats">
+            <div class="scene-section-head"><h2>At the table</h2><span class="tag" id="seat-count"></span></div>
+            <ul id="room-seats"></ul>
+            <p id="rematch-progress" role="status" hidden></p>
+            <div class="room-actions">
+              <button type="button" class="button" id="fill-bots" hidden>Fill with bots</button>
+              <button type="button" class="button" id="watch-table" hidden>Switch to spectator</button>
+            </div>
+          </section>
+          <details class="panel scene-panel lobby-appearance" ${compactLobby.matches ? '' : 'open'}>
+            <summary><strong>Board and pawns</strong></summary>
+            <div class="lobby-look"></div>
+            <section class="pawn-select" aria-labelledby="pawn-select-title">
+              <h2 id="pawn-select-title">Choose your pawn</h2>
+              <div class="pawn-picker" role="group" aria-labelledby="pawn-select-title"></div>
+            </section>
+            <section class="pawn-select lobby-style-previews" aria-labelledby="pawn-style-title">
+              <h2 id="pawn-style-title">Pawn style previews</h2>
+              <div class="pawn-style-options" role="group" aria-labelledby="pawn-style-title"></div>
+            </section>
+          </details>
+        </div>
+        <footer class="panel lobby-footer">
           <p class="room-status" id="room-start-status" role="status"></p>
           <div class="room-actions">
             <button type="button" class="button" id="leave-room">Leave table</button>
-            <button type="button" class="button" id="watch-table" hidden>Switch to spectator</button>
             <button type="button" class="button primary" data-ready hidden></button>
             <button type="button" class="button primary" id="start-match" hidden>Start match</button>
           </div>
-        </section>
-        <div class="lobby-pawn-controls">
-          <section class="panel scene-panel pawn-select" aria-labelledby="pawn-select-title">
-            <h2 id="pawn-select-title">Choose your pawn</h2>
-            <div class="pawn-picker" role="group" aria-labelledby="pawn-select-title"></div>
-          </section>
-          <section class="panel scene-panel pawn-select" aria-labelledby="pawn-style-title">
-            <h2 id="pawn-style-title">Pawn style</h2>
-            <div class="pawn-style-options" role="group" aria-labelledby="pawn-style-title"></div>
-          </section>
-        </div>
+        </footer>
       </div>`;
       table = scene.querySelector('#room-lobby');
       pawnPicker(table.querySelector('.pawn-picker'));
@@ -330,6 +367,22 @@ const cartopolyRooms = (() => {
       const invite = inviteButton(room.code, true);
       invite.id = 'copy-invite';
       table.querySelector('.room-actions').prepend(invite);
+      const share = table.querySelector('#share-invite');
+      const shareData = { title: 'Cartopoly', url: inviteUrl(room.code) };
+      share.hidden = !navigator.share || navigator.canShare?.(shareData) === false;
+      share.addEventListener('click', async () => {
+        try { await navigator.share(shareData); }
+        catch (error) { if (error.name !== 'AbortError') invite.click(); }
+      });
+      table.querySelector('#fill-bots').addEventListener('click', ({ currentTarget }) => {
+        currentTarget.disabled = true;
+        for (const seat of table.querySelectorAll('#room-seats [data-add-bot]')) {
+          if (!cartopolyClient.send({ type: 'add_bot', seat: Number(seat.dataset.addBot) })) {
+            currentTarget.disabled = false;
+            break;
+          }
+        }
+      });
       table.querySelector('#leave-room').addEventListener('click', () => cartopolyClient.leave());
       table.querySelector('#watch-table').addEventListener('click', () => cartopolyClient.send({ type: 'pick_seat', seat: null }));
       table.querySelector('#start-match').addEventListener('click', () => cartopolyClient.send({ type: 'start' }));
@@ -350,7 +403,16 @@ const cartopolyRooms = (() => {
     }
     form.oninput = () => updateStart(table, room);
     const occupied = room.seats.filter(Boolean).length;
+    const roundLimit = room.settings.round_limit ?? [20, 20, 20, 20, 15, 12, 12][occupied];
+    table.querySelector('#rules-summary').textContent = [
+      presets.find(([key]) => key === room.preset)?.[1], 'Compact 32',
+      room.settings.end_mode === 'last_standing' ? 'Last player standing' : `${roundLimit} rounds`,
+      room.settings.twist === 'market' ? 'Market events' : 'Classic rules'
+    ].join(' · ');
     table.querySelector('#seat-count').textContent = `${occupied} / ${room.seats.length} players`;
+    const fill = table.querySelector('#fill-bots');
+    fill.hidden = !room.you_host || occupied === room.seats.length;
+    fill.disabled = false;
     const progress = table.querySelector('#rematch-progress');
     progress.hidden = !room.rematch || !room.you_host;
     progress.textContent = room.rematch ? `${room.rematch.back} of ${room.rematch.total} back` : '';
@@ -362,7 +424,7 @@ const cartopolyRooms = (() => {
     if (Boolean(yourSeat) !== seated) {
       seated = Boolean(yourSeat);
       table.querySelector('#lobby-social-tools').innerHTML = cartopolySocial.tools({ seated, emotes: false });
-      cartopolySocial.mount(table);
+      cartopolySocial.mount(table.querySelector('.lobby-content'));
     }
     table.querySelector('#watch-table').hidden = !yourSeat;
     const ready = table.querySelector('[data-ready]');

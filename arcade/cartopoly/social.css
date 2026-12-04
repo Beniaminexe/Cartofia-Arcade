@@ -177,6 +177,10 @@
   pointer-events: none;
 }
 .social-notice:empty { display: none; }
+[data-live] .social-notice {
+  top: calc(max(var(--site-header-bottom, 0px), env(safe-area-inset-top)) + 8px);
+  bottom: auto;
+}
 [data-preview] .social-notice { z-index: 7; }
 
 .social-emoji { font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; line-height: 1; }
@@ -252,7 +256,7 @@
     animation: social-drawer-enter .23s ease-out;
   }
   @keyframes social-drawer-enter { from { transform: translateX(100%); } }
-  .cartopoly:has(.social-chat[open]) { overflow: hidden; }
+  .cartopoly:has(.social-chat:modal) { overflow: hidden; }
   .preview-buttons button:nth-child(n+11), .dock-label { display: none; }
   .preview-picker { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--dim); }
   .preview-picker select { min-width: 0; }
@@ -266,23 +270,6 @@
   .social-unread { min-width: 14px; min-height: 14px; }
   .social-avatar::after { inset: -7px; }
   .player > .social-reaction { left: 18px; }
-}
-
-@media (orientation: portrait) and (max-width: 680px) {
-  .social-chat {
-    inset: 0;
-    width: 100%;
-    height: 100dvh;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    border: 0;
-    border-radius: 0;
-    animation: none;
-  }
-  .social-chat-head { padding: 14px 16px; }
-  .social-chat-list { padding: 12px 16px; gap: 6px; align-content: end; min-height: 100%; }
-  .social-chat .close-button, .social-chat-compose .button { min-height: 44px; min-width: 44px; }
-  .social-chat-form { padding: 10px 16px 12px; }
-  .social-chat-compose input { font-size: 16px; }
 }
 
 @media (orientation: landscape) and (max-width: 760px) and (max-height: 500px) {
@@ -300,4 +287,52 @@
   .social-line[data-event] { grid-template-columns: 14px 91px minmax(0, 1fr); }
   .social-event-icon { grid-row: auto; }
   .social-line > .social-line-text { grid-column: 3; }
+}
+
+@media (orientation: portrait) and (max-width: 680px) {
+  .social-chat {
+    inset: auto 0 0;
+    width: 100%;
+    height: 40dvh;
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-radius: 14px 14px 0 0;
+    animation: none;
+  }
+  .social-chat[data-expanded] { height: 75dvh; }
+  .social-chat-head { touch-action: none; }
+  .social-chat-head > div { margin-inline-end: auto; }
+  .chat-expand.button { min-height: 28px; padding: 3px 7px; font-size: 12px; }
+}
+
+@media (orientation: portrait) and (max-width: 680px),
+  (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .social-chat:not(:modal) .social-chat-head { padding: 4px 8px; gap: 5px; }
+  .social-chat:not(:modal) .social-chat-head h2 { font-size: 14px; }
+  .social-chat:not(:modal) .social-chat-head p { display: none; }
+  .social-chat:not(:modal) .close-button { width: 30px; height: 30px; min-width: 30px; min-height: 30px; }
+  .social-chat:not(:modal) .social-chat-list { gap: 5px; padding: 6px 8px; align-content: end; min-height: 100%; }
+  .social-chat:not(:modal) .social-line {
+    position: relative;
+    display: block;
+    padding: 0 0 0 19px;
+    border: 0;
+    background: none;
+    font-size: 13px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .social-chat:not(:modal) .social-line-name { margin-inline-end: 5px; font-size: inherit; }
+  .social-chat:not(:modal) .social-line > :is(.social-pawn-mark, .social-line-dot, .social-event-icon) {
+    position: absolute; inset: 0 auto auto 0; width: 15px; height: 15px;
+  }
+  .social-chat:not(:modal) .social-line > .social-line-dot { inset: 5px auto auto 4px; width: 6px; height: 6px; }
+  .social-chat:not(:modal) .social-line[data-continued] > :is(.social-pawn-mark, .social-line-dot) { display: none; }
+  .social-chat:not(:modal) .social-line[data-continued] .social-line-name {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .social-chat:not(:modal) .social-chat-form { padding: 3px 6px; }
+  .social-chat:not(:modal) .social-chat-compose input { padding: 3px 6px; font-size: 16px; }
+  .social-chat:not(:modal) .social-chat-compose .button { min-height: 34px; padding: 2px 6px; }
+  .social-chat:not(:modal) .social-chat-form:not([data-near-limit]) #chat-limit,
+  .social-chat:not(:modal) .social-chat-form:not([data-near-limit]):has(.social-chat-status:empty) .social-chat-meta { display: none; }
 }

@@ -5,7 +5,7 @@
 .game-feedback {
   position: fixed;
   z-index: 12;
-  top: max(8px, env(safe-area-inset-top));
+  top: calc(max(var(--site-header-bottom, 0px), env(safe-area-inset-top)) + 8px);
   left: 50%;
   width: min(420px, calc(100% - 24px));
   transform: translateX(-50%);
@@ -21,7 +21,7 @@
 }
 .connection-status { text-align: center; font-size: 12px; }
 .game-error { display: flex; align-items: center; gap: 9px; justify-content: space-between; pointer-events: auto; }
-.game-error .close-button { flex: none; }
+.game-error .close-button { flex: none; min-width: 36px; min-height: 36px; }
 .connection-status:not([hidden]) + .game-error { margin-top: 4px; }
 
 .room-home form, .room-custom { display: grid; gap: 8px; }
@@ -172,7 +172,7 @@
   .header-table-tools:has(#header-room-code:not(:empty)) { grid-area: 1 / 2 / span 2; }
 }
 @media (min-width: 1080px) {
-  .cartopoly[data-live] :is(.lobby, .results):has(.social-chat[open]) {
+  .cartopoly[data-live] .results:has(.social-chat[open]) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(238px, .72fr);
   }
   .cartopoly[data-live] :is(.lobby, .results) .social-chat { min-height: 320px; }
@@ -241,6 +241,34 @@
 .cartopoly[data-live][data-scene="board"] .page-head .eyebrow { display: none; }
 .cartopoly[data-live][data-scene="board"] .page-head h1 { margin: 0; font-size: 24px; }
 .cartopoly[data-live][data-scene="board"] .match-meta .tag { font-size: 10px; }
+.cartopoly[data-live][data-scene="board"] #match-meta { flex-wrap: wrap; justify-content: flex-end; }
+.cartopoly[data-live][data-scene="board"] #match-meta .tag { flex: none; }
+
+.doubles-notice {
+  display: grid;
+  gap: 2px;
+  padding: 5px 8px;
+  border: 1px solid var(--line-bright);
+  border-radius: 8px;
+  background: var(--spotlight-surface);
+  color: var(--spotlight-text);
+  font-size: 12px;
+  line-height: 1.2;
+}
+.doubles-notice:empty { display: none; }
+.board-doubles {
+  position: absolute;
+  z-index: 4;
+  inset: 44% 8% auto;
+  transform: translateY(-50%);
+  padding: 8px;
+  box-shadow: 0 4px 14px #0006;
+  text-align: center;
+  pointer-events: none;
+  font-size: clamp(9px, 2.8cqw, 15px);
+}
+.board-doubles strong { font-size: 1.2em; }
+.turn-doubles { margin-block-start: 5px; }
 
 @media (min-width: 900px) and (min-height: 501px), (width > 1000px) and (orientation: landscape) {
   .cartopoly[data-live][data-scene="board"] {
@@ -318,9 +346,15 @@
   .game-sidebar .player-location { margin-top: 2px; }
 }
 @media (max-width: 680px) and (orientation: portrait) {
+  .cartopoly[data-live][data-scene="board"] {
+    --dock: 0px;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  .cartopoly[data-live][data-scene="board"] > .nav { display: none; }
+  .cartopoly[data-live][data-scene="board"] #header-room-code .room-code-label { display: none; }
   .cartopoly[data-live][data-scene="board"] .stage {
     margin-inline: -10px;
-    --board-size: 100%;
+    --board-size: min(100%, max(220px, 100dvh - 280px));
   }
   .cartopoly[data-live][data-scene="board"] :is(.game > .event-banner, .game > .turn, .game-sidebar > .players) { order: 1; }
   .cartopoly[data-live][data-scene="board"] .turn-head { padding-inline-end: 36px; }
@@ -331,14 +365,23 @@
     margin: 3px 0 0;
     text-align: start;
   }
-  .cartopoly[data-live][data-scene="board"] .players-list { grid-template-columns: repeat(auto-fit, minmax(82px, 1fr)); }
+  .cartopoly[data-live][data-scene="board"] .players-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .cartopoly[data-live][data-scene="board"]:has(.social-chat[open]) {
+    padding-bottom: 40dvh;
+  }
+  .cartopoly[data-live][data-scene="board"] .game:has(.social-chat[open]) .stage {
+    --board-size: min(100%, max(185px, 60dvh - 205px));
+  }
+  .cartopoly[data-live][data-scene="board"] .game:has(.social-chat[open]) > .turn { order: 0; }
   .cartopoly[data-live] .player { row-gap: 2px; }
   .cartopoly[data-live] .amount-label { overflow: visible; line-height: 1.2; }
 }
-@media (max-width: 680px) and (orientation: portrait) and (height < calc(100vw + 128px)) {
-  /* Let nearly square viewports scroll to the dock below the board. */
-  .cartopoly[data-live][data-scene="board"] { padding-bottom: 0; }
-  .cartopoly[data-live][data-scene="board"] .live-dock { position: static; margin-top: 8px; }
+@media (max-width: 370px) and (orientation: portrait) {
+  .cartopoly[data-live][data-scene="board"] .event-banner { min-height: 37px; padding-block: 3px; }
+  .cartopoly[data-live][data-scene="board"] .event-icon { width: 27px; }
 }
 @media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
   .board {
@@ -714,6 +757,7 @@
   pointer-events: none;
 }
 .game[data-playing] :is(.turn-clock, .turn-timer) { visibility: hidden; }
+.game[data-player-out] .board-piece.is-you { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
   .dice[data-tumbling] .die { animation: dice-tumble var(--dice-tumble-cycle) ease-in-out infinite alternate; }
   .dice[data-tumbling] .die:nth-child(2) { animation-direction: alternate-reverse; }
@@ -1088,13 +1132,16 @@
 }
 
 /* The two boards share the same tracks, pawn placement and tile controls. */
-.cartopoly[data-board-style="table"] {
+.cartopoly[data-board-style="table"]:not([data-live]),
+.cartopoly[data-board-style="table"] .board {
   --font-body: var(--table-font);
   --font-display: var(--table-font);
   font-family: var(--table-font);
+}
+.cartopoly[data-board-style="table"]:not([data-live]) {
   background: var(--table-page);
 }
-.cartopoly[data-board-style="table"]::before { display: none; }
+.cartopoly[data-board-style="table"]:not([data-live])::before { display: none; }
 [data-board-style="table"] .board {
   --spotlight-band-strength: 100%;
   gap: min(var(--table-gap), 1cqw);
@@ -1145,13 +1192,13 @@
   [data-palette="spud-farm"] .board .board-wordmark { translate: none; }
 }
 [data-board-style="table"] :is(.board-turn, .board-last) { background: transparent; }
-[data-board-style="table"] .game .players {
+[data-preview][data-board-style="table"] .game .players {
   background: color-mix(in srgb, var(--table-player) 78%, #17100d);
   color: var(--table-paper);
 }
-[data-board-style="table"] .player { background: var(--table-player); }
-[data-board-style="table"] .player :is(.amount, .player-location) { color: var(--table-paper); }
-[data-board-style="table"] .player :is(.amount-label, .player-name small) { color: var(--table-muted); }
+[data-preview][data-board-style="table"] .player { background: var(--table-player); }
+[data-preview][data-board-style="table"] .player :is(.amount, .player-location) { color: var(--table-paper); }
+[data-preview][data-board-style="table"] .player :is(.amount-label, .player-name small) { color: var(--table-muted); }
 [data-board-style="table"] .player .pawn-name {
   color: color-mix(in srgb, var(--player) 45%, white);
 }

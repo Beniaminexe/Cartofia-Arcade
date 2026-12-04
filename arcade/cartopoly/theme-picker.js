@@ -27,7 +27,9 @@
 
   function refresh(storageFailed = false) {
     const available = availableThemes();
-    let automatic = available.find(({ season }) => season) ?? defaultTheme;
+    const seasonal = available.find(({ season }) => season);
+    document.body.dataset.season = seasonal?.id ?? '';
+    let automatic = seasonal ?? defaultTheme;
     let saved;
     try {
       if (!storageFailed) saved = localStorage.getItem(storageKey);

@@ -960,12 +960,35 @@ a.friend-name:hover { color: var(--lemon); }
   box-shadow: 0 16px 36px -22px rgba(0, 0, 0, 0.9);
 }
 .ach-filters[hidden] { display: none; }
+.ach-game-filters { min-width: 0; flex: 1 1 320px; }
+.ach-game-viewport { position: relative; min-width: 0; }
 .ach-games {
-  display: flex; gap: 6px; min-width: 0; flex: 1 1 320px;
-  overflow-x: auto; scrollbar-width: none;
+  display: flex; gap: 6px; flex-wrap: wrap; min-width: 0;
   padding: 2px;
 }
-.ach-games::-webkit-scrollbar { display: none; }
+.ach-game-scroll { display: none; }
+@media (max-width: 900px) {
+  .ach-game-filters { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+  .ach-game-filters:has(.ach-games:empty) { display: none; }
+  .ach-games { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 2px; }
+  .ach-games::-webkit-scrollbar { display: none; }
+  .ach-game-scroll {
+    display: grid; place-items: center; width: 36px; height: 40px; padding: 0;
+    border: 1px solid var(--pf-line); border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04); color: var(--text-primary); cursor: pointer;
+  }
+  .ach-game-scroll[aria-disabled="true"] { opacity: .38; cursor: default; }
+  .ach-game-scroll svg { width: 17px; fill: none; stroke: currentColor; stroke-width: 2; }
+  .ach-game-viewport::before, .ach-game-viewport::after {
+    position: absolute; z-index: 1; inset-block: 0; width: 18px; pointer-events: none;
+  }
+  .ach-game-viewport[data-more-left]::before {
+    content: ''; left: 0; background: linear-gradient(to right, #141030, transparent);
+  }
+  .ach-game-viewport[data-more-right]::after {
+    content: ''; right: 0; background: linear-gradient(to left, #141030, transparent);
+  }
+}
 .ach-game-chip {
   appearance: none; cursor: pointer; flex: none;
   display: inline-flex; align-items: center; gap: 7px;

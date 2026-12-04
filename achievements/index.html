@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="/assets/site.css?v=8">
 <link rel="stylesheet" href="/assets/notifications.css?v=6">
-<link rel="stylesheet" href="/assets/profile-v2.css?v=1">
+<link rel="stylesheet" href="/assets/profile-v2.css?v=2">
   <meta name="theme-color" content="#0d0a1c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -64,7 +64,17 @@
       <button class="tab ach-filter" type="button" data-filter="earned" aria-pressed="false">Earned <span class="tab-count" data-count="earned"></span></button>
       <button class="tab ach-filter" type="button" data-filter="locked" aria-pressed="false">Locked <span class="tab-count" data-count="locked"></span></button>
     </div>
-    <div class="ach-games" id="achGameFilter" role="group" aria-label="Filter by game"></div>
+    <div class="ach-game-filters">
+      <button class="ach-game-scroll" type="button" data-direction="-1" aria-label="Scroll game filters left" aria-controls="achGameFilter" aria-disabled="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+      </button>
+      <div class="ach-game-viewport">
+        <div class="ach-games" id="achGameFilter" role="group" aria-label="Filter by game"></div>
+      </div>
+      <button class="ach-game-scroll" type="button" data-direction="1" aria-label="Scroll game filters right" aria-controls="achGameFilter" aria-disabled="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+    </div>
   </div>
   <p class="pf-sr" aria-live="polite" id="achStatus"></p>
 
@@ -88,6 +98,8 @@
 (function () {
   const groupsEl = document.getElementById('achGroups');
   const gameBar = document.getElementById('achGameFilter');
+  const gameViewport = gameBar.parentElement;
+  const gameArrows = gameViewport.parentElement.querySelectorAll('.ach-game-scroll');
   const GAME_ALIASES = { 'zuma-temple': 'zuma' };
   const NO_PAGE = { general: 1, site: 1 };
   /* Per-game accent (matches the arcade page cartridges) */
@@ -169,7 +181,47 @@
         const slug = slugOf(g.game);
         return `<button class="ach-game-chip" type="button" data-game="${esc(slug)}" aria-pressed="false"><img src="/assets/games/${encodeURIComponent(slug)}.svg" alt="" loading="lazy" onerror="this.style.visibility='hidden'">${esc(g.name)}</button>`;
       }).join('');
+    updateGameScroll();
   }
+
+  function updateGameScroll() {
+    const left = gameBar.scrollLeft > 1;
+    const right = gameBar.scrollLeft + gameBar.clientWidth < gameBar.scrollWidth - 1;
+    gameViewport.toggleAttribute('data-more-left', left);
+    gameViewport.toggleAttribute('data-more-right', right);
+    gameArrows[0].setAttribute('aria-disabled', String(!left));
+    gameArrows[1].setAttribute('aria-disabled', String(!right));
+  }
+
+  gameBar.addEventListener('scroll', updateGameScroll, { passive: true });
+  new ResizeObserver(updateGameScroll).observe(gameBar);
+  document.fonts.ready.then(updateGameScroll);
+
+  for (const arrow of gameArrows) {
+    arrow.addEventListener('click', () => {
+      if (arrow.getAttribute('aria-disabled') === 'true') return;
+      const bounds = gameBar.getBoundingClientRect();
+      const chips = Array.from(gameBar.children, chip => chip.getBoundingClientRect());
+      const right = arrow.dataset.direction === '1';
+      const next = right ? chips.find(chip => chip.right > bounds.right + 1) : chips.findLast(chip => chip.left < bounds.left - 1);
+      if (!next) return;
+      gameBar.scrollBy({ left: right ? next.left - bounds.left - 2 : next.right - bounds.right + 2,
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    });
+  }
+
+  gameBar.addEventListener('wheel', ev => {
+    if (ev.ctrlKey || ev.shiftKey || ev.deltaX || !ev.deltaY) return;
+    const remaining = ev.deltaY > 0 ? gameBar.scrollWidth - gameBar.clientWidth - gameBar.scrollLeft : gameBar.scrollLeft;
+    if (remaining <= 1) return;
+    ev.preventDefault();
+    const scale = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? gameBar.clientWidth : 1;
+    gameBar.scrollLeft += ev.deltaY * scale;
+  }, { passive: false });
+
+  gameBar.addEventListener('focusin', ev => {
+    if (ev.target.matches('.ach-game-chip')) ev.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
 
   function applyFilter(f, game) {
     if (f) stateFilter = f;

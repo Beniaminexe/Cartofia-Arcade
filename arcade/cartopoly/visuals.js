@@ -815,6 +815,7 @@ const cartopolyVisuals = (() => {
           <span class="deck-art">${mark('pick')}</span><strong>Tofi’s Pick</strong><span>Community Chest</span>
         </button>
       </div>
+      <div class="doubles-notice board-doubles" aria-hidden="true"></div>
       <div class="board-focus"></div>
     </div>`;
   }

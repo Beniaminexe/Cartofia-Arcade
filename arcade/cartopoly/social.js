@@ -36,12 +36,14 @@ const cartopolySocial = (() => {
   const chatStatus = chat.querySelector('.social-chat-status');
   const chatLog = chat.querySelector('.social-chat-log');
   const chatList = chat.querySelector('.social-chat-list');
+  const expand = chat.querySelector('.chat-expand');
   const popup = document.querySelector('#social-popover');
   const effects = document.querySelector('.social-effects');
   const notice = document.querySelector('.social-notice');
   const announcement = document.querySelector('#announcement');
   const drawer = matchMedia('(max-width: 1079px)');
   const portrait = matchMedia('(orientation: portrait) and (max-width: 680px)');
+  const landscape = matchMedia('(orientation: landscape) and (max-width: 1000px) and (max-height: 500px)');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const control = (key) => document.querySelector(`[data-social="${key}"]`);
   const playerRow = (seat) => document.querySelector(`[data-social-player="${seat}"]`);
@@ -60,7 +62,11 @@ const cartopolySocial = (() => {
   let sidebar;
   let playersPanel;
   let tabs;
+  let swipeStart;
   const sidebarObserver = new ResizeObserver(measureSidebar);
+  const sideChat = () => sidebar && landscape.matches;
+  const modalChat = () => drawer.matches && !portrait.matches && !sideChat();
+  const compactChat = () => portrait.matches || sideChat();
 
   function element(tag, className, content) {
     const node = document.createElement(tag);
@@ -106,6 +112,47 @@ const cartopolySocial = (() => {
     return line;
   }
 
+  function renderHistory() {
+    if (!compactChat()) {
+      chatList.replaceChildren(...history.map(chatLine));
+      return;
+    }
+    const rows = [];
+    const lastThrows = new Map();
+    for (const entry of history) {
+      const row = { entry, count: 1 };
+      if (entry.reaction === 'throw') {
+        const key = JSON.stringify([entry.seat, entry.text]);
+        const previous = lastThrows.get(key);
+        if (previous && entry.ts - previous.first <= 10_000) {
+          previous.count++;
+          continue;
+        }
+        row.first = entry.ts;
+        lastThrows.set(key, row);
+      }
+      rows.push(row);
+    }
+    const shortThrow = Object.entries(throws).map(([kind, item]) => {
+      const article = kind === 'egg' ? 'an ' : ['water', 'confetti'].includes(kind) ? '' : 'a ';
+      return [`Threw ${article}${kind} at `, item.icon];
+    });
+    chatList.replaceChildren(...rows.map(({ entry, count }, index) => {
+      const line = chatLine(entry);
+      const previous = rows[index - 1]?.entry;
+      if (!entry.system && !previous?.system && previous?.seat === entry.seat) line.dataset.continued = '';
+      if (entry.reaction === 'throw') {
+        const match = shortThrow.find(([prefix]) => entry.text.startsWith(prefix));
+        if (match) {
+          const [prefix, icon] = match;
+          const target = entry.text.slice(prefix.length).replace(/\.$/, '');
+          line.querySelector('.social-line-text').textContent = `${icon} → ${target}${count > 1 ? ` ×${count}` : ''}`;
+        }
+      }
+      return line;
+    }));
+  }
+
   function updateUnread() {
     for (const button of [control('chat'), tabs?.querySelector('#chat-tab')]) {
       if (!button) continue;
@@ -139,7 +186,7 @@ const cartopolySocial = (() => {
     if (!sidebar?.isConnected) return;
     const list = playersPanel.querySelector('.players-list');
     const rosterHeight = playersPanel.offsetHeight + Math.max(0, list.scrollHeight - list.clientHeight);
-    const needsTabs = !drawer.matches && sidebar.clientHeight - rosterHeight - 8 < 220;
+    const needsTabs = sideChat() || !drawer.matches && sidebar.clientHeight - rosterHeight - 8 < 220;
     if (tabs.hidden === !needsTabs) return;
     const focused = document.activeElement;
     tabs.hidden = !needsTabs;
@@ -161,12 +208,17 @@ const cartopolySocial = (() => {
 
   function receiveLine(line) {
     if (!showLine(line)) return;
-    const nearBottom = chatLog.scrollHeight - chatLog.clientHeight - chatLog.scrollTop < 40;
+    const scrollTop = chatLog.scrollTop;
+    const nearBottom = chatLog.scrollHeight - chatLog.clientHeight - scrollTop < 40;
     history.push(line);
-    chatList.append(chatLine(line));
-    if (history.length > historyLimit) {
-      history.shift();
-      chatList.firstElementChild.remove();
+    const full = history.length > historyLimit;
+    if (full) history.shift();
+    if (compactChat()) {
+      renderHistory();
+      chatLog.scrollTop = scrollTop;
+    } else {
+      chatList.append(chatLine(line));
+      if (full) chatList.firstElementChild.remove();
     }
     if (nearBottom || (!line.system && line.seat === ownSeat())) chatLog.scrollTop = chatLog.scrollHeight;
     if ((line.system || line.seat !== ownSeat()) && (!chatVisible() || document.hidden)) {
@@ -185,8 +237,11 @@ const cartopolySocial = (() => {
       closePopup();
       selectSidebarTab(true);
       if (!chat.open) {
-        if (drawer.matches) chat.showModal();
+        if (modalChat()) chat.showModal();
         else chat.show();
+        if (portrait.matches && sidebar) {
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        }
       }
       if (focus && !drawer.matches) input.focus({ preventScroll: true });
       unread = 0;
@@ -194,6 +249,7 @@ const cartopolySocial = (() => {
       chatLog.scrollTop = chatLog.scrollHeight;
     } else {
       chat.close();
+      setExpanded(false);
       selectSidebarTab(false);
       if (restoreFocus) (tabs && !tabs.hidden ? tabs.children[0] : button).focus({ preventScroll: true });
     }
@@ -202,6 +258,13 @@ const cartopolySocial = (() => {
 
   function updateCount() {
     limit.textContent = `${input.value.length} / ${chatLimit}`;
+    form.toggleAttribute('data-near-limit', input.value.length > 150);
+  }
+
+  function setExpanded(expanded) {
+    chat.toggleAttribute('data-expanded', expanded);
+    expand.setAttribute('aria-expanded', String(expanded));
+    expand.textContent = expanded ? 'Collapse' : 'Expand';
   }
 
   function setChatStatus(message = '', duration = 0) {
@@ -228,7 +291,19 @@ const cartopolySocial = (() => {
   }
 
   chat.querySelector('.close-button').append(symbol('×', 'social-close-icon'));
-  chatList.append(...history.map(chatLine));
+  renderHistory();
+  expand.addEventListener('click', () => setExpanded(!chat.hasAttribute('data-expanded')));
+  chat.querySelector('.social-chat-head').addEventListener('pointerdown', event => {
+    if (!portrait.matches || event.pointerType !== 'touch' || event.target.closest('button')) return;
+    swipeStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  });
+  chat.querySelector('.social-chat-head').addEventListener('pointerup', event => {
+    if (swipeStart?.id !== event.pointerId) return;
+    if (event.clientY - swipeStart.y > 40 && Math.abs(event.clientX - swipeStart.x) < 40) setChat(false, true);
+    swipeStart = undefined;
+  });
+  chat.querySelector('.social-chat-head').addEventListener('pointercancel', () => { swipeStart = undefined; });
   input.addEventListener('input', updateCount);
   const botReplies = [
     { seat: 1, text: 'See you on the board!' },
@@ -261,18 +336,22 @@ const cartopolySocial = (() => {
     setChat(false, true);
   });
   chat.addEventListener('click', (event) => {
-    if (event.target !== chat || !drawer.matches) return;
+    if (event.target !== chat || !modalChat()) return;
     const { left, right, top, bottom } = chat.getBoundingClientRect();
     if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) {
       setChat(false, true);
     }
   });
-  drawer.addEventListener('change', () => {
+  function updateChatLayout() {
     const wasOpen = chatVisible();
     if (chat.open) setChat(false);
+    expand.hidden = !portrait.matches;
     measureSidebar();
+    renderHistory();
     if (wasOpen || (sidebar && !drawer.matches && savedChatOpen())) setChat(true);
-  });
+  }
+  expand.hidden = !portrait.matches;
+  for (const query of [drawer, portrait, landscape]) query.addEventListener('change', updateChatLayout);
 
   function closePopup(restoreFocus = false) {
     if (!opener) return;
@@ -568,6 +647,7 @@ const cartopolySocial = (() => {
     chat.removeAttribute('role');
     chat.inert = false;
     container.append(chat);
+    renderHistory();
     if (sidebar) {
       sidebarObserver.observe(sidebar);
       sidebarObserver.observe(playersPanel);
@@ -593,7 +673,7 @@ const cartopolySocial = (() => {
 
   function setHistory(lines, clearDraft = false) {
     history.splice(0, history.length, ...lines.filter(showLine).slice(-historyLimit));
-    chatList.replaceChildren(...history.map(chatLine));
+    renderHistory();
     chatLog.scrollTop = chatLog.scrollHeight;
     if (clearDraft) {
       dismiss();
@@ -606,6 +686,17 @@ const cartopolySocial = (() => {
     refresh();
   }
 
+  function outsidePortraitChat(target) {
+    return portrait.matches && chat.open && !chat.contains(target) && !target.closest('[data-social="chat"]');
+  }
+
+  document.addEventListener('pointerup', (event) => {
+    if (event.pointerType === 'touch' && outsidePortraitChat(event.target) &&
+        !event.target.closest('button, a, input, select, textarea, label, summary')) setChat(false);
+  }, true);
+  document.addEventListener('click', (event) => {
+    if (outsidePortraitChat(event.target)) setChat(false);
+  }, true);
   document.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (!button) return;
@@ -633,7 +724,7 @@ const cartopolySocial = (() => {
     }
     if (event.key === 'Escape' && !event.defaultPrevented) {
       if (opener) closePopup(true);
-      else if (chatVisible() && !drawer.matches && !document.querySelector('.overlay:not([hidden])')) setChat(false, true);
+      else if (chatVisible() && !modalChat() && !document.querySelector('.overlay:not([hidden])')) setChat(false, true);
     }
   });
   window.addEventListener('resize', placePopup);

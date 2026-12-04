@@ -3,3 +3,4 @@ __pycache__/
 # v4 run: keep only the game screenshots in git (the rest stay local, ~47 MB)
 shots/live/v4/*
 !shots/live/v4/game/
+shots/live/v4/game/before/

@@ -43,12 +43,15 @@ async function near(page, selector, minimum = 0) {
 async function checkHome(page, name, width, height) {
   await page.wait(hit('#create-room'));
   const actions = ['#create-room', '#join-room [name="code"]', '#join-room button', '.room-guest [name="name"]',
-    '.room-guest button', '.room-help-link', '#header-fullscreen', '#site-bar .nav-avatar', '#site-bar .nav-menu-btn'];
+    '.room-guest button', '.room-help-link', '#site-bar .nav-avatar', '#site-bar .nav-menu-btn'];
+  // Full screen is offered on the game board only, not on the start page.
+  await page.wait(`document.getElementById('header-fullscreen')?.hidden === true`, `${width}x${height} start page hides full screen`);
   for (const action of actions) {
     await page.wait(hit(action), `${width}×${height} ${action}`);
     await near(page, action, 44);
   }
-  assert.equal(await page.evaluate(`[...document.querySelectorAll('[data-fullscreen]')].filter(node => (${hitTest})(node)).length`), 1);
+  assert.equal(await page.evaluate(`[...document.querySelectorAll('[data-fullscreen]')].filter(node => (${hitTest})(node)).length`), 0,
+    'no full screen button on the start page');
   await save(page, `site/${name}-${width}x${height}`);
   await page.click('.room-help-link');
   await near(page, '#room-help', 44);

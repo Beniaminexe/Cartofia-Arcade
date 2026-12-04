@@ -1,5 +1,7 @@
 const cartopolyClient = (() => {
   const byId = (id) => document.getElementById(id);
+  const themeControl = byId('board-palette').closest('label');
+  const pawnStyleControl = byId('pawn-style-menu');
   const url = window.CARTOFIA_CARTOPOLY_WS_URL
     || `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/rooms/cartopoly`;
   const invite = new URLSearchParams(location.search).get('room') ?? '';
@@ -8,6 +10,7 @@ const cartopolyClient = (() => {
   const nameKey = 'cartopoly-guest';
   const fullscreenKey = 'cartopoly-fullscreen';
   const phoneLandscape = matchMedia('(orientation: landscape) and (max-width: 1000px) and (max-height: 500px)');
+  const phonePortrait = matchMedia('(orientation: portrait) and (max-width: 680px)');
   const installedFullscreen = matchMedia('(display-mode: fullscreen)');
   const presets = { quick: 'Quick', classic: 'Classic', party: 'Party', custom: 'Custom' };
   const soundCues = {
@@ -81,6 +84,7 @@ const cartopolyClient = (() => {
   let lastFrame = 0;
   let pendingAction;
   let latestSeq;
+  let seatExit;
   let rematchUnavailable = false;
   let identity = null;
   let room = null;
@@ -94,7 +98,11 @@ const cartopolyClient = (() => {
   let playback;
   let activeAnimation;
   let backlogTimer;
+  let errorTimer;
+  let parked = false;
+  let afterLeave;
   const frames = [];
+  const playerOut = () => seatExit === 'resigned' || seatExit === 'bankrupt';
 
   function recall(key) {
     try { return JSON.parse(sessionStorage.getItem(key)); }
@@ -113,11 +121,23 @@ const cartopolyClient = (() => {
   let resume = recall(resumeKey);
   let bookmark = recall(roomKey);
   let guestName = recall(nameKey);
+  let offerResume = Boolean(resume?.match_id && !invite &&
+    performance.getEntriesByType('navigation')[0]?.type === 'navigate');
 
   function alertPlayer(message = '') {
+    clearTimeout(errorTimer);
     byId('error-message').textContent = message;
     byId('game-error').hidden = !message;
     cartopolySocial.serverFeedback(message);
+    if (message) errorTimer = setTimeout(alertPlayer, 6000);
+  }
+
+  function positionFeedback() {
+    const header = byId('site-bar').getBoundingClientRect();
+    const bottom = header.height ? header.bottom : 0;
+    document.body.style.setProperty('--site-header-bottom', `${Math.max(0, bottom)}px`);
+    const feedback = document.querySelector('.game-feedback').offsetHeight;
+    document.body.style.setProperty('--feedback-space', `${feedback ? feedback + 16 : 0}px`);
   }
 
   function online() {
@@ -201,7 +221,7 @@ const cartopolyClient = (() => {
     node.hidden = !message;
     updateSocial();
     cartopolyGame.setOnline?.(online());
-    byId('resign-match').disabled = !online();
+    updateResignButton();
     const playAgain = byId('play-again');
     if (playAgain) playAgain.disabled = !online();
   }
@@ -232,12 +252,50 @@ const cartopolyClient = (() => {
     }
     byId('return-results').hidden = !(name === 'board' && result);
     byId('leave-match').hidden = name !== 'board' || Boolean(result);
-    const resign = byId('resign-match');
-    resign.hidden = name !== 'board' || !supports('resign') || !view || view.you_seat === null
-      || view.state.phase === 'finished' || view.state.players[view.you_seat]?.bankrupt
-      || view.state.pending_resignations?.includes(view.you_seat);
-    if (resign.hidden && byId('resign-dialog').open) byId('resign-dialog').close('cancel');
+    updateResignButton();
     placeTableTools();
+    positionFeedback();
+  }
+
+  function updateResignButton() {
+    const resign = byId('resign-match');
+    const resigning = pendingAction?.type === 'resign';
+    resign.textContent = resigning ? 'Resigning???' : 'Resign';
+    resign.disabled = !online() || resigning;
+    resign.hidden = currentScreen !== 'board' || !supports('resign') || !view || view.you_seat === null
+      || view.state.phase === 'finished' || Boolean(seatExit);
+    if (resign.hidden && byId('resign-dialog').open) byId('resign-dialog').close('cancel');
+  }
+
+  function matchTags() {
+    const round = `Round ${view.state.round}${view.settings.round_limit ? ` / ${view.settings.round_limit}` : ''}`;
+    const tags = [badge(presets[view.preset], 'violet'), badge(round)];
+    const status = { resigned: 'You resigned', bankrupt: 'Bankrupt', queued: 'Resignation queued' }[seatExit]
+      || (pendingAction?.type === 'resign' ? 'Resigning???' : '');
+    if (status) tags.push(badge(status, 'seat-status'));
+    return tags;
+  }
+
+  function updateSeatFeedback() {
+    updateResignButton();
+    if (currentScreen === 'board') byId('match-meta').replaceChildren(...matchTags());
+  }
+
+  function observeSeat(message) {
+    const seat = message.you_seat;
+    if (seat === null || playerOut()) return;
+    const player = message.state.players[seat];
+    const events = message.events ?? [];
+    const next = player?.resigned || events.some(event => event.type === 'resigned' && event.seat === seat) ? 'resigned'
+      : player?.bankrupt ? 'bankrupt' : message.state.pending_resignations?.includes(seat) ? 'queued' : undefined;
+    if (!next || seatExit === next) return;
+    seatExit = next;
+    clearPending();
+    if (playerOut()) {
+      alertPlayer();
+      cartopolyGame.setPlayerOut();
+    }
+    updateSeatFeedback();
   }
 
   const sideTools = () => currentScreen === 'board' && phoneLandscape.matches;
@@ -258,9 +316,10 @@ const cartopolyClient = (() => {
   }
 
   function placeLookControls(inMenu) {
-    const target = document.querySelector(inMenu || sideTools() ? '.table-menu-look' : '.live-dock .preview-inner');
-    const theme = byId('board-palette').closest('label');
-    if (theme.parentElement !== target) target.append(theme, byId('pawn-style-menu'));
+    const target = document.querySelector(inMenu || sideTools() || phonePortrait.matches && currentScreen === 'board'
+      ? '.table-menu-look' : currentScreen === 'lobby' ? '.lobby-look' : '.live-dock .preview-inner');
+    if (!target) return;
+    if (themeControl.parentElement !== target) target.append(themeControl, pawnStyleControl);
   }
 
   function placeTableTools() {
@@ -268,7 +327,7 @@ const cartopolyClient = (() => {
     const target = document.querySelector(sideTools() ? '.landscape-room-code' : '.header-table-tools');
     if (roomCode.parentElement !== target) target.prepend(roomCode);
     placeLookControls(byId('table-options').open);
-    document.querySelector('.live-dock').hidden = sideTools() || currentScreen === 'home';
+    document.querySelector('.live-dock').hidden = currentScreen !== 'board' || sideTools() || phonePortrait.matches;
     byId('table-options-toggle').hidden = currentScreen !== 'board';
     updateFullscreenButtons();
   }
@@ -278,7 +337,7 @@ const cartopolyClient = (() => {
     const supported = document.fullscreenEnabled && !(installedFullscreen.matches && !active);
     const label = active ? 'Exit full screen' : 'Full screen';
     for (const button of document.querySelectorAll('[data-fullscreen]')) {
-      button.hidden = !supported;
+      button.hidden = !supported || button.id === 'header-fullscreen' && currentScreen !== 'board';
       if (button.getAttribute('aria-label') === label) continue;
       button.setAttribute('aria-label', label);
       button.setAttribute('aria-pressed', String(active));
@@ -339,11 +398,30 @@ const cartopolyClient = (() => {
 
   function showHome(prefill = invite) {
     screen('home', 'Cartopoly', 'Cartofia Arcade');
-    cartopolyRooms.home(identity, prefill);
+    cartopolyRooms.home(identity, prefill, parked ? view?.code : null);
+  }
+
+  function rejoinSavedTable() {
+    if (!parked || awaitingReturn || !online()) return;
+    parked = false;
+    showMatch();
+    raw({ type: 'sync' });
+  }
+
+  function openTable(message) {
+    if (!parked) return send(message);
+    if (afterLeave || !send({ type: 'leave' })) return false;
+    afterLeave = message;
+    return true;
   }
 
   function showMatch(events = [], starting = false, caughtUp = false) {
     if (!view || !board) return;
+    if (parked && !result && !playerOut() && view.state.phase !== 'finished') {
+      showHome();
+      return;
+    }
+    parked = false;
     updateSocial(view);
     if (result && !reviewingBoard) {
       cartopolyGame.suspend();
@@ -358,17 +436,16 @@ const cartopolyClient = (() => {
       byId('play-again').disabled = !online();
       return;
     }
-    const round = `Round ${view.state.round}${view.settings.round_limit ? ` / ${view.settings.round_limit}` : ''}`;
-    const tags = [badge(`${presets[view.preset]} preset`, 'violet'), badge(round)];
-    if (view.state.players[view.you_seat]?.resigned) tags.push(badge('You resigned', 'resigned-status'));
-    else if (view.state.pending_resignations?.includes(view.you_seat)) tags.push(badge('Resignation queued'));
-    screen('board', 'Cartopoly', 'Property trading', tags, view.code);
-    cartopolyGame.render(view, board, events, starting, caughtUp);
+    screen('board', 'Cartopoly', 'Property trading', matchTags(), view.code);
+    cartopolyGame.render(view, board, events, starting, caughtUp, playerOut());
   }
 
   function clearPending() {
+    if (!pendingAction) return;
+    const resigning = pendingAction.type === 'resign';
     clearTimeout(pendingAction?.timer);
     pendingAction = null;
+    if (resigning) updateSeatFeedback();
   }
 
   function raw(message) {
@@ -392,13 +469,14 @@ const cartopolyClient = (() => {
 
   function action(intent) {
     const resigning = intent.type === 'resign';
-    if (!view || pendingAction || (playback && !resigning)) return false;
+    if (!view || playerOut() || pendingAction || (resigning ? seatExit : playback)) return false;
     const seq = resigning ? latestSeq : view.seq;
     if (!send({ type: 'action', seq, action: intent })) return false;
-    pendingAction = { seq, timer: setTimeout(() => {
+    pendingAction = { seq, type: intent.type, timer: setTimeout(() => {
       clearPending();
       if (online()) raw({ type: 'sync' });
     }, 3500) };
+    if (resigning) updateSeatFeedback();
     return true;
   }
 
@@ -415,6 +493,8 @@ const cartopolyClient = (() => {
     clearPending();
     stopPlayback();
     room = view = board = result = null;
+    seatExit = undefined;
+    parked = offerResume = false;
     rematchUnavailable = false;
     awaitingReturn = reviewingBoard = false;
     cartopolyGame.reset();
@@ -446,7 +526,14 @@ const cartopolyClient = (() => {
   }
 
   function handleError({ code, message }) {
+    afterLeave = undefined;
+    const wasPending = Boolean(pendingAction);
     clearPending();
+    const resync = ['stale_action', 'wrong_player', 'game_finished', 'autopilot'].includes(code);
+    if (playerOut() && (wasPending || resync || ['wrong_phase', 'resign_pending', 'invalid_intent'].includes(code))) {
+      if (online()) raw({ type: 'sync' });
+      return;
+    }
     if (code === 'rematch_expired') {
       rematchUnavailable = true;
       updatePlayAgain();
@@ -456,10 +543,15 @@ const cartopolyClient = (() => {
       rejoinRoom();
       return;
     }
+    const automaticReturn = awaitingReturn;
     if (code === 'resume_failed' || (awaitingReturn && bookmark && !resume)) {
       resetTable();
+      if (automaticReturn) {
+        alertPlayer();
+        return;
+      }
     }
-    if (['stale_action', 'wrong_player', 'game_finished', 'autopilot'].includes(code) && online()) raw({ type: 'sync' });
+    if (resync && online()) raw({ type: 'sync' });
     if (['hello_required', 'already_hello'].includes(code)) socket?.close();
     const detail = typeof message === 'string' && message !== code ? message : '';
     alertPlayer(detail || errorCopy[code] || 'The server could not complete that action. Try again.');
@@ -571,6 +663,7 @@ const cartopolyClient = (() => {
           stopPlayback();
           cartopolyGame.reset();
           view = board = result = null;
+          seatExit = undefined;
           reviewingBoard = rematchUnavailable = false;
         }
         room = message;
@@ -579,12 +672,14 @@ const cartopolyClient = (() => {
           { code: message.code, spectate: message.you_seat === null });
         connectionStatus('');
         if (restoreHistory) cartopolySocial.setHistory(message.chat_history, changedTable);
-        screen('lobby', 'Cartopoly Lobby', 'Set up your match', [], message.code);
+        screen('lobby', 'Cartopoly Lobby', 'Set up your match');
         cartopolyRooms.lobby(message);
+        placeLookControls(false);
         break;
       }
       case 'match_start': {
         if (!queued && playback && !awaitingReturn && view?.match_id === message.match_id) {
+          observeSeat(message);
           queueFrame(message);
           break;
         }
@@ -593,11 +688,14 @@ const cartopolyClient = (() => {
           cartopolyGame.setPlaying(false);
         }
         const previous = view;
+        if (offerResume) parked = Boolean(message.seat_token && message.state.phase !== 'finished');
+        offerResume = false;
         const starting = !previous && room?.code === message.code && message.seq === 0;
         const openingMarket = starting && message.state.market;
         const changedTable = (view ?? room)?.code !== message.code;
         if (view?.match_id !== message.match_id) {
           cartopolyGame.reset();
+          seatExit = undefined;
           result = null;
           reviewingBoard = false;
         }
@@ -606,7 +704,8 @@ const cartopolyClient = (() => {
         board = message.board;
         room = null;
         awaitingReturn = false;
-        clearPending();
+        if (pendingAction?.type !== 'resign' || previous?.match_id !== message.match_id) clearPending();
+        observeSeat(message);
         storeReturn(message.seat_token ? { match_id: message.match_id, seat_token: message.seat_token } : null,
           { code: message.code, spectate: message.you_seat === null });
         connectionStatus('');
@@ -619,7 +718,13 @@ const cartopolyClient = (() => {
       case 'events': {
         if (view?.match_id !== message.match_id || message.seq < view.seq) break;
         latestSeq = Math.max(latestSeq, message.seq);
-        if (pendingAction && message.seq > pendingAction.seq) clearPending();
+        observeSeat(message);
+        if (pendingAction && pendingAction.type !== 'resign' && message.seq > pendingAction.seq) clearPending();
+        if (parked) {
+          view = message;
+          showMatch();
+          break;
+        }
         queueFrame(message);
         break;
       }
@@ -667,6 +772,9 @@ const cartopolyClient = (() => {
         }
         resetTable();
         alertPlayer(({ replaced: 'You have rejoined this seat in another tab.', expired: 'This room has expired.' })[message.reason] ?? '');
+        const nextTable = afterLeave;
+        afterLeave = undefined;
+        if (message.reason === 'left' && nextTable) send(nextTable);
         break;
       case 'error':
         handleError(message);
@@ -675,6 +783,7 @@ const cartopolyClient = (() => {
   }
 
   function retry() {
+    afterLeave = undefined;
     clearPending();
     welcomed = false;
     awaitingReturn = Boolean(resume || bookmark);
@@ -740,6 +849,11 @@ const cartopolyClient = (() => {
       leave();
     });
     phoneLandscape.addEventListener('change', placeTableTools);
+    phonePortrait.addEventListener('change', placeTableTools);
+    const feedbackObserver = new ResizeObserver(positionFeedback);
+    feedbackObserver.observe(byId('site-bar'));
+    feedbackObserver.observe(document.querySelector('.game-feedback'));
+    window.addEventListener('scroll', positionFeedback, { passive: true });
     const optionsToggle = byId('table-options-toggle');
     const menu = byId('table-options');
     optionsToggle.addEventListener('click', () => setTableOptions(true));
@@ -791,12 +905,13 @@ const cartopolyClient = (() => {
     const resign = byId('resign-dialog');
     const resignButton = byId('resign-match');
     resignButton.addEventListener('click', () => {
+      if (resignButton.hidden || resignButton.disabled || resign.open) return;
       setTableOptions(false);
       resign.returnValue = '';
       resign.showModal();
     });
     resign.addEventListener('close', () => {
-      if (resign.returnValue === 'resign' && !resignButton.hidden && !action({ type: 'resign' }) && online()) {
+      if (resign.returnValue === 'resign' && !resignButton.hidden && !resignButton.disabled && !action({ type: 'resign' }) && online()) {
         alertPlayer('Wait for your last action to finish, then try again.');
       }
       if (!optionsToggle.hidden) optionsToggle.focus({ preventScroll: true });
@@ -817,7 +932,7 @@ const cartopolyClient = (() => {
     });
   }
 
-  return { init, action, send, leave, setGuestName, showBoard };
+  return { init, action, send, openTable, rejoinSavedTable, leave, setGuestName, showBoard };
 })();
 
 cartopolyClient.init();
