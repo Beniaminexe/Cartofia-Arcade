@@ -573,6 +573,14 @@ const cartopolyVisuals = (() => {
         square.setAttribute('data-hide-role', '');
         if (fits()) return;
       }
+      // Text drawn larger than planned (browser zoom, a "never use font sizes smaller
+      // than" setting, older Safari metrics) gets the phone's short name, not a bare icon.
+      if (space.shortName && space.shortName !== text) {
+        for (const atMinimum of [false, true]) {
+          fitName(square, space.shortName, atMinimum);
+          if (fits()) return;
+        }
+      }
       square.setAttribute('data-icon-only', '');
     }
 
