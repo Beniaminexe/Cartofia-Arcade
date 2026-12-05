@@ -3,12 +3,14 @@ const cartopolyVisuals = (() => {
 
 
   const districts = {
+    peel: { name: 'The Peelings', color: '#d9ad86' },
     field: { name: 'The Field', color: '#a8d378' },
     market: { name: 'Market Lane', color: '#ffad73' },
     chip: { name: 'Chip Shop Row', color: '#f98ca6' },
     mash: { name: 'Mash Quarter', color: '#b7a0ff' },
     riviera: { name: 'Rösti Riviera', color: '#6ddedb' },
-    golden: { name: 'Golden Fry Heights', color: '#ffda75' }
+    golden: { name: 'Golden Fry Heights', color: '#ffda75' },
+    gratin: { name: 'Gratin Estate', color: '#8d9fdc' }
   };
 
   const spaceKinds = {
@@ -69,6 +71,25 @@ const cartopolyVisuals = (() => {
     { fullName: 'Truffle Tower', shortName: 'Truffle', art: 'truffle', group: 'golden' },
     { fullName: 'Golden Fry Plaza', shortName: 'Fry Plz', art: 'plaza', group: 'golden' },
   ];
+  // The Grand board (40 spaces) in its server order: the Compact spaces plus 8 new ones.
+  const compactStyle = (fullName) => spaceStyles.find(style => style.fullName === fullName);
+  const grandStyles = [
+    'Harvest', { fullName: 'Skin Alley', shortName: 'Skin', art: 'peeler', group: 'peel' },
+    { fullName: "Tofi's Pick", shortName: 'Pick 1', art: 'pick', kind: 'pick' },
+    { fullName: 'Peel Street', shortName: 'Peel', art: 'sign', group: 'peel' },
+    'Sorting Levy', 'Spud Express – Tractor', 'Seed Plot', { fullName: 'Spud Luck', shortName: 'Luck 1', art: 'luck', kind: 'luck' },
+    'Root Cellar', 'Compost Ridge', 'Stuck in the Compost', 'Sack Stall', 'Irrigation Works', 'Weigh Station',
+    "Farmers' Market", 'Spud Express – Truck', 'Fryer Alley', { fullName: "Tofi's Pick", shortName: 'Pick 2', art: 'pick', kind: 'pick' },
+    'Vinegar Square', 'The Chippy', "Tofi's Picnic", 'Gravy Lane', { fullName: 'Spud Luck', shortName: 'Luck 2', art: 'luck', kind: 'luck' },
+    'Butter Bridge', 'Mash Hall', 'Spud Express – Train', 'Gnocchi Terrace', 'Rösti Promenade', 'Homelab Datacentre',
+    'Hash Brown Pier', 'Thrown in the Compost', 'Crisp Palace', 'Truffle Tower',
+    { fullName: "Tofi's Pick", shortName: 'Pick 3', art: 'pick', kind: 'pick' }, 'Golden Fry Plaza', 'Spud Express – Airship',
+    { fullName: 'Spud Luck', shortName: 'Luck 3', art: 'luck', kind: 'luck' },
+    { fullName: 'Duchesse Drive', shortName: 'Duchesse', art: 'rosette', group: 'gratin' },
+    { fullName: 'Salt Tax', shortName: 'Salt', art: 'salt', kind: 'tax' },
+    { fullName: 'Dauphinoise Manor', shortName: 'Manor', art: 'manor', group: 'gratin' },
+  ].map(style => typeof style === 'string' ? compactStyle(style) : style);
+  const spaceStylesFor = (boardId) => boardId === 'grand' ? grandStyles : spaceStyles;
 
   const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -95,7 +116,7 @@ const cartopolyVisuals = (() => {
       case 'compost': return 'Jail';
       case 'thrown': return 'Go to Jail';
       case 'picnic': return 'Free Parking';
-      case 'card': return ({ spud_luck: 'Chance', tofis_pick: 'Community Chest' })[space.deck] ?? '';
+      case 'card': return ({ spud_luck: 'Chance', tofis_pick: 'Com\u00admu\u00adnity Chest' })[space.deck] ?? '';
       case 'luck': return 'Chance';
       case 'pick': return 'Community Chest';
       case 'tax': return 'Tax';
@@ -111,20 +132,24 @@ const cartopolyVisuals = (() => {
     return ((space.rulesKind ?? space.kind) === 'harvest' || space.kind === 'corner' ? '+' : '') + number(amount);
   }
 
-  function boardCoordinates(index) {
-    if (index < 8) return [9 - index, 1];
-    if (index < 16) return [1, index - 7];
-    if (index < 24) return [index - 15, 9];
-    return [9, 33 - index];
+  // Grid row and column of a space. Each side holds count / 4 spaces from one corner to the next.
+  function boardCoordinates(index, count = 32) {
+    const side = count / 4;
+    const last = side + 1;
+    if (index < side) return [last - index, 1];
+    if (index < 2 * side) return [1, index - side + 1];
+    if (index < 3 * side) return [index - 2 * side + 1, last];
+    return [last, 4 * side + 1 - index];
   }
 
-  function square(space, index, players) {
-    const [row, column] = boardCoordinates(index);
+  function square(space, index, players, count = 32) {
+    const [row, column] = boardCoordinates(index, count);
+    const last = count / 4 + 1;
     const tileGroup = space.tileGroup ?? space.group;
     const district = Object.hasOwn(districts, tileGroup) ? tileGroup : null;
     const owner = players[space.owner];
-    const corner = index % 8 === 0;
-    const edge = corner ? 'corner' : column === 1 ? 'left' : column === 9 ? 'right' : row === 1 ? 'top' : 'bottom';
+    const corner = index % (count / 4) === 0;
+    const edge = corner ? 'corner' : column === 1 ? 'left' : column === last ? 'right' : row === 1 ? 'top' : 'bottom';
     const status = space.mortgaged ? `<span class="square-lock" aria-hidden="true">${mark('lock')}</span>`
       : space.tower ? `<span class="buildings tower" aria-hidden="true">${mark('tower')}</span>`
       : space.sprouts ? `<span class="buildings" aria-hidden="true">${mark('sprout').repeat(space.sprouts)}</span>` : '';
@@ -157,7 +182,7 @@ const cartopolyVisuals = (() => {
     const owner = players[space.owner];
     const ownerLabel = owner && 'Owned by ' + owner.name;
     const figure = spaceFigure(space);
-    const label = [space.name, button.querySelector('.square-role')?.textContent, space.rulesGroup || space.group && area(space).name, figure && `${figure} G`,
+    const label = [space.name, button.querySelector('.square-role')?.textContent.replaceAll('\u00ad', ''), space.rulesGroup || space.group && area(space).name, figure && `${figure} G`,
       ownerLabel, space.mortgaged ? 'mortgaged' : building, names && 'On this space: ' + names, overflow].filter(Boolean).join('. ');
     if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label);
   }
@@ -345,6 +370,8 @@ const cartopolyVisuals = (() => {
     Irrigation: 'Irri|ga|tion',
     Market: 'Mar|ket',
     Promenade: 'Prom|e|nade',
+    Dauphinoise: 'Dau|phin|oise',
+    Duchesse: 'Duch|esse',
     Sorting: 'Sort|ing',
     Station: 'Sta|tion',
     Terrace: 'Ter|race',
@@ -480,11 +507,12 @@ const cartopolyVisuals = (() => {
     function positionName(node, slot, layer, tile, row, column) {
       const x = layer.left + slot.x;
       const y = layer.top + slot.y;
-      if (column === 1 || column === 9) {
+      const last = spaces.length / 4 + 1;
+      if (column === 1 || column === last) {
         const distance = column === 1 ? tile.right - x : x + slot.width - tile.left;
         node.style.setProperty('--name-inline', `${distance + 3}px`);
       }
-      if (row === 1 || row === 9) {
+      if (row === 1 || row === last) {
         const distance = row === 1 ? tile.bottom - y : y + slot.height - tile.top;
         node.style.setProperty('--name-block', `${distance + 3}px`);
       }
@@ -737,7 +765,7 @@ const cartopolyVisuals = (() => {
 
     function placeOnTile(index, group, layer, tile, fixedSizes, preferredSize, compact) {
       const size = group.length && layer.getBoundingClientRect();
-      const [row, column] = boardCoordinates(index);
+      const [row, column] = boardCoordinates(index, spaces.length);
       let placement = { slots: [] };
       for (const { node } of group) if (node.parentElement !== layer) layer.append(node);
       const flag = group[0]?.seat === own ? group[0].node.querySelector('.piece-you') : null;
@@ -1072,8 +1100,11 @@ const cartopolyVisuals = (() => {
       <p class="board-last">${escapeHtml(last)}</p>`;
   }
 
-  function groupKey() {
-    const groups = { ...districts, transport: { ...spaceKinds.transport, name: 'Stations' },
+  function groupKey(spaces) {
+    // List only the groups on the board being played.
+    const present = new Set(spaces?.map(space => space.tileGroup ?? space.group));
+    const onBoard = Object.fromEntries(Object.entries(districts).filter(([key]) => !spaces || present.has(key)));
+    const groups = { ...onBoard, transport: { ...spaceKinds.transport, name: 'Stations' },
       utility: { ...spaceKinds.utility, name: 'Utilities' } };
     return `<div class="district-key" aria-label="Title groups">${Object.entries(groups).map(([key, group]) =>
       `<span data-district="${key}" style="--area:var(--tile-${key}, ${group.color})"><i aria-hidden="true"></i>${group.name}</span>`).join('')}</div>`;
@@ -1083,8 +1114,9 @@ const cartopolyVisuals = (() => {
     const rim = ['top', 'right', 'bottom', 'left', 'top-left', 'top-right', 'bottom-right', 'bottom-left']
       .map(side => `<span class="board-rim-accent" data-rim-side="${side}" aria-hidden="true"></span>`).join('');
     return `<section class="stage" aria-labelledby="board-label">
-        <h2 class="sr-only" id="board-label">Compact board</h2>
-        <div class="board" id="table-board">${bank()}${spaces.map((space, index) => square(space, index, players)).join('')}${rim}</div>
+        <h2 class="sr-only" id="board-label">${spaces.length === 40 ? 'Grand' : 'Compact'} board</h2>
+        <div class="board" id="table-board" data-spaces="${spaces.length}" style="--side-spaces:${spaces.length / 4 - 1}">${bank()}${
+          spaces.map((space, index) => square(space, index, players, spaces.length)).join('')}${rim}</div>
       </section>`;
   }
 
@@ -1114,7 +1146,7 @@ const cartopolyVisuals = (() => {
     return `<footer class="sheet-foot">${actions.join('')}</footer>`;
   }
 
-  return { tofi, districts, spaceKinds, pieces, pawn, pawnImage, pawnStyle, pieceFace, spaceStyles, number, gold, stateButton, actionButton,
+  return { tofi, districts, spaceKinds, pieces, pawn, pawnImage, pawnStyle, pieceFace, spaceStyles, spaceStylesFor, number, gold, stateButton, actionButton,
     badge, readout, token, locateButton, locationText, area, lot, square, boardPieces, boardFocus, moving, groupKey, stage, spaceRole, spaceColor,
     diceMarkup, setDiceFaces, sheetHead, sheetFoot, movementTiming, movementMs, movementWait };
 })();

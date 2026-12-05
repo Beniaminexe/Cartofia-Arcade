@@ -195,7 +195,7 @@ const cartopolyGame = (() => {
         if (squareKeys[index] !== undefined) {
           const focused = square === document.activeElement;
           const pawnLayer = square.querySelector('.tile-pawns');
-          square.outerHTML = visuals.square(space, index, players);
+          square.outerHTML = visuals.square(space, index, players, spaces.length);
           square = table.querySelector(`.square[data-space="${index}"]`);
           square.querySelector('.tile-pawns').replaceWith(pawnLayer);
           if (focused) square.focus({ preventScroll: true });
@@ -637,7 +637,7 @@ const cartopolyGame = (() => {
           <li><strong>Buy, collect rent and build</strong><p>Buy an available title when you land on it, or decline to send it to auction. Pay rent if another player owns the title and it’s clear.</p><p>Own a whole colour group to build. Tap Build.</p></li>
           <li><strong>Win the match</strong><p>The last player standing wins. At the round limit, remaining players compare cash, title values after mortgage costs, and building resale value. The highest net worth wins. Tied leaders share the win.</p></li>
         </ol>
-        <h3 class="help-groups-title">Title groups</h3>${visuals.groupKey()}
+        <h3 class="help-groups-title">Title groups</h3>${visuals.groupKey(spaces)}
       </div>` + sheetFoot(button('close', 'Back to board', 'primary'));
   }
 
@@ -1022,7 +1022,7 @@ const cartopolyGame = (() => {
       ? Math.floor(economy.harvest_payout * market.numerator / market.denominator)
       : economy.harvest_payout;
     spaces = board.spaces.map((space, index) => {
-      const style = visuals.spaceStyles[index];
+      const style = visuals.spaceStylesFor(publicBoard.id)[index];
       const asset = state.properties[index];
       let amount = space.amount;
       if (space.rise_after_round !== undefined) {

@@ -117,7 +117,7 @@ function inspectPrices(tiles, onTop) {
     const price = square?.querySelector('.square-price');
     if (amount === undefined) {
       const label = square?.querySelector('.square-role');
-      return !price && (onTop(label) && label.textContent === role || onTop(square?.querySelector('.square-art')) ||
+      return !price && (onTop(label) && label.textContent.replaceAll('\u00ad', '') === role || onTop(square?.querySelector('.square-art')) ||
         onTop(square?.querySelector('.square-name')) && square.getAttribute('aria-label')?.includes(role))
         ? [] : [`Space ${index} should show its ${role} label or icon without a figure`];
     }
@@ -161,8 +161,10 @@ async function assertPrices(page, view, context) {
     if (space.kind === 'compost') amount = fee;
     return { index, amount, role: roles[space.deck ?? space.kind], owner: properties[index]?.owner };
   });
-  assert.equal(tiles.length, 32);
-  assert.equal(tiles.filter(tile => tile.amount !== undefined).length, 27);
+  // Compact: 32 spaces, 27 with a figure. Grand: 40 spaces, 32 with a figure (6 card spaces and the picnic and thrown corners have none).
+  const priced = { 32: 27, 40: 32 }[tiles.length];
+  assert.ok(priced, `unexpected board size ${tiles.length}`);
+  assert.equal(tiles.filter(tile => tile.amount !== undefined).length, priced);
   const issues = await page.evaluate(`(${inspectPrices})(${JSON.stringify(tiles)}, ${hitTest})`);
   assert.deepEqual(issues, [], `${context}\n${issues.join('\n')}`);
 }

@@ -24,6 +24,12 @@ const marks = {
   airship: '<ellipse class="tint" cx="16" cy="12" rx="13" ry="6"/><ellipse cx="16" cy="12" rx="13" ry="6"/><path d="M4 12h24m-18 5 2 5h8l2-5m-9 5v4h6v-4M13 6c-5 3-5 9 0 12m6-12c5 3 5 9 0 12"/>',
   irrigation: '<path class="tint" d="M6 13h17v7h-6v-2H6z"/><path d="M6 13h17v7h-6v-2H6m0-7v10m9-8V8m-5 0h10m0 15-2 3a2 2 0 1 0 4 0zM4 28h8"/>',
   server: '<path class="tint" d="M5 6h22v20H5z"/><rect x="5" y="6" width="22" height="20" rx="3"/><path d="M5 16h22m-17-5h3m-3 10h3m8-10h1m-1 10h1"/>',
+  // Grand board spaces
+  peeler: '<path class="tint" d="M17 6l9 9-4 4-9-9z"/><path d="M17 6l9 9-4 4-9-9 4-4Zm-4 4-8 8a3 3 0 0 0 4 4l8-8M20 11l2 2M6 27c3-1 4-3 3-6"/>',
+  sign: '<path class="tint" d="M7 7h15l4 4-4 4H7z"/><path d="M15 29V3M7 7h15l4 4-4 4H7V7Zm4 12h-5l-3 3 3 3h5M11 29h8"/>',
+  rosette: '<path class="tint" d="M7 25c-2-5 3-8 9-8s11 3 9 8z"/><path d="M5 25h22M7 25c-2-5 3-8 9-8s11 3 9 8M10 17c-1-4 2-6 6-6s7 2 6 6m-9-6c0-3 1-5 3-7 2 2 3 4 3 7"/>',
+  manor: '<path class="tint" d="M5 14l11-8 11 8v13H5z"/><path d="M3 15l13-10 13 10M5 14v13h22V14M13 27v-6h6v6M8 17h3v3H8zm13 0h3v3h-3zM22 9V5h3v6"/>',
+  salt: '<path class="tint" d="M10 13h12l2 14H8z"/><path d="M10 13h12l2 14H8l2-14Zm1 0 1-5h8l1 5M14 4h.1M18 4h.1M16 2h.1M13 18h6"/>',
   luck: '<rect class="tint" x="7" y="4" width="18" height="24" rx="3" transform="rotate(-9 16 16)"/><rect x="7" y="4" width="18" height="24" rx="3" transform="rotate(-9 16 16)"/><path d="M16 9l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>',
   pick: '<rect class="tint" x="7" y="4" width="18" height="24" rx="3" transform="rotate(9 16 16)"/><rect x="7" y="4" width="18" height="24" rx="3" transform="rotate(9 16 16)"/><circle cx="16" cy="15.5" r="5.5"/><path d="m16 13 2 2.5-2 2.5-2-2.5zM13 24h4"/>',
   tax: '<path class="tint" d="M8 4h16v24l-4-3-4 3-4-3-4 3z"/><path d="M8 4h16v24l-4-3-4 3-4-3-4 3zM12 10h8m-8 5h8m-8 5h5"/>',

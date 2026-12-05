@@ -6,7 +6,12 @@ const { startBrowser, waitFor } = require('./browser.cjs');
 const { startStack } = require('./stack.cjs');
 const { assertPrices } = require('./interface.cjs');
 
-const sizes = [[360, 780, 28], [390, 844, 28], [915, 412, 28], [667, 375, 28], [375, 667, 28], [568, 320, 1]];
+// [width, height, minimum visible names, full edge names expected] per board.
+// Grand's tiles are narrower, so fewer names fit on phones; at 568×320 its edge tiles are about 21px wide.
+const boardSizes = {
+  compact: [[360, 780, 28], [390, 844, 28], [915, 412, 28], [667, 375, 28], [375, 667, 28], [568, 320, 1]],
+  grand: [[360, 780, 27], [390, 844, 34], [915, 412, 35], [667, 375, 30], [375, 667, 32], [568, 320, 1, false]],
+};
 const output = join(__dirname, 'shots', 'live', 'v4', 'game');
 const verifyOnly = process.argv.includes('--verify-only');
 const peek = '.tile-peek:not([hidden])';
@@ -25,7 +30,7 @@ function inspectNames() {
   let full = 0;
   for (const square of board.querySelectorAll('.square')) {
     const index = Number(square.dataset.space);
-    const { fullName, shortName } = cartopolyVisuals.spaceStyles[index];
+    const { fullName, shortName } = cartopolyVisuals.spaceStylesFor(board.dataset.spaces === '40' ? 'grand' : 'compact')[index];
     const name = square.querySelector('.square-name');
     if (!visible(name)) continue;
     const text = name.textContent.replaceAll('\u00ad', '');
@@ -87,7 +92,7 @@ async function verifyPeeks(page, start, width, height) {
   }
   await page.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
   assert.equal(await page.evaluate(`Boolean(document.querySelector('${peek}'))`), false);
-  const index = 15;
+  const index = start.board.spaces.findIndex(space => space.name === 'The Chippy');
   const at = await point(page, index);
   await page.call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   await page.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
@@ -100,7 +105,7 @@ async function verifyPeeks(page, start, width, height) {
     return [event.defaultPrevented, getSelection().toString(), getComputedStyle(document.querySelector('${tile(index)}')).userSelect];
   })()`);
   assert.deepEqual(hold, [true, '', 'none']);
-  if (width === 390 && height === 844) await capture(page, 'tile-peek-390x844.png');
+  if (width === 390 && height === 844) await capture(page, `${start.board.id === 'grand' ? 'grand-' : ''}tile-peek-390x844.png`);
   await page.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   assert.equal(await page.evaluate(`Boolean(document.querySelector('${peek}, ${sheet}'))`), false,
     'Releasing a hold hides the peek without opening a card');
@@ -114,7 +119,8 @@ async function verifyPeeks(page, start, width, height) {
   await page.wait(`!document.querySelector('${sheet}')`, 'title card dismissed');
 }
 
-async function check() {
+async function check(boardId) {
+  const sizes = boardSizes[boardId];
   const stack = await startStack({ seed: 19 });
   try {
     const browser = await startBrowser();
@@ -133,25 +139,31 @@ async function check() {
         await page.click(`[data-add-bot="${seat}"]`);
         await waitFor(() => page.messages.some(message => message.seats?.[seat]?.kind === 'bot'), `bot seat ${seat}`);
       }
-      await page.evaluate(`cartopolyClient.send({ type: 'set_settings', preset: 'custom', settings: { turn_timer: null } })`);
+      await page.evaluate(`cartopolyClient.send({ type: 'set_settings', preset: 'custom', settings: { turn_timer: null${boardId === 'grand' ? ", board: 'grand'" : ''} } })`);
       await page.wait(`!document.querySelector('#room-settings .rules-edited').hidden && !document.querySelector('[name="turn_timer"]').checked`, 'clock-free fixture');
       await page.click('#start-match');
       const start = await waitFor(() => page.messages.find(({ type }) => type === 'match_start'), 'match start');
       assert.equal(start.state.current_seat, start.you_seat, 'the fixture stays on the human turn');
-      await page.wait('document.querySelectorAll(".square").length === 32', 'the complete board');
+      const count = start.board.spaces.length;
+      assert.equal(count, boardId === 'grand' ? 40 : 32, `${boardId} board size`);
+      await page.wait(`document.querySelectorAll(".square").length === ${count}`, 'the complete board');
       if (await page.evaluate("Boolean(document.querySelector('.piece-intro:not([hidden])'))")) {
         await page.click('.piece-intro:not([hidden])');
       }
-      const metadata = await page.evaluate('cartopolyVisuals.spaceStyles.map(({ fullName, shortName }) => [fullName, shortName])');
+      const metadata = await page.evaluate(`cartopolyVisuals.spaceStylesFor('${boardId}').map(({ fullName, shortName }) => [fullName, shortName])`);
       assert.deepEqual(metadata.map(([name]) => name), start.board.spaces.map(({ name }) => name));
-      assert.equal(new Set(metadata.map(([, name]) => name)).size, 32);
+      assert.equal(new Set(metadata.map(([, name]) => name)).size, count);
       assert.ok(metadata.every(([, name]) => name.length > 0 && name.length <= 9), 'All spaces have unique short names');
       // Exercise owner flags and pawns on several different edges using a fixed match view.
-      start.state.players.forEach((player, seat) => { player.position = [8, 6, 20, 28, 8, 9][seat]; });
-      start.state.properties[15].owner = 0;
+      // The same places on both boards, found by name: the Compost, a station, a utility, two titles.
+      const at = name => start.board.spaces.findIndex(space => space.name === name);
+      const places = ['Stuck in the Compost', 'Spud Express – Tractor', 'Homelab Datacentre', 'Crisp Palace',
+        'Stuck in the Compost', 'Weigh Station'].map(at);
+      start.state.players.forEach((player, seat) => { player.position = places[seat]; });
+      start.state.properties[at('The Chippy')].owner = 0;
       await page.evaluate(`cartopolyGame.render(${JSON.stringify(start)}, ${JSON.stringify(start.board)})`);
 
-      for (const [width, height, minimumNames] of sizes) {
+      for (const [width, height, minimumNames, fullNames = true] of sizes) {
         await page.resize(width, height, true);
         await page.evaluate(`(async () => {
           scrollTo(0, 0);
@@ -162,10 +174,10 @@ async function check() {
         assert.deepEqual(result.issues, [], `names at ${width}×${height}`);
         await assertPrices(page, start, `prices at ${width}×${height}`);
         assert.ok(result.count >= minimumNames, `visible names at ${width}×${height}: ${result.count}`);
-        if (width > height) assert.ok(result.full > 0, 'Wide rows use full names where they fit');
-        if (width === 390 || width === 915) await capture(page, `tile-names-${width}x${height}.png`);
+        if (width > height && fullNames) assert.ok(result.full > 0, 'Wide rows use full names where they fit');
+        if (width === 390 || width === 915) await capture(page, `${boardId === 'grand' ? 'grand-' : ''}tile-names-${width}x${height}.png`);
         await verifyPeeks(page, start, width, height);
-        console.log(`PASS ${width}×${height}: ${result.count}/32 names, ${result.minimum}px minimum, ${result.full} full edge names, 32 hover peeks, hold and tap`);
+        console.log(`PASS ${boardId} ${width}×${height}: ${result.count}/${count} names, ${result.minimum}px minimum, ${result.full} full edge names, ${count} hover peeks, hold and tap`);
       }
       assert.deepEqual(page.exceptions, []);
     } finally {
@@ -176,4 +188,7 @@ async function check() {
   }
 }
 
-check().catch(error => { console.error(error); process.exitCode = 1; });
+(async () => {
+  if (!process.argv.includes('--grand-only')) await check('compact');
+  await check('grand');
+})().catch(error => { console.error(error); process.exitCode = 1; });

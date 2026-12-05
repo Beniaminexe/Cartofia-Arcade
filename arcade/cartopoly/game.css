@@ -276,8 +276,9 @@
 .board {
   --rim-track: 17%;
   --rim-row: var(--rim-track);
-  grid-template: var(--rim-row) repeat(7, minmax(0, 1fr)) var(--rim-row) /
-    var(--rim-track) repeat(7, minmax(0, 1fr)) var(--rim-track);
+  /* 7 spaces between corners on Compact, 9 on Grand (set by the board markup). */
+  grid-template: var(--rim-row) repeat(var(--side-spaces, 7), minmax(0, 1fr)) var(--rim-row) /
+    var(--rim-track) repeat(var(--side-spaces, 7), minmax(0, 1fr)) var(--rim-track);
   isolation: isolate;
 }
 .stage {
@@ -746,7 +747,9 @@
   font-size: clamp(10px, 1.45cqw, 13px);
   font-weight: 600;
   line-height: 1.3;
-  overflow-wrap: anywhere;
+  /* Break only at real word breaks or a role's soft hyphen; a role that still overflows is hidden by the fitter. */
+  overflow-wrap: normal;
+  hyphens: manual;
 }
 .board .square-footer {
   display: flex;
@@ -1007,6 +1010,17 @@
     width: auto;
   }
   .board .square[data-icon-only][data-edge="top"] .square-footer { bottom: 4px; }
+  /* Grand's top and bottom tiles get as narrow as about 21px on the smallest phones:
+     the price badge then uses the tile's full width, centred and slightly condensed. */
+  .board[data-spaces="40"] .square[data-icon-only]:is([data-edge="top"], [data-edge="bottom"]) .square-footer {
+    left: 0;
+    right: 0;
+    justify-content: center;
+  }
+  .board[data-spaces="40"] .square:is([data-edge="top"], [data-edge="bottom"]) .square-price {
+    padding-inline: 0;
+    letter-spacing: -.05em;
+  }
   .board .square[data-icon-only][data-edge="bottom"] .square-footer { top: 4px; bottom: auto; }
   .board .square[data-icon-only][data-owner]:is([data-edge="top"], [data-edge="bottom"]) .square-footer {
     justify-content: start;

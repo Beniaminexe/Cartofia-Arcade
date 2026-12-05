@@ -13,7 +13,7 @@
   inset: 4px 0 auto auto;
   width: clamp(54px, 12vw, 112px);
   aspect-ratio: 1;
-  background: url("art/christmas/holly.svg?v=7d142ff") center / contain no-repeat;
+  background: url("art/christmas/holly.svg?v=baf0a56") center / contain no-repeat;
   opacity: .27;
   pointer-events: none;
   z-index: -1;

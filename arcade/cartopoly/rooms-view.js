@@ -111,7 +111,12 @@ const cartopolyRooms = (() => {
     ['classic', 'Classic', 'tower', 'Last tycoon standing'],
     ['party', 'Party', 'festival', 'Speed die, 12 wild rounds']
   ];
-  const BOARD_TITLES = 18;
+  // The board is a free choice under every style and never makes the rules "custom".
+  const boards = [
+    ['compact', 'Compact · 32', 'Quicker laps around 32 spaces', 18],
+    ['grand', 'Grand · 40', 'The full 40-space loop', 22],
+  ];
+  const boardOf = (rules) => boards.find(([key]) => key === (rules.board ?? 'compact')) ?? boards[0];
   let rulesDraft = null;
   let rulesTimer = null;
   let rulesBase = null;
@@ -140,6 +145,10 @@ const cartopolyRooms = (() => {
       <p class="rules-edited" hidden><span class="edited-badge">Edited</span><span class="edited-text"></span>
         <button type="button" class="link-button" data-reset hidden></button></p>
       <div class="rule-list">
+        <div class="rule-row"><span class="rule-icon">${mark('grid')}</span>
+          <span class="rule-text"><strong>Board</strong><small data-board-help></small></span>
+          <span class="segments">${boards.map(([value, label]) => `<label><input type="radio" name="board"
+            value="${value}"><span>${label}</span></label>`).join('')}</span></div>
         <div class="rule-row"><span class="rule-icon">${mark('trophy')}</span>
           <span class="rule-text"><strong>Game ends</strong><small data-ends-help></small></span>
           <span class="segments">${endModes.map(([value, caption]) => `<label><input type="radio" name="end_mode"
@@ -175,6 +184,16 @@ const cartopolyRooms = (() => {
         return;
       }
       const draft = rulesDraft;
+      if (name === 'board') {
+        draft.board = value;
+        if (form.room.preset !== 'custom' && rulesTimer === null) {
+          // Keep the chosen style: only the board changes.
+          form.querySelector('.rules-saved').textContent = 'Saving…';
+          syncRules(form, form.room, draft);
+          send({ preset: form.room.preset, settings: { board: value } });
+          return;
+        }
+      }
       if (name === 'end_mode') {
         draft.end_mode = value;
         if (value === 'last_standing') draft.round_limit = null;
@@ -225,6 +244,9 @@ const cartopolyRooms = (() => {
     const reset = form.querySelector('[data-reset]');
     reset.hidden = !room.you_host || !baseName;
     reset.textContent = baseName ? `Back to ${baseName}` : '';
+    const [boardKey, , boardHelp, boardTitles] = boardOf(rules);
+    for (const input of form.querySelectorAll('[name="board"]')) input.checked = input.value === boardKey;
+    form.querySelector('[data-board-help]').textContent = boardHelp;
     const lastStanding = rules.end_mode === 'last_standing';
     for (const input of form.querySelectorAll('[name="end_mode"]')) input.checked = input.value === rules.end_mode;
     form.querySelector('[data-ends-help]').textContent = lastStanding ? 'When one tycoon is left' : 'After a set number of rounds';
@@ -235,10 +257,10 @@ const cartopolyRooms = (() => {
       ? 'Auto fits the table size' : 'Tap − past 5 to go back to Auto';
     const titles = form.querySelector('[data-rule="dealt_properties"]');
     const seated = Math.max(2, room.seats.filter(Boolean).length);
-    const left = BOARD_TITLES - rules.dealt_properties * seated;
+    const left = boardTitles - rules.dealt_properties * seated;
     titles.querySelector('[data-value]').textContent = rules.dealt_properties;
     titles.querySelector('[data-help]').textContent = rules.dealt_properties
-      ? `${Math.max(0, left)} of ${BOARD_TITLES} left to buy at ${seated} players` : 'Everyone starts with cash only';
+      ? `${Math.max(0, left)} of ${boardTitles} left to buy at ${seated} players` : 'Everyone starts with cash only';
     titles.classList.toggle('is-warning', left < 6);
     fields.twist.checked = rules.twist === 'market';
     fields.turn_timer.checked = rules.turn_timer === 45;
@@ -472,7 +494,7 @@ const cartopolyRooms = (() => {
     const occupied = room.seats.filter(Boolean).length;
     const roundLimit = room.settings.round_limit ?? autoRounds(room);
     table.querySelector('#rules-summary').textContent = [
-      presets.find(([key]) => key === room.preset)?.[1], 'Compact 32',
+      presets.find(([key]) => key === room.preset)?.[1], boardOf(room.settings)[1].replace(' · ', ' '),
       room.settings.end_mode === 'last_standing' ? 'Last player standing' : `${roundLimit} rounds`,
       room.settings.twist === 'market' ? 'Market events' : 'Classic rules'
     ].join(' · ');

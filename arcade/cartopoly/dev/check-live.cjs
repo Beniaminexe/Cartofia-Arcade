@@ -2178,7 +2178,7 @@ async function assertBoardContext(page, view) {
   };
   const captions = await page.evaluate(`[...document.querySelectorAll('.board .square')].map(tile =>
     [Number(tile.dataset.space), tile.querySelector('.square-name').textContent.replaceAll('\\u00ad', '').trim(),
-      tile.querySelector('.square-role')?.textContent.trim() ?? null, tile.getAttribute('aria-label')])`);
+      tile.querySelector('.square-role')?.textContent.replaceAll('\\u00ad', '').trim() ?? null, tile.getAttribute('aria-label')])`);
   for (const [index, name, role, label] of captions) {
     const space = view.board.spaces[index];
     assert.ok(label.includes(space.name) && name && space.name.includes(name), `Name of space ${index}`);
