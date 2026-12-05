@@ -1107,16 +1107,13 @@ kbd {
   }
   .play-dock .tool-btn { position: relative; }
 
-  .ludo-body[data-screen="game"] {
-    display: flex; flex-direction: column; height: 100dvh; min-height: 0; overflow: hidden;
-  }
-  .ludo-body[data-screen="game"] > .ludo-header { flex: none; }
-  /* Scroll the board and activity in a region that ends at the play dock. */
-  .ludo-body[data-screen="game"] .ludo-page {
-    flex: 1 1 0; overflow: hidden auto; overflow-anchor: none;
-    margin-bottom: var(--dock-h, 166px);
-  }
-  .ludo-body[data-screen="game"] main.ludo-inner { padding-bottom: 16px; }
+  /* The page itself scrolls and leaves room for the fixed dock. Do not put the
+     match in an inner scroll container: iPhone Safari then stops drawing the
+     fixed dock (Roll + power-ups vanished on iOS on 5 Dec 2026). */
+  .ludo-body[data-screen="game"] main.ludo-inner { padding-bottom: calc(var(--dock-h, 166px) + 16px); }
+  /* scrollIntoView / focus scrolling must stop above the fixed dock, or the
+     chat box opens (and stays) hidden behind it. */
+  html:has(body.ludo-body[data-screen="game"]) { scroll-padding-bottom: calc(var(--dock-h, 166px) + 12px); }
   /* Board sized from the height left between the headers and a typical dock
      (a fixed figure, so the board doesn't jump when the dock grows for a
      target choice). The board plus player pods is ~1.36x taller than wide. */

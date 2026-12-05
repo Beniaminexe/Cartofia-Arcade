@@ -2406,6 +2406,13 @@
     trackHistoryUnread: true,
     empty: "No messages yet. Say hi!",
     placeholder: () => "Say something nice…",
+    onOpenChange(open) {
+      // Phones held upright: chat sits below the board, so bring it into view
+      // above the fixed dock (the page's scroll-padding-bottom keeps it clear).
+      if (open && app.screen === "game" && portraitChat.matches) {
+        requestAnimationFrame(() => dom.gameChatSlot.scrollIntoView({ block: "nearest" }));
+      }
+    },
     onEmoteSent(button, duration) {
       button.classList.add("cooldown");
       setTimeout(() => button.classList.remove("cooldown"), duration);

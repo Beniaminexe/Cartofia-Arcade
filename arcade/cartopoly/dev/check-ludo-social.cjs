@@ -186,6 +186,11 @@ async function checkHitTargets(page, label, ownSeat) {
         box.top = Math.max(box.top, clip.top);
         box.bottom = Math.min(box.bottom, clip.bottom);
       }
+      // Page-scrolled portrait: the fixed dock paints over content beneath it.
+      const dock = document.querySelector('#playDock');
+      if (dock && getComputedStyle(dock).position === 'fixed') {
+        box.bottom = Math.min(box.bottom, dock.getBoundingClientRect().top);
+      }
       return [panel, box];
     });
     for (const selector of [...hitTargets, ownPod]) {
@@ -260,7 +265,9 @@ async function measureBoard(page, width, height, state, closed) {
   const label = `${width}x${height} ${state}`;
   const result = await page.evaluate(`(() => ({
     viewport: [innerWidth, innerHeight], scrollHeight: document.scrollingElement.scrollHeight,
-    board: document.querySelector('.lr-board').getBoundingClientRect().toJSON(),
+    // Page coordinates: scrolling the page to show chat is fine, a layout jump is not.
+    board: (({ x, y, width, height, top, right, bottom, left }) => ({ x: x + scrollX, y: y + scrollY,
+      width, height, top, right, bottom, left }))(document.querySelector('.lr-board').getBoundingClientRect()),
     powers: [...document.querySelectorAll('#powerCard:not(.hidden) .power-slot')].map(node => node.getBoundingClientRect().toJSON()),
     controls: document.querySelector('#playDock').getBoundingClientRect().toJSON(),
     pods: [...document.querySelectorAll('.lr-pod:not(.lr-off)')].map(pod => ({
@@ -358,7 +365,8 @@ async function capture(page) {
     await checkChat(page, `${size} open`, portrait);
     if (screenshot) await save(page, 'open', width, height);
 
-    const openAtChat = await page.evaluate(`document.querySelector('.lr-board').getBoundingClientRect().toJSON()`);
+    const openAtChat = await page.evaluate(`(({ x, y, width, height }) => ({ x: x + scrollX, y: y + scrollY, width, height }))(
+      document.querySelector('.lr-board').getBoundingClientRect())`);
     if (await page.evaluate(`document.querySelector('${expand}').hidden`)) {
       // Full-height chat has no visible Expand control, but its expanded state must keep the board fixed too.
       await page.evaluate(`document.querySelector('${expand}').click()`);
