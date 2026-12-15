@@ -109,3 +109,29 @@ What: `tests/test_cartopoly_server.py::test_trade_negotiation_system_chat_and_ex
 - Under 3.13 it passed 6 of 6.
 - `feature/rummy` changes no file outside `rummy/` and `tests/test_rummy_*`, so this comes from the base.
 Why: Cartopoly is off-limits to this build, so it is reported, not fixed. The likely fix is a tolerance of a few ms, or a deadline computed once and reused.
+
+## 2026-12-15 · human → R-ENGINE (relayed in INBOX #12, Stefan 17:27)
+Status: done
+What: Stefan's answers keep the current behaviour for all three engine edge cases. Each is now pinned by a test in tests/test_rummy_engine.py:
+- (9) The first player resigns before the opening discard: the next discard is live.
+- (10) A player resigns during hand_over: their revealed rack stays in `last_hand`.
+- (12) `last_hand` is cleared at the next deal.
+This closes "R-ENGINE → human" above.
+
+## 2026-12-15 · human → R-ENGINE: six seats stay in v1 (relayed in INBOX #12 and #13, Stefan 17:27 and 17:29)
+Status: done
+What: the new rule is in RULES.md §8, §12 and §13, PROTOCOL.md §6.2 and §6.3, and engine.py.
+- **The rule:** a new setting `reshuffle_wall` (bool, default true in every preset). At 5–6 players, an empty wall is rebuilt **once per hand** from every discard except the top one, shuffled with the match RNG. The top discard stays face up and can be taken.
+- **New event:** `wall_reshuffled` {wall_count, discard_row}. It carries no wall tile IDs.
+- **Tests:** tests/test_rummy_engine.py and the new fixtures/six_seats.json (8 cases, copied byte-identical to arcade/rummy/dev/fixtures/). The hidden-info test now requires a reshuffle at 5–6 seats.
+- **Sim at 6 seats (3,000 paired Quick matches):** 96.2% closed (53% before), 4.51 min per hand (4-seat: 4.16), fairness gap 1.3. At 5 seats: 99.9% closed.
+- **Why once:** no limit gives 100% but a longest hand of 27 min.
+Why: Stefan wants six seats in v1, and wants them to play well.
+
+## 2026-12-15 · R-ENGINE → R-NET, R-SERVER, R-BOT
+Status: open (for those lanes)
+What: one new RULES §12 setting, `reshuffle_wall` (bool, default true), and one new event, `wall_reshuffled` {wall_count, discard_row}.
+- **R-NET:** add the setting to the lobby: "Reshuffle the discards when the wall runs out (5–6 players)". Animate the event: the discard row slides into the wall, and the wall count updates. Show Tofi's line "The wall's empty. The discards are shuffled into a new wall."
+- **R-SERVER:** pass the event through and post Tofi's line.
+- **R-BOT:** nothing is required. The bot only sees views. SIM-REPORT.md is regenerated with the new default.
+Why: RULES.md §8 and §12 changed (Stefan, INBOX #13).

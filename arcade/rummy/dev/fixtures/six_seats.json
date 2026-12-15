@@ -1,0 +1,107 @@
+{
+  "about": "RULES 8 reshuffle_wall at 5-6 players. Setup: a seat in its draw phase with one tile left in the wall and `row` discards already on the row (the first one dead). It draws that last tile and discards a tile from its rack, so the next seat starts with an empty wall and row + 1 discards. `reshuffled_before` marks the hand as already reshuffled once.",
+  "cases": [
+    {
+      "id": "six-reshuffle",
+      "players": 6,
+      "settings": {},
+      "row": 4,
+      "reshuffled_before": false,
+      "expect": {
+        "result": "reshuffled",
+        "wall_count": 4,
+        "row_left": 1,
+        "phase": "draw"
+      },
+      "note": "Every discard but the top one becomes the new wall; play goes on"
+    },
+    {
+      "id": "five-reshuffle",
+      "players": 5,
+      "settings": {},
+      "row": 2,
+      "reshuffled_before": false,
+      "expect": {
+        "result": "reshuffled",
+        "wall_count": 2,
+        "row_left": 1,
+        "phase": "draw"
+      },
+      "note": "5 players reshuffle too"
+    },
+    {
+      "id": "four-no-reshuffle",
+      "players": 4,
+      "settings": {},
+      "row": 4,
+      "reshuffled_before": false,
+      "expect": {
+        "result": "wall_empty"
+      },
+      "note": "reshuffle_wall has no effect at 2-4 players"
+    },
+    {
+      "id": "two-no-reshuffle",
+      "players": 2,
+      "settings": {},
+      "row": 4,
+      "reshuffled_before": false,
+      "expect": {
+        "result": "wall_empty"
+      },
+      "note": "2 players: the hand ends as before"
+    },
+    {
+      "id": "six-setting-off",
+      "players": 6,
+      "settings": {
+        "reshuffle_wall": false
+      },
+      "row": 4,
+      "reshuffled_before": false,
+      "expect": {
+        "result": "wall_empty"
+      },
+      "note": "The lobby can turn it off"
+    },
+    {
+      "id": "six-second-time",
+      "players": 6,
+      "settings": {},
+      "row": 4,
+      "reshuffled_before": true,
+      "expect": {
+        "result": "wall_empty"
+      },
+      "note": "At most once per hand"
+    },
+    {
+      "id": "six-one-discard",
+      "players": 6,
+      "settings": {},
+      "row": 0,
+      "reshuffled_before": false,
+      "expect": {
+        "result": "wall_empty"
+      },
+      "note": "Only the new top discard is on the row (fewer than 2): nothing to reshuffle"
+    },
+    {
+      "id": "six-top-stays-takeable",
+      "players": 6,
+      "settings": {
+        "wait_first_round": false
+      },
+      "row": 3,
+      "reshuffled_before": false,
+      "expect": {
+        "result": "reshuffled",
+        "wall_count": 3,
+        "row_left": 1,
+        "phase": "draw",
+        "top_takeable": true
+      },
+      "note": "The top discard stays face up and can be taken"
+    }
+  ]
+}
