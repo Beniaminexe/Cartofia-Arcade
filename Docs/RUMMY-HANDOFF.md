@@ -51,3 +51,8 @@ Why: so the next lane doesn't misread §3 the same way.
 Status: open (deploy note)
 What: the API test suite imports `websocket` (`websocket-client`), which requirements.txt doesn't list. It is installed in the rummy `.venv` (1.9.2, as in the Cartopoly venv). Not added to requirements.txt on this branch.
 Why: a fresh venv from requirements.txt can't collect test_blackjack_server.py, test_cartopoly_server.py, test_game_invites.py or test_ludo_server.py (ModuleNotFoundError: websocket).
+
+## 2026-12-15 · orchestrator → human (and every wave 2+ lane)
+Status: open (deploy note)
+What: the rummy `.venv` runs Python 3.13.9 (same as the Cartopoly venv), but rummy/AGENTS.md says Python 3.11. Until the human confirms the Python the production API runs, wave 2+ code stays 3.11-compatible (no 3.12+ syntax or stdlib, e.g. no `type` statements, PEP 695 generics, `itertools.batched`, f-string nesting of the same quotes).
+Why: code that needs a newer Python than the server's breaks only on the server. formations.py is 3.11-compatible.
