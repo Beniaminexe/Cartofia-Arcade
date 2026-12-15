@@ -1,0 +1,50 @@
+{
+ "about": "Tiles dealt and wall size after the deal. RULES.md §4.1.",
+ "cases": [
+  {
+   "id": "deal-2p",
+   "players": 2,
+   "expect": {
+    "first_player": 15,
+    "others": 14,
+    "wall": 77
+   }
+  },
+  {
+   "id": "deal-3p",
+   "players": 3,
+   "expect": {
+    "first_player": 15,
+    "others": 14,
+    "wall": 63
+   }
+  },
+  {
+   "id": "deal-4p",
+   "players": 4,
+   "expect": {
+    "first_player": 15,
+    "others": 14,
+    "wall": 49
+   }
+  },
+  {
+   "id": "deal-5p",
+   "players": 5,
+   "expect": {
+    "first_player": 15,
+    "others": 14,
+    "wall": 35
+   }
+  },
+  {
+   "id": "deal-6p",
+   "players": 6,
+   "expect": {
+    "first_player": 15,
+    "others": 14,
+    "wall": 21
+   }
+  }
+ ]
+}

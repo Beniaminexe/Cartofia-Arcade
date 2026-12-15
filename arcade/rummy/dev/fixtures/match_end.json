@@ -1,0 +1,140 @@
+{
+ "about": "Whether the match ends after a hand, and who wins. RULES.md §10.",
+ "cases": [
+  {
+   "id": "end-not-yet",
+   "note": "Two of three hands played",
+   "totals": [
+    120,
+    -40,
+    30
+   ],
+   "active": [
+    true,
+    true,
+    true
+   ],
+   "hand_limit": 3,
+   "hands_played": 2,
+   "expect": {
+    "ends": false
+   }
+  },
+  {
+   "id": "end-highest",
+   "note": "Highest total wins",
+   "totals": [
+    120,
+    -40,
+    30
+   ],
+   "active": [
+    true,
+    true,
+    true
+   ],
+   "hand_limit": 3,
+   "hands_played": 3,
+   "expect": {
+    "ends": true,
+    "reason": "hands",
+    "winners": [
+     0
+    ]
+   }
+  },
+  {
+   "id": "end-negative",
+   "note": "Totals can all be negative",
+   "totals": [
+    -200,
+    -40,
+    -100
+   ],
+   "active": [
+    true,
+    true,
+    true
+   ],
+   "hand_limit": 1,
+   "hands_played": 1,
+   "expect": {
+    "ends": true,
+    "reason": "hands",
+    "winners": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "end-tie",
+   "note": "A tie shares the win",
+   "totals": [
+    90,
+    90,
+    10
+   ],
+   "active": [
+    true,
+    true,
+    true
+   ],
+   "hand_limit": 1,
+   "hands_played": 1,
+   "expect": {
+    "ends": true,
+    "reason": "hands",
+    "winners": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "end-resigned",
+   "note": "A resigned player's total can't win",
+   "totals": [
+    300,
+    20,
+    10
+   ],
+   "active": [
+    false,
+    true,
+    true
+   ],
+   "hand_limit": 1,
+   "hands_played": 1,
+   "expect": {
+    "ends": true,
+    "reason": "hands",
+    "winners": [
+     1
+    ]
+   }
+  },
+  {
+   "id": "end-last-standing",
+   "note": "One active player wins at once",
+   "totals": [
+    -300,
+    20,
+    400
+   ],
+   "active": [
+    true,
+    false,
+    false
+   ],
+   "hand_limit": 3,
+   "hands_played": 1,
+   "expect": {
+    "ends": true,
+    "reason": "last_standing",
+    "winners": [
+     0
+    ]
+   }
+  }
+ ]
+}

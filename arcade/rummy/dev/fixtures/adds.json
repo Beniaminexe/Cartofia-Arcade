@@ -1,0 +1,1112 @@
+{
+ "about": "validate_add(formation, tile, jokers). RULES.md §6.3. The result keeps id, owner and by marks unchanged.",
+ "cases": [
+  {
+   "id": "add-set-4th",
+   "note": "The missing colour joins, re-sorted",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "B7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "K7.1",
+   "expect": {
+    "ok": true,
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "B7.0",
+      "as": null
+     },
+     {
+      "tile": "K7.1",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-set-full",
+   "note": "A set of 4 takes nothing",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "B7.0",
+      "as": null
+     },
+     {
+      "tile": "K7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "JK.1",
+   "expect": {
+    "ok": false,
+    "error": "bad_add"
+   }
+  },
+  {
+   "id": "add-set-dup-colour",
+   "note": "Colour already there",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "B7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "R7.1",
+   "expect": {
+    "ok": false,
+    "error": "bad_add"
+   }
+  },
+  {
+   "id": "add-set-wrong-number",
+   "note": "Wrong number",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "B7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "K8.0",
+   "expect": {
+    "ok": false,
+    "error": "bad_add"
+   }
+  },
+  {
+   "id": "add-set-joker",
+   "note": "Joker on three numbered tiles",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "B7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "JK.1",
+   "expect": {
+    "ok": true,
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "B7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.1",
+      "as": "7"
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-set-second-joker",
+   "note": "A set holding a joker can't take another",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "7"
+     }
+    ]
+   },
+   "tile": "JK.1",
+   "expect": {
+    "ok": false,
+    "error": "bad_add"
+   }
+  },
+  {
+   "id": "add-set-with-joker",
+   "note": "A numbered tile joins; the joker stays last",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "7"
+     }
+    ]
+   },
+   "tile": "K7.0",
+   "expect": {
+    "ok": true,
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "K7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "7"
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-run-low",
+   "note": "Next tile down",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "R4.1",
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R4.1",
+      "as": null
+     },
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-run-high",
+   "note": "Next tile up",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "R8.0",
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "R8.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-run-not-adjacent",
+   "note": "Not next to an end",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "R9.0",
+   "expect": {
+    "ok": false,
+    "error": "bad_add"
+   }
+  },
+  {
+   "id": "add-run-wrong-colour",
+   "note": "Right number, wrong colour",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "B8.0",
+   "expect": {
+    "ok": false,
+    "error": "bad_add"
+   }
+  },
+  {
+   "id": "add-run-joker-ambiguous",
+   "note": "Joker on a run open at both ends",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "JK.1",
+   "expect": {
+    "ok": false,
+    "error": "joker_ambiguous"
+   }
+  },
+  {
+   "id": "add-run-joker-map",
+   "note": "Joker with a map",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "JK.1",
+   "jokers": {
+    "JK.1": "R8"
+   },
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.1",
+      "as": "R8"
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-run-joker-map-bad",
+   "note": "Map names a face that doesn't fit",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "JK.1",
+   "jokers": {
+    "JK.1": "R9"
+   },
+   "expect": {
+    "ok": false,
+    "error": "bad_add"
+   }
+  },
+  {
+   "id": "add-run-numbered-with-map",
+   "note": "A map on a numbered tile",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "R8.0",
+   "jokers": {
+    "R8.0": "R8"
+   },
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "add-run-low-one-closed",
+   "note": "Nothing below a 1, so the joker is 4",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R1.0",
+      "as": null
+     },
+     {
+      "tile": "R2.0",
+      "as": null
+     },
+     {
+      "tile": "R3.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "JK.0",
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R1.0",
+      "as": null
+     },
+     {
+      "tile": "R2.0",
+      "as": null
+     },
+     {
+      "tile": "R3.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R4"
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-run-one-above-13",
+   "note": "A 1 goes above a 13",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "Y11.0",
+      "as": null
+     },
+     {
+      "tile": "Y12.0",
+      "as": null
+     },
+     {
+      "tile": "Y13.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "Y1.1",
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "Y11.0",
+      "as": null
+     },
+     {
+      "tile": "Y12.0",
+      "as": null
+     },
+     {
+      "tile": "Y13.0",
+      "as": null
+     },
+     {
+      "tile": "Y1.1",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-run-joker-11-13",
+   "note": "Joker could be 10 or a high 1",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "Y11.0",
+      "as": null
+     },
+     {
+      "tile": "Y12.0",
+      "as": null
+     },
+     {
+      "tile": "Y13.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "JK.0",
+   "expect": {
+    "ok": false,
+    "error": "joker_ambiguous"
+   }
+  },
+  {
+   "id": "add-run-high-one-grows-down",
+   "note": "A high-1 run still grows downward",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "Y12.0",
+      "as": null
+     },
+     {
+      "tile": "Y13.0",
+      "as": null
+     },
+     {
+      "tile": "Y1.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "Y11.1",
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "Y11.1",
+      "as": null
+     },
+     {
+      "tile": "Y12.0",
+      "as": null
+     },
+     {
+      "tile": "Y13.0",
+      "as": null
+     },
+     {
+      "tile": "Y1.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-run-high-one-joker",
+   "note": "High end closed at the 1, so the joker is 11",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "Y12.0",
+      "as": null
+     },
+     {
+      "tile": "Y13.0",
+      "as": null
+     },
+     {
+      "tile": "Y1.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "JK.0",
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "JK.0",
+      "as": "Y11"
+     },
+     {
+      "tile": "Y12.0",
+      "as": null
+     },
+     {
+      "tile": "Y13.0",
+      "as": null
+     },
+     {
+      "tile": "Y1.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-run-2-13-one",
+   "note": "A 1 fits both ends, so it goes low",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R2.0",
+      "as": null
+     },
+     {
+      "tile": "R3.0",
+      "as": null
+     },
+     {
+      "tile": "R4.0",
+      "as": null
+     },
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "R8.0",
+      "as": null
+     },
+     {
+      "tile": "R9.0",
+      "as": null
+     },
+     {
+      "tile": "R10.0",
+      "as": null
+     },
+     {
+      "tile": "R11.0",
+      "as": null
+     },
+     {
+      "tile": "R12.0",
+      "as": null
+     },
+     {
+      "tile": "R13.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "R1.1",
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R1.1",
+      "as": null
+     },
+     {
+      "tile": "R2.0",
+      "as": null
+     },
+     {
+      "tile": "R3.0",
+      "as": null
+     },
+     {
+      "tile": "R4.0",
+      "as": null
+     },
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "R8.0",
+      "as": null
+     },
+     {
+      "tile": "R9.0",
+      "as": null
+     },
+     {
+      "tile": "R10.0",
+      "as": null
+     },
+     {
+      "tile": "R11.0",
+      "as": null
+     },
+     {
+      "tile": "R12.0",
+      "as": null
+     },
+     {
+      "tile": "R13.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-run-2-13-joker",
+   "note": "Joker is R1 at either end, so it goes low",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R2.0",
+      "as": null
+     },
+     {
+      "tile": "R3.0",
+      "as": null
+     },
+     {
+      "tile": "R4.0",
+      "as": null
+     },
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "R8.0",
+      "as": null
+     },
+     {
+      "tile": "R9.0",
+      "as": null
+     },
+     {
+      "tile": "R10.0",
+      "as": null
+     },
+     {
+      "tile": "R11.0",
+      "as": null
+     },
+     {
+      "tile": "R12.0",
+      "as": null
+     },
+     {
+      "tile": "R13.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "JK.0",
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "JK.0",
+      "as": "R1"
+     },
+     {
+      "tile": "R2.0",
+      "as": null
+     },
+     {
+      "tile": "R3.0",
+      "as": null
+     },
+     {
+      "tile": "R4.0",
+      "as": null
+     },
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "R8.0",
+      "as": null
+     },
+     {
+      "tile": "R9.0",
+      "as": null
+     },
+     {
+      "tile": "R10.0",
+      "as": null
+     },
+     {
+      "tile": "R11.0",
+      "as": null
+     },
+     {
+      "tile": "R12.0",
+      "as": null
+     },
+     {
+      "tile": "R13.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-run-full",
+   "note": "A 13-tile run takes nothing",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R1.0",
+      "as": null
+     },
+     {
+      "tile": "R2.0",
+      "as": null
+     },
+     {
+      "tile": "R3.0",
+      "as": null
+     },
+     {
+      "tile": "R4.0",
+      "as": null
+     },
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "R8.0",
+      "as": null
+     },
+     {
+      "tile": "R9.0",
+      "as": null
+     },
+     {
+      "tile": "R10.0",
+      "as": null
+     },
+     {
+      "tile": "R11.0",
+      "as": null
+     },
+     {
+      "tile": "R12.0",
+      "as": null
+     },
+     {
+      "tile": "R13.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "R1.1",
+   "expect": {
+    "ok": false,
+    "error": "bad_add"
+   }
+  },
+  {
+   "id": "add-run-joker-ratio",
+   "note": "A second joker breaks the twice-as-many rule",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R6"
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "JK.1",
+   "expect": {
+    "ok": false,
+    "error": "bad_add"
+   }
+  },
+  {
+   "id": "add-run-with-joker",
+   "note": "Extending a run that holds a joker",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R6"
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "R8.1",
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R6"
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "R8.1",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "add-run-joker-face-taken",
+   "note": "The face the joker stands for isn't an end",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R6"
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "R6.1",
+   "expect": {
+    "ok": false,
+    "error": "bad_add"
+   }
+  }
+ ]
+}

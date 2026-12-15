@@ -1,0 +1,308 @@
+{
+ "about": "formation_value(formation, phase) with phase 'opening' or 'end'. RULES.md §3.",
+ "cases": [
+  {
+   "id": "val-low-run-ones",
+   "note": "1 in a low run is 5",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R1.0",
+      "as": null
+     },
+     {
+      "tile": "R2.0",
+      "as": null
+     },
+     {
+      "tile": "R3.0",
+      "as": null
+     }
+    ]
+   },
+   "phase": "opening",
+   "expect": 15
+  },
+  {
+   "id": "val-high-run-one",
+   "note": "1 in a high run is 10",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R12.0",
+      "as": null
+     },
+     {
+      "tile": "R13.0",
+      "as": null
+     },
+     {
+      "tile": "R1.0",
+      "as": null
+     }
+    ]
+   },
+   "phase": "opening",
+   "expect": 30
+  },
+  {
+   "id": "val-set-of-ones",
+   "note": "1s in a set are 25 each",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R1.0",
+      "as": null
+     },
+     {
+      "tile": "Y1.0",
+      "as": null
+     },
+     {
+      "tile": "B1.0",
+      "as": null
+     }
+    ]
+   },
+   "phase": "opening",
+   "expect": 75
+  },
+  {
+   "id": "val-tens",
+   "note": "10 to 13 are 10 each",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "Y10.0",
+      "as": null
+     },
+     {
+      "tile": "Y11.0",
+      "as": null
+     },
+     {
+      "tile": "Y12.0",
+      "as": null
+     },
+     {
+      "tile": "Y13.0",
+      "as": null
+     }
+    ]
+   },
+   "phase": "end",
+   "expect": 40
+  },
+  {
+   "id": "val-set-joker-opening",
+   "note": "Joker counts as the tile it stands for when opening",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "7"
+     }
+    ]
+   },
+   "phase": "opening",
+   "expect": 15
+  },
+  {
+   "id": "val-set-joker-end",
+   "note": "Joker counts 50 at the end of the hand",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "7"
+     }
+    ]
+   },
+   "phase": "end",
+   "expect": 60
+  },
+  {
+   "id": "val-joker-as-high-one",
+   "note": "Joker as a high 1: 10 when opening",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "B12.0",
+      "as": null
+     },
+     {
+      "tile": "B13.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "B1"
+     }
+    ]
+   },
+   "phase": "opening",
+   "expect": 30
+  },
+  {
+   "id": "val-joker-as-low-one",
+   "note": "Joker as a low 1: 5 when opening",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "JK.0",
+      "as": "K1"
+     },
+     {
+      "tile": "K2.0",
+      "as": null
+     },
+     {
+      "tile": "K3.0",
+      "as": null
+     }
+    ]
+   },
+   "phase": "opening",
+   "expect": 15
+  },
+  {
+   "id": "val-joker-in-ones-set",
+   "note": "Joker in a set of 1s: 25 when opening, 50 at the end",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R1.0",
+      "as": null
+     },
+     {
+      "tile": "Y1.0",
+      "as": null
+     },
+     {
+      "tile": "JK.1",
+      "as": "1"
+     }
+    ]
+   },
+   "phase": "opening",
+   "expect": 75
+  },
+  {
+   "id": "val-joker-in-ones-set-end",
+   "note": "Same set at the end",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R1.0",
+      "as": null
+     },
+     {
+      "tile": "Y1.0",
+      "as": null
+     },
+     {
+      "tile": "JK.1",
+      "as": "1"
+     }
+    ]
+   },
+   "phase": "end",
+   "expect": 100
+  },
+  {
+   "id": "val-low-run-one-score",
+   "note": "Scoring a low run: the 1 scores 25",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R1.0",
+      "as": null
+     },
+     {
+      "tile": "R2.0",
+      "as": null
+     },
+     {
+      "tile": "R3.0",
+      "as": null
+     }
+    ]
+   },
+   "phase": "end",
+   "expect": 35
+  },
+  {
+   "id": "val-high-run-one-score",
+   "note": "Scoring a high run: the 1 scores 25",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "Y12.0",
+      "as": null
+     },
+     {
+      "tile": "Y13.0",
+      "as": null
+     },
+     {
+      "tile": "Y1.0",
+      "as": null
+     }
+    ]
+   },
+   "phase": "end",
+   "expect": 45
+  },
+  {
+   "id": "val-joker-as-one-score",
+   "note": "A joker standing for a 1 scores 50 like any joker",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "B12.0",
+      "as": null
+     },
+     {
+      "tile": "B13.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "B1"
+     }
+    ]
+   },
+   "phase": "end",
+   "expect": 70
+  }
+ ]
+}
