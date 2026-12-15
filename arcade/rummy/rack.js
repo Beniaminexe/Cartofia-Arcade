@@ -1,0 +1,206 @@
+const RummyRack = (() => {
+  const portrait = matchMedia('(orientation: portrait)');
+  const columns = () => portrait.matches ? 9 : 15;
+  const capacity = () => portrait.matches ? 27 : 30;
+  const rules = () => typeof RummyRules === 'undefined' ? null : RummyRules;
+  const blank = () => Array(capacity()).fill(null);
+
+  // Preserve gaps and whole groups across shelf boundaries where space permits.
+  function runs(slots, width) {
+    const groups = [];
+    slots.forEach((id, i) => {
+      if (!id) return;
+      if (i % width === 0 || !slots[i - 1]) groups.push({ start: i, tiles: [] });
+      groups.at(-1).tiles.push(id);
+    });
+    return groups;
+  }
+  function reflow(slots, width) {
+    const result = blank();
+    let cursor = 0;
+    for (const { tiles } of runs(slots, width)) {
+      const space = columns() - cursor % columns();
+      if (space < tiles.length && tiles.length <= columns()) cursor += space;
+      if (cursor + tiles.length > result.length) return slots.filter(Boolean).concat(blank()).slice(0, capacity());
+      result.splice(cursor, tiles.length, ...tiles);
+      cursor += tiles.length;
+      if (cursor % columns()) cursor++;
+    }
+    return result;
+  }
+
+  class Layout {
+    constructor(view) {
+      this.key = 'rummy:' + view.match_id + ':' + view.state.hand;
+      this.sortNumber = true;
+      let saved;
+      try { saved = JSON.parse(sessionStorage.getItem(this.key)); } catch { /* Private browsing */ }
+      this.width = saved?.width || columns();
+      this.slots = Array.isArray(saved?.slots) ? saved.slots : blank();
+      this.sync(view.you.rack || []);
+    }
+    save() {
+      try { sessionStorage.setItem(this.key, JSON.stringify({ width: this.width, slots: this.slots })); }
+      catch { /* Storage is optional. */ }
+    }
+    resize() {
+      if (this.width === columns() && this.slots.length === capacity()) return;
+      this.slots = reflow(this.slots, this.width);
+      this.width = columns();
+      this.save();
+    }
+    sync(ids, preferred) {
+      const missing = new Set(ids);
+      this.slots = this.slots.map(id => missing.delete(id) ? id : null);
+      this.resize();
+      for (const id of missing) {
+        this.insert(id, preferred);
+        preferred = undefined;
+      }
+      this.save();
+    }
+    insert(id, index) {
+      const empty = this.slots.indexOf(null);
+      if (empty < 0) return;
+      if (!Number.isInteger(index) || index < 0 || index >= capacity()) index = empty;
+      this.slots[empty] = this.slots[index];
+      this.slots[index] = id;
+    }
+    move(a, b) {
+      [this.slots[a], this.slots[b]] = [this.slots[b], this.slots[a]];
+      this.save();
+    }
+    sort() {
+      const order = id => {
+        const number = Number(RummyTiles.face(id).slice(1)) || 14;
+        const colour = 'RYBKJ'.indexOf(id[0]);
+        return this.sortNumber ? number * 5 + colour : colour * 15 + number;
+      };
+      const ids = this.slots.filter(Boolean).sort((a, b) => order(a) - order(b));
+      this.slots = ids.concat(blank()).slice(0, capacity());
+      this.sortNumber = !this.sortNumber;
+      this.save();
+    }
+    groups(staged, opened) {
+      const held = new Set(staged.flatMap(g => g.tiles));
+      return runs(this.slots.map(id => held.has(id) ? null : id), this.width).map(group => {
+        const result = rules()?.validateFormation(group.tiles);
+        if (result?.ok) {
+          group.kind = result.kind;
+          const value = rules().formationValue(result, opened ? 'end' : 'opening');
+          group.value = value?.value ?? value;
+        } else if (result?.error === 'joker_ambiguous') {
+          group.choices = rules().formationLayouts(group.tiles);
+        }
+        return group;
+      });
+    }
+    draw(container, groups, selected, marked, fresh) {
+      const shelf = RummyTiles.art.rack_shelf;
+      container.style.setProperty('--wood', 'url("' + RummyTiles.url(shelf.file) + '")');
+      container.style.setProperty('--ledge', shelf.ledge_top_percent + '%');
+      container.style.setProperty('--cols', this.width);
+      for (let start = 0; start < this.slots.length; start += this.width) {
+        const row = document.createElement('div');
+        row.className = 'rt-shelf';
+        container.append(row);
+        for (let i = start; i < start + this.width; i++) {
+          const group = groups.find(g => i >= g.start && i < g.start + g.tiles.length);
+          const id = group && this.slots[i];
+          const slot = document.createElement('button');
+          slot.className = 'rt-slot';
+          slot.style.gridColumn = i - start + 1;
+          slot.dataset.slot = i;
+          slot.setAttribute('aria-label', id ? RummyTiles.label(id) : 'Empty slot ' + (i + 1));
+          if (id) {
+            slot.dataset.drag = 'tile';
+            slot.append(RummyTiles.tile(id));
+            if (selected.includes(id)) slot.classList.add('lifted');
+            if (id === marked) slot.dataset.badge = 'USE ME';
+            else if (id === fresh) slot.dataset.badge = 'NEW';
+          }
+          if (group?.kind || group?.choices?.length) {
+            slot.classList.add('barred');
+            if (group.start === i) {
+              const bar = document.createElement('button');
+              bar.className = 'rt-bar';
+              bar.dataset.drag = 'group';
+              bar.dataset.group = i;
+              bar.dataset.size = group.tiles.length;
+              bar.style.gridColumn = (i - start + 1) + ' / span ' + group.tiles.length;
+              bar.textContent = group.kind ? group.value + (group.kind === 'run' ? ' · run' : '') : 'Choose joker';
+              row.append(bar);
+            }
+          }
+          row.append(slot);
+        }
+      }
+    }
+  }
+
+  // Pointer capture keeps touch and mouse on the same path. Only targets registered
+  // for this gesture can accept a drop. A tap stays a native button click.
+  function gestures(root, targets) {
+    let drag, ignoreClick = false;
+    function clear() {
+      if (!drag) return;
+      drag.targets?.forEach((_, el) => el.classList.remove('rt-glow'));
+      drag.ghost?.remove();
+      drag = null;
+    }
+    root.addEventListener('pointerdown', e => {
+      ignoreClick = false;
+      const source = e.target.closest('[data-drag]');
+      if (!source || !e.isPrimary || e.button !== 0 || source.disabled) return;
+      drag = { source, x: e.clientX, y: e.clientY, pointer: e.pointerId };
+      source.setPointerCapture(e.pointerId);
+    });
+    root.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.pointer) return;
+      if (!drag.ghost) {
+        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+        const { source } = drag;
+        drag.targets = targets(source);
+        drag.targets.forEach((_, el) => el.classList.add('rt-glow'));
+        const ghost = drag.ghost = document.createElement('div');
+        ghost.className = 'rt-ghost';
+        const tiles = source.matches('.rt-bar') ?
+          Array.from(source.parentElement.querySelectorAll('.rt-slot')).slice(
+            Number(source.dataset.group) % columns(),
+            Number(source.dataset.group) % columns() + Number(source.dataset.size)
+          ).map(el => el.querySelector('img')) : [...source.querySelectorAll('img')];
+        for (const img of source.matches('.rt-wall') ? tiles.slice(0, 1) : tiles) {
+          if (img) ghost.append(img.cloneNode());
+        }
+        root.append(ghost);
+      }
+      drag.ghost.style.left = e.clientX + 'px';
+      drag.ghost.style.top = e.clientY + 'px';
+    });
+    root.addEventListener('pointerup', e => {
+      if (!drag || drag.pointer !== e.pointerId) return;
+      if (drag.ghost) {
+        ignoreClick = true;
+        const hit = document.elementFromPoint(e.clientX, e.clientY);
+        const target = hit?.closest('.rt-glow');
+        // Do not let a missed add bubble through a formation to the felt.
+        const blocked = target?.matches('.rt-forms') && hit.closest('.rt-form');
+        const action = !blocked && drag.targets.get(target);
+        if (!action) {
+          const rect = drag.source.getBoundingClientRect();
+          RummyAnim.returnTile(drag.ghost, rect);
+          drag.ghost = null;
+        }
+        clear();
+        if (action) action();
+      } else clear();
+    });
+    root.addEventListener('pointercancel', clear);
+    root.addEventListener('click', e => {
+      if (ignoreClick && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); }
+      ignoreClick = false;
+    }, true);
+    return clear;
+  }
+  return { Layout, gestures, portrait, rules, reflow };
+})();

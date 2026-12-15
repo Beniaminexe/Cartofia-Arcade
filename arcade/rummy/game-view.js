@@ -1,0 +1,728 @@
+window.RummyView = (() => {
+  'use strict';
+  const scene = document.getElementById('scene');
+  const { tile, image, face, label } = RummyTiles;
+  const rules = RummyRack.rules;
+  let view, state, me, layout, root, timer, cancelDrag, newTile, preferred;
+  let emit = () => {}, queue = Promise.resolve();
+  let selected = [], staged = [], pending, groups, single, chooser, coach = -1;
+  const player = i => view.seats?.[i] || state.players[i];
+  const name = i => i === view.you_seat ? 'You' : player(i)?.name || 'Player ' + (i + 1);
+  const can = type => !!rules() && view.you?.legal_actions?.some(action => action.type === type);
+  const top = () => state.discard_row.at(-1);
+  const canOpen = () => pending ? pending.type === 'take' && !me.opened && view.settings.discard_in_opening : can('open');
+  const canLay = () => pending ? me.opened : can('meld');
+  const held = () => pending?.id;
+  const active = () => view.you_seat != null && state.current_seat === view.you_seat;
+  const find = selector => root.querySelector(selector);
+  const colour = i => ['#fb8194', '#62b7ff', '#97ed88', '#f7c141', '#c398ff', '#5eeee1'][i];
+  const usable = g => g?.kind || g?.choices?.length;
+  const groupAt = id => groups.find(g => g.tiles.includes(id));
+  const available = () => view.you.rack.length + (pending?.type === 'take' ? 1 : 0);
+  const keepsTile = n => !(me.opened_this_turn || !me.opened) || n < available();
+  const spec = g => g.jokers ? { tiles: g.tiles, jokers: g.jokers } : { tiles: g.tiles };
+  const actions = {};
+  function node(tag, cls, text) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+  const box = (cls, text) => node('div', cls, text);
+  const span = (text, cls) => node('span', cls, text);
+  function button(text, click, cls = 'rt-btn') {
+    const el = node('button', cls, text);
+    el.type = 'button';
+    el.disabled = !click;
+    if (click) el.addEventListener('click', click);
+    return el;
+  }
+  function icon(key, title, click, cls = 'rt-icon') {
+    const el = button('', click, cls);
+    el.title = title;
+    el.setAttribute('aria-label', title);
+    el.append(image(RummyTiles.art.icons[key]));
+    return el;
+  }
+  function notify(type) {
+    root.dispatchEvent(new CustomEvent('rummy:' + type, { bubbles: true, detail: { match_id: view.match_id } }));
+  }
+  function reset() {
+    selected = [];
+    staged = [];
+    pending = single = chooser = null;
+  }
+  function cancel() {
+    if (pending) layout.slots = pending.original.slice();
+    reset();
+    layout.resize();
+    layout.save();
+    paint();
+  }
+  function send(intent) {
+    if (can(intent.type)) emit(intent);
+  }
+  function use(key, body) {
+    if (pending) {
+      const { type, tile, meld } = pending;
+      const base = type === 'swap' ? { type, tile, meld } : { type };
+      send({ ...base, use: { [key]: body } });
+    } else if (key === 'open') send({ type: key, melds: body });
+    else send({ type: key, ...body });
+  }
+  function take(index) {
+    if (!can('take') || pending) return;
+    pending = { type: 'take', id: top().tile, original: layout.slots.slice() };
+    selected = [];
+    single = pending.id;
+    layout.insert(single, index);
+    paint();
+  }
+  function draw(index) {
+    if (pending) return;
+    preferred = index;
+    send({ type: 'draw' });
+  }
+  function discard(id) {
+    if (!id || !can('discard') || pending || staged.length) return;
+    const commit = () => send({ type: 'discard', tile: id });
+    if (view.you.rack.length === 1) {
+      const sheet = modal('Close with ' + face(id) + '?');
+      sheet.append(tile(id), button('Close', () => { sheet.close(); commit(); }));
+    } else commit();
+  }
+
+  // An opening can be assembled across multiple drops. Only the final button
+  // sends it. A take or replacement joker stays local until its single use.
+  function openInfo() {
+    const list = [...staged, ...selected];
+    const ids = list.flatMap(g => g.tiles);
+    const result = rules()?.validateOpening(list.map(spec), view.settings);
+    const total = result?.total ?? list.reduce((sum, g) => sum + g.value, 0);
+    const valid = result?.ok && keepsTile(ids.length) && (!pending || ids.includes(held()));
+    const details = list.map(g => g.tiles.map(face).join(' ') + ' (' + g.value + ')').join(' + ');
+    let hint = details + ' = ' + total;
+    if (valid) hint += (list.some(g => g.kind === 'run') ? ' with a run' : '') + ' ✓';
+    else if (!keepsTile(ids.length)) hint += ' · Keep one tile';
+    else if (pending && !ids.includes(held())) hint += ' · Use ' + face(held());
+    else if (result?.error === 'opening_needs_run') hint += ' · Needs a run or a set of 1s';
+    else hint += ' / ' + view.settings.opening_min;
+    return { list, valid, total, hint };
+  }
+  function choose(options, done) {
+    const sheet = modal('What is the joker?', 'rt-chooser');
+    chooser = sheet;
+    for (const jokers of options) {
+      const option = button('', () => { sheet.close(); chooser = null; done(jokers); }, 'rt-choice');
+      for (const as of Object.values(jokers)) option.append(tile(as), span('Joker is ' + label(as).toLowerCase()));
+      sheet.append(option);
+    }
+  }
+  function resolveGroup(g, done) {
+    if (!g.choices) return done(g);
+    choose(g.choices.map(layout => Object.fromEntries(layout.tiles.filter(t => t.as).map(t => [t.tile, t.as]))), jokers => {
+      const result = rules().validateFormation(g.tiles, jokers);
+      if (result.ok) done({ start: g.start, tiles: g.tiles, jokers, kind: result.kind,
+        value: rules().formationValue(result, me.opened ? 'end' : 'opening') });
+    });
+  }
+  function selectGroup(g) {
+    if (!usable(g)) return;
+    single = null;
+    if (selected.some(item => item.start === g.start)) {
+      selected = selected.filter(item => item.start !== g.start);
+      return paint();
+    }
+    resolveGroup(g, resolved => {
+      selected = canOpen() ? [...selected, resolved] : [resolved];
+      paint();
+    });
+  }
+  function stage(g) {
+    resolveGroup(selected.find(item => item.start === g.start) || g, resolved => {
+      if (canOpen()) {
+        staged.push(resolved);
+        selected = selected.filter(item => item.start !== g.start);
+        single = null;
+        paint();
+      } else if (canLay()) use('meld', spec(resolved));
+    });
+  }
+  function unstage(i) {
+    staged.splice(i, 1);
+    selected = [];
+    paint();
+  }
+  function fitsGroup(g) {
+    if (!usable(g) || !rules()) return false;
+    if (canOpen()) return keepsTile(staged.flatMap(item => item.tiles).length + g.tiles.length);
+    return canLay() && keepsTile(g.tiles.length) && (!pending || g.tiles.includes(held()));
+  }
+  function formationAction(formation, id, onJoker) {
+    if (!id || !rules() || staged.length) return;
+    if (can('swap') && !pending && onJoker) {
+      const result = rules().validateSwap(formation, id);
+      if (result.ok && result.freed === onJoker && keepsTile(1)) return () => {
+        pending = { type: 'swap', id: result.freed, tile: id, meld: formation.id,
+          original: layout.slots.slice(), after: result };
+        layout.slots[layout.slots.indexOf(id)] = pending.id;
+        single = pending.id;
+        selected = [];
+        paint();
+      };
+    }
+    if (pending ? !me.opened || id !== held() : !can('add')) return;
+    if (!keepsTile(1)) return;
+    const add = jokers => {
+      const body = { meld: formation.id };
+      if (!pending) body.tile = id;
+      if (jokers) body.jokers = jokers;
+      use('add', body);
+    };
+    const result = rules().validateAdd(formation, id);
+    if (result.ok) return () => add();
+    if (result.error === 'joker_ambiguous') {
+      const options = rules().addOptions(formation, id);
+      return () => choose(options.map(option => ({ [id]: option.as })), add);
+    }
+  }
+  function move(from, to) {
+    layout.move(from, to);
+    single = null;
+    selected = [];
+    RummyAnim.cue('click');
+    paint();
+  }
+  function tapSlot(i) {
+    const id = layout.slots[i];
+    if (single && single !== id) return move(layout.slots.indexOf(single), i);
+    if (single === id) {
+      if (!selected.length) single = null;
+      selected = [];
+    }
+    else if (id) {
+      single = id;
+      const g = groupAt(id);
+      selected = g?.kind && (canOpen() || canLay()) ? [g] : [];
+    }
+    paint();
+  }
+  function targets(source) {
+    const out = new Map();
+    const slots = fn => root.querySelectorAll('.rt-slot:not([data-staged])').forEach(el => {
+      const index = Number(el.dataset.slot);
+      if (el !== source) out.set(el, () => fn(index));
+    });
+    const kind = source.dataset.drag;
+    if (kind === 'wall' || kind === 'take') {
+      slots(kind === 'wall' ? draw : take);
+    } else if (kind === 'staged') {
+      out.set(find('.rt-rack'), () => unstage(Number(source.dataset.stage)));
+    } else {
+      const from = Number(source.dataset.slot);
+      const id = layout.slots[from];
+      const g = kind === 'group' ? groups.find(item => item.start === Number(source.dataset.group)) : groupAt(id);
+      if (id) {
+        slots(index => move(from, index));
+        if (can('discard') && !pending && !staged.length) out.set(find('.rt-discards'), () => discard(id));
+        for (const [el, formation] of actions.forms) {
+          const add = formationAction(formation, id);
+          if (add) out.set(el, add);
+          for (const joker of el.querySelectorAll('[data-joker]')) {
+            if (!pending && can('swap') && rules().validateSwap(formation, id).freed === joker.dataset.joker) {
+              const swap = formationAction(formation, id, joker.dataset.joker);
+              if (swap) out.set(joker, swap);
+            }
+          }
+        }
+      }
+      if (fitsGroup(g)) out.set(find('.rt-mine .rt-forms'), () => stage(g));
+    }
+    return out;
+  }
+
+  function corners() {
+    const left = box('rt-corner rt-left'), right = box('rt-corner rt-right');
+    const code = icon('copy', 'Copy room code', async () => {
+      try {
+        await navigator.clipboard.writeText(view.code);
+        code.lastChild.textContent = 'Copied';
+        setTimeout(() => { code.lastChild.textContent = view.code; }, 1400);
+      } catch { modal('Room code').append(node('p', 'rt-code-text', view.code)); }
+    }, 'rt-code');
+    code.append(span(view.code));
+    const hand = span('Hand ', 'rt-chip rt-hand');
+    hand.append(node('b', '', state.hand), '/' + view.settings.hand_limit);
+    const minimum = span('Open ', 'rt-chip rt-minimum');
+    minimum.append(span('at ', 'rt-at'), node('b', '', view.settings.opening_min));
+    left.append(icon('back', 'Leave table', leave), hand, code, minimum);
+    const connection = icon('connection', view.connected === false ? 'Reconnecting' : 'Connected',
+      () => modal('Connection').append(node('p', '', view.connected === false ? 'Reconnecting…' : 'Connected to room ' + view.code)));
+    if (view.connected === false) connection.classList.add('offline');
+    right.append(connection, icon('info', 'How to play', help), icon('settings', 'Settings', settings),
+      icon('scores', 'Scores', scores));
+    const header = box('rt-header');
+    header.append(left, right);
+    return header;
+  }
+
+  function avatar(i) {
+    const avatars = ['sprout', 'wedge', 'fries', 'sack', 'tractor', 'crown'];
+    const key = player(i)?.avatar;
+    const circle = span('', 'rt-avatar token');
+    circle.append(image('avatars/' + (avatars.includes(key) ? key : avatars[i]) + '.svg'));
+    return circle;
+  }
+  function panel(p, i) {
+    const el = box('rt-player');
+    el.dataset.socialPlayer = i;
+    const details = box('rt-details');
+    const title = name(i) + (player(i)?.kind === 'bot' ? ' · bot' : '');
+    const meta = p.resigned ? 'Resigned' : 'Σ ' + p.total + ' · ' + p.rack_count + ' tiles';
+    details.append(box('rt-name', title), box('rt-points', p.hand_points), box('rt-meta', meta));
+    el.title = title + ' · ' + meta;
+    el.append(avatar(i), details);
+    if (state.atu_holder === i) el.append(image(RummyTiles.art.atu_ribbon, 'Atu', 'rt-ribbon'));
+    if (state.current_seat === i) {
+      el.classList.add('current');
+      if (state.deadline_ms) el.append(span('', 'rt-timer'));
+    }
+    return el;
+  }
+  function formation(f) {
+    const el = button('', e => {
+      const joker = e.target.closest('[data-joker]');
+      formationAction(f, single, joker?.dataset.joker)?.();
+    }, 'rt-form');
+    actions.forms.set(el, f);
+    el.dataset.form = f.id;
+    el.style.setProperty('--length', f.tiles.length);
+    for (const t of f.tiles) {
+      const cell = span('', 'rt-piece');
+      cell.append(tile(t.tile));
+      if (t.as) {
+        cell.dataset.joker = t.tile;
+        cell.title = 'Joker is ' + t.as;
+        cell.append(span(t.as, 'rt-as'));
+      }
+      if (t.by !== f.owner && t.by != null) {
+        const dot = span('', 'rt-by');
+        dot.title = 'Added by ' + name(t.by);
+        dot.style.background = colour(t.by);
+        cell.append(dot);
+      }
+      el.append(cell);
+    }
+    return el;
+  }
+  function felt() {
+    const area = box('rt-felt');
+    const art = RummyTiles.art;
+    const surface = RummyThemes.current().felt.id;
+    area.dataset.surface = surface;
+    area.style.setProperty('--surface', 'url("' + RummyTiles.url(art.tables[surface]) + '")');
+    area.style.setProperty('--watermark', 'url("' + RummyTiles.url(art.felt_watermark) + '")');
+    area.style.setProperty('--seats', state.players.length);
+    actions.forms = new Map();
+    state.players.forEach((p, i) => {
+      const seat = box('rt-seat' + (i === view.you_seat ? ' rt-mine' : ''));
+      seat.dataset.seat = i;
+      seat.style.setProperty('--seat-colour', colour(i));
+      const forms = box('rt-forms');
+      for (const f of state.formations.filter(f => f.owner === i)) {
+        forms.append(formation(pending?.meld === f.id ? pending.after : f));
+      }
+      if (i === view.you_seat) {
+        forms.addEventListener('click', e => {
+          if (e.target === forms && selected.length && fitsGroup(selected[0])) stage(selected[0]);
+        });
+        staged.forEach((g, index) => {
+          const el = button('', () => unstage(index), 'rt-form rt-stage');
+          el.dataset.stage = index;
+          el.dataset.drag = 'staged';
+          el.style.setProperty('--length', g.tiles.length);
+          el.title = 'Return group to rack';
+          g.tiles.forEach(id => el.append(tile(id)));
+          forms.append(el);
+        });
+      }
+      seat.append(panel(p, i), forms);
+      area.append(seat);
+    });
+    return area;
+  }
+  function discards() {
+    const row = box('rt-discards');
+    row.setAttribute('aria-label', 'Discard row');
+    for (const entry of state.discard_row) {
+      const takeable = entry === top() && can('take') && !pending && !entry.dead;
+      const el = takeable ? button('', () => take(), 'rt-take') : span('', 'rt-discard');
+      el.append(tile(entry.tile));
+      el.title = (entry.dead ? 'Dead first discard' : label(entry.tile)) + ' · ' + name(entry.by);
+      if (entry.dead) el.classList.add('dead');
+      if (takeable) { el.dataset.drag = 'take'; el.append(span('Take')); }
+      if (entry.tile === held()) el.classList.add('reserved');
+      row.append(el);
+    }
+    return row;
+  }
+  function wall() {
+    const el = button('', can('draw') && !pending ? () => draw() : null, 'rt-wall');
+    if (!el.disabled) el.dataset.drag = 'wall';
+    el.title = state.wall_count + ' tiles left' + (state.atu_indicator ? ' · Atu indicator ' + label(state.atu_indicator) : '');
+    el.append(span(state.wall_count, 'rt-count'));
+    for (let i = 0; i < Math.min(6, state.wall_count - Number(!!state.atu_indicator)); i++) el.append(tile());
+    if (state.atu_indicator && state.wall_count) {
+      const indicator = tile(state.atu_indicator);
+      indicator.classList.add('rt-indicator');
+      el.append(indicator);
+    }
+    return el;
+  }
+
+  function nextAction() {
+    if (!active()) return ['Waiting', null, state.current_seat == null ? 'Hand complete' : 'Arrange your tiles while you wait.'];
+    if (!rules()) return ['Waiting', null, 'Waiting for the rules module.'];
+    if (can('draw') && !pending) return ['Draw', () => draw(), can('take') ?
+      'Draw from the wall or take the last discard and use it now.' : 'Drag a tile from the wall to your rack.'];
+    if (can('end_turn') && !pending) return ['End turn (keep ' + face(view.you.rack[0]) + ')',
+      () => send({ type: 'end_turn' }), 'You can close from your next turn.'];
+    if (canOpen() && (staged.length || selected.length)) {
+      const info = openInfo();
+      return ['Open ' + (info.valid ? info.total : view.settings.opening_min),
+        info.valid ? () => use('open', info.list.map(spec)) : null, info.hint];
+    }
+    if (canLay() && selected.length && fitsGroup(selected[0])) {
+      return ['Lay', () => stage(selected[0]), 'Lay the selected group on the felt.'];
+    }
+    if (pending) return [me.opened ? 'Lay' : 'Open ' + view.settings.opening_min, null,
+      'Use ' + face(held()) + (me.opened ? ' in a group or add it to a formation.' : ' in your opening.')];
+    if (can('discard')) {
+      const last = view.you.rack.length === 1;
+      const id = last ? view.you.rack[0] : single;
+      const help = state.phase === 'first_discard' ? 'Discard one tile. Nobody can take the first discard.' :
+        canOpen() ? 'Select groups to open or choose a tile to discard.' :
+        can('meld') ? 'Lay a group, add a tile or discard.' : 'Choose a tile to discard.';
+      return [last ? 'Close with ' + face(id) : 'Discard', id ? () => discard(id) : null, help];
+    }
+    return ['Waiting', null, ''];
+  }
+  function status() {
+    const row = box('rt-status');
+    const msg = box('rt-message');
+    msg.setAttribute('role', 'status');
+    const [text, fn, hint] = nextAction();
+    const turn = state.current_seat == null ? 'Hand ' + state.hand :
+      active() ? 'Your turn' : name(state.current_seat) + '’s turn';
+    msg.append(node('b', '', turn), span('', 'rt-clock'), node('small', '', hint));
+    const controls = box('rt-actions');
+    if (pending || staged.length || selected.length) {
+      controls.append(button(pending?.type === 'take' ? 'Put back' : 'Cancel', cancel, 'rt-btn secondary'));
+    }
+    controls.append(button(text, fn, 'rt-btn primary'));
+    row.append(wall(), msg, controls);
+    return row;
+  }
+  function clock() {
+    if (!root?.isConnected) { clearInterval(timer); return; }
+    if (!state.deadline_ms) return;
+    const remaining = Math.max(0, state.deadline_ms - Date.now());
+    const seconds = Math.ceil(remaining / 1000);
+    const bar = find('.rt-timer');
+    if (bar && view.settings.turn_timer) bar.style.width = Math.min(100, remaining / (10 * view.settings.turn_timer)) + '%';
+    const text = find('.rt-clock');
+    if (text && text.textContent !== ' · ' + seconds + ' s') {
+      if (active() && seconds > 0 && seconds <= 5) RummyAnim.cue('tick');
+      text.textContent = ' · ' + seconds + ' s';
+    }
+    const countdown = find('.rt-countdown');
+    if (countdown) countdown.textContent = 'Next deal in ' + seconds + ' s';
+  }
+  function paint() {
+    cancelDrag?.();
+    const surface = box('rt-board');
+    const rack = box('rt-rack');
+    groups = layout.groups(staged, me?.opened);
+    layout.draw(rack, groups, [...selected.flatMap(g => g.tiles), single], held(), newTile);
+    for (const g of staged) for (const id of g.tiles) {
+      const slot = rack.querySelector('[data-slot="' + layout.slots.indexOf(id) + '"]');
+      slot.disabled = true;
+      slot.dataset.staged = '';
+    }
+    rack.addEventListener('click', e => {
+      const slot = e.target.closest('[data-slot]');
+      const bar = e.target.closest('[data-group]');
+      if (slot) tapSlot(Number(slot.dataset.slot));
+      if (bar) selectGroup(groups.find(g => g.start === Number(bar.dataset.group)));
+    });
+    surface.append(felt(), discards(), status(), rack);
+    const chat = icon('chat', 'Chat', showChat, 'rt-tab rt-chat');
+    chat.dataset.social = 'chat';
+    chat.append(span('', 'social-unread'));
+    chat.lastChild.hidden = !view.unread;
+    const sort = icon(layout.sortNumber ? 'sort-number' : 'sort-colour',
+      layout.sortNumber ? 'Sort by number' : 'Sort by colour', () => {
+        selected = [];
+        single = null;
+        layout.sort();
+        paint();
+      }, 'rt-tab rt-sort');
+    sort.disabled = !me || !!staged.length;
+    const table = box('rt-table');
+    table.append(corners(), surface, chat, sort);
+    if (!me) table.classList.add('spectating');
+    const old = find('.rt-table');
+    if (old) old.replaceWith(table);
+    else root.prepend(table);
+    const strip = find('.rt-discards');
+    strip.scrollLeft = strip.scrollWidth;
+    clock();
+    if (coach >= 0) showCoach();
+  }
+
+  function modal(title, cls = '') {
+    find('dialog')?.remove();
+    const sheet = node('dialog', 'rt-sheet ' + cls);
+    sheet.setAttribute('aria-label', title);
+    const heading = node('header');
+    const close = button('×', () => sheet.close(), 'rt-dismiss');
+    close.setAttribute('aria-label', 'Dismiss');
+    heading.append(node('h2', '', title), close);
+    sheet.append(heading);
+    sheet.addEventListener('close', () => { sheet.remove(); if (chooser === sheet) chooser = null; });
+    root.append(sheet);
+    sheet.showModal();
+    return sheet;
+  }
+  function leave() {
+    const sheet = modal('Leave the table?');
+    sheet.append(button('Leave table', () => { sheet.close(); notify('leave'); }));
+    if (can('resign')) sheet.append(button('Resign', () => {
+      sheet.close();
+      send({ type: 'resign' });
+    }, 'rt-btn secondary'));
+  }
+  function showChat() {
+    notify('chat');
+    if (typeof rummySocial !== 'undefined') return;
+    const sheet = modal('Table chat');
+    for (const line of view.chat_history || []) {
+      const p = node('p');
+      p.append(node('b', '', (line.name || name(line.seat)) + '  '), span(line.text));
+      sheet.append(p);
+    }
+    if (!view.chat_history?.length) sheet.append(node('p', '', 'No messages yet.'));
+    find('.social-unread').hidden = true;
+  }
+  function settings() {
+    const sheet = modal('Table settings');
+    function field(text, input) {
+      const line = node('label', 'rt-setting', text);
+      line.append(input);
+      sheet.append(line);
+    }
+    function select(text, key, values, fallback) {
+      const input = node('select');
+      for (const [value, name] of values) input.append(new Option(name, value));
+      input.value = RummyThemes.get(key, fallback);
+      input.onchange = () => { RummyThemes.set(key, input.value); paint(); };
+      field(text, input);
+    }
+    const { automatic, themes } = RummyThemes.current();
+    select('Table surface', 'felt', [['', 'Auto (' + automatic.name + ')'], ...themes.map(t => [t.id, t.name])], '');
+    select('Tile scheme', 'scheme', [['classic', 'Classic'], ['symbols', 'Colour symbols']], 'classic');
+    const sound = node('input');
+    sound.type = 'checkbox';
+    sound.checked = RummyThemes.get('muted', '0') !== '1';
+    sound.onchange = () => {
+      RummyThemes.set('muted', sound.checked ? '0' : '1');
+      if (typeof rummySfx !== 'undefined') rummySfx.setMuted(!sound.checked);
+    };
+    field('Sound', sound);
+    const volume = node('input');
+    volume.type = 'range';
+    volume.value = Number(RummyThemes.get('volume', '.62')) * 100;
+    volume.oninput = () => {
+      RummyThemes.set('volume', String(volume.value / 100));
+      if (typeof rummySfx !== 'undefined') rummySfx.setVolume(volume.value / 100);
+    };
+    field('Volume', volume);
+  }
+  function help() {
+    const s = view.settings;
+    const sheet = modal('How to play');
+    const line = (title, text, ids = []) => {
+      const p = node('p');
+      p.append(node('b', '', title + ' '), text);
+      sheet.append(p);
+      if (ids.length) {
+        const tiles = box('rt-examples');
+        ids.forEach(id => tiles.append(tile(id)));
+        sheet.append(tiles);
+      }
+    };
+    line('The deal.', '106 tiles, two copies of 1–13 in four colours and two jokers. Start with 14 tiles. The first player gets 15 and discards one dead tile.');
+    line('Your turn.', 'Draw or take the last discard and use it immediately. Play, then discard.' +
+      (s.wait_first_round ? ' In round one, just draw and discard.' : '') +
+      (!s.discard_in_opening ? ' You must open before taking a discard.' : ''));
+    line('Run.', 'Three or more consecutive numbers in one colour. A 1 goes below 2 or above 13.', ['Y12','Y13','Y1']);
+    line('Set.', 'Three or four of one number in different colours.', ['R8','B8','K8']);
+    line('Open.', 'Group tiles between gaps. Drag groups to your felt and open at ' + s.opening_min +
+      ' points' + (s.opening_needs_run ? ' with a run or a set of 1s.' : '.') +
+      ' Count 5 for 2–9 and 10 for 10–13. A 1 counts 5 low, 10 high or 25 in a set.');
+    line('After opening.', 'Lay groups or add to anyone’s formations for your own points. Swap a real tile for a joker and reuse the joker immediately. Each joker needs two numbered tiles.', ['R5','JK','R7']);
+    line('Close.', 'From your next turn, empty your rack for +' + s.close_bonus + '.' +
+      (s.joker_close_doubles ? ' Discard a joker last to double your score.' : ''));
+    line('Score.', 'Your table tiles minus your rack. Jokers score 50 and 1s always score 25. Never opened costs ' + s.no_meld_penalty + '.' +
+      (s.atu ? ' If dealt the indicator’s twin, open to earn 50. A 1 or joker indicator doubles the hand.' : ''));
+    sheet.append(button('Show tips', () => { sheet.close(); coach = 0; showCoach(); }));
+  }
+  function showCoach() {
+    find('.rt-coach')?.remove();
+    const steps = [
+      ['.rt-wall', 'Drag a tile from the wall to your rack.'],
+      ['.rt-rack', 'Put tiles side by side to make a group. The gold bar shows its points.'],
+      ['.rt-mine .rt-forms', 'Drag groups onto the felt and press Open when you reach ' + view.settings.opening_min + '.'],
+      ['.rt-discards', 'Drag one tile to the discard row to end your turn.'],
+    ];
+    root.querySelector('.rt-focus')?.classList.remove('rt-focus');
+    if (coach < 0) return;
+    const [selector, text] = steps[coach];
+    const target = find(selector);
+    target?.classList.add('rt-focus');
+    const tip = box('rt-coach');
+    tip.append(span((coach + 1) + '/4 · ' + text), button('Skip', () => {
+      coach = -1;
+      showCoach();
+    }, 'rt-skip'), button(coach === 3 ? 'Got it' : 'Next', () => {
+      coach = coach === 3 ? -1 : coach + 1;
+      showCoach();
+    }));
+    root.append(tip);
+    const bounds = target?.getBoundingClientRect();
+    if (bounds) tip.style.top = Math.max(8, (bounds.top > tip.offsetHeight + 20 ?
+      bounds.top - tip.offsetHeight - 12 : bounds.bottom + 8)) + 'px';
+  }
+  function scores() {
+    if (state.phase === 'finished') return podium();
+    if (state.phase === 'hand_over') return summary();
+    const sheet = modal('Scores');
+    state.players.forEach((p, i) => {
+      const item = box('rt-standing');
+      item.append(avatar(i), span(name(i)), span(p.hand_points + ' this hand'), node('b', '', 'Σ ' + p.total));
+      sheet.append(item);
+    });
+    if (state.last_hand) sheet.append(button('Previous hand', summary));
+  }
+  function summary() {
+    const last = state.last_hand;
+    if (!last) return;
+    const sheet = modal('Hand ' + last.hand + ' · ' + (last.reason === 'wall_empty' ? 'Wall empty' :
+      (last.closer === view.you_seat ? 'You closed' : name(last.closer) + ' closed')), 'rt-summary');
+    if (last.closing_tile) {
+      const closing = box('rt-closing', 'Closing tile');
+      closing.append(tile(last.closing_tile));
+      sheet.append(closing);
+    }
+    for (const [key, p] of state.players.entries()) {
+      const values = last.breakdown[key];
+      const line = box('rt-result');
+      const row = box('rt-standing');
+      row.append(avatar(key), span(name(key)));
+      if (values && !p.resigned) {
+        const score = node('strong', '', values.score);
+        score.dataset.score = values.score;
+        row.append(score, node('b', '', 'Σ ' + last.totals[key]));
+        const rack = box('rt-reveal');
+        for (const id of last.revealed[key] || []) rack.append(tile(id));
+        const numbers = box('rt-breakdown');
+        for (const field of ['table','rack','atu','close','penalty','multiplier']) {
+          const value = values[field];
+          const prefix = field === 'multiplier' ? '×' : !value ? '' : ['rack','penalty'].includes(field) ? '−' : '+';
+          numbers.append(span((field === 'multiplier' ? '' : field + ' ') + prefix + Math.abs(value)));
+        }
+        line.append(row, numbers, rack);
+      } else { row.append(span('Resigned')); line.append(row); }
+      sheet.append(line);
+    }
+    if (state.phase === 'hand_over') {
+      const next = button('Next hand', can('continue') ? () => {
+        next.disabled = true;
+        send({ type: 'continue' });
+      } : null);
+      sheet.append(next, span('', 'rt-countdown'));
+      clock();
+    } else if (state.phase === 'finished') sheet.append(button('Podium', podium));
+    return sheet;
+  }
+  function podium() {
+    const sheet = modal('Final standings', 'rt-podium');
+    const entries = state.players.map((p, i) => ({ i, won: state.winners.includes(i), resigned: p.resigned,
+      total: state.last_hand?.totals[i] ?? p.total }));
+    entries.sort((a,b) => Number(b.won) - Number(a.won) || Number(a.resigned) - Number(b.resigned) || b.total - a.total);
+    for (const [index, entry] of entries.entries()) {
+      const row = box('rt-standing' + (entry.won ? ' winner' : ''));
+      row.append(span(entry.won ? '★' : index + 1), avatar(entry.i), span(name(entry.i)),
+        node('b', '', entry.resigned ? 'Resigned' : entry.total));
+      sheet.append(row);
+    }
+    for (const award of view.achievements_unlocked || []) sheet.append(node('p', 'rt-award', 'Unlocked · ' + award.name));
+    sheet.append(button('Play again', () => notify('play_again')));
+    if (state.last_hand) sheet.append(button('Hand scores', summary, 'rt-btn secondary'));
+  }
+
+  async function update(next, events) {
+    await RummyTiles.ready;
+    const before = RummyAnim.capture(root);
+    const changed = !root?.isConnected || view?.match_id !== next.match_id || state?.hand !== next.state.hand;
+    const stale = changed || next.seq !== view?.seq || next.state.turn !== state?.turn || next.state.phase !== state?.phase;
+    view = next;
+    state = view.state;
+    me = state.players[view.you_seat];
+    if (changed) {
+      cancelDrag?.();
+      root = box('rt');
+      scene.replaceChildren(root);
+      layout = new RummyRack.Layout(view);
+      cancelDrag = RummyRack.gestures(root, targets);
+      coach = -1;
+      preferred = newTile = null;
+    }
+    if (stale) {
+      find('dialog')?.remove();
+      reset();
+      layout.sync(view.you.rack || [], preferred);
+      preferred = null;
+      newTile = events.find(e => e.type === 'drew' && e.seat === view.you_seat)?.tile;
+    }
+    paint();
+    clearInterval(timer);
+    timer = setInterval(clock, 250);
+    await RummyAnim.play(root, view, events, before);
+    if (state.phase === 'hand_over' && state.last_hand) await RummyAnim.count(summary());
+    else if (state.phase === 'finished') {
+      if (events.some(e => e.type === 'hand_ended') && state.last_hand) await RummyAnim.count(summary());
+      podium();
+    } else if (me && !document.body.hasAttribute('data-preview') && !RummyThemes.get('tips')) {
+      RummyThemes.set('tips', 'seen');
+      coach = 0;
+      showCoach();
+    }
+  }
+  RummyRack.portrait.addEventListener('change', () => {
+    if (!root?.isConnected) return;
+    if (pending) pending.original = RummyRack.reflow(pending.original, layout.width);
+    layout.resize();
+    selected = [];
+    single = null;
+    paint();
+  });
+  return {
+    render(next, events = []) {
+      const task = queue.then(() => update(next, events));
+      queue = task.catch(() => {});
+      return task;
+    },
+    onIntent(fn) { emit = fn; },
+  };
+})();
