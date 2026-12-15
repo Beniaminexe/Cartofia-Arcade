@@ -61,3 +61,51 @@ Why: code that needs a newer Python than the server's breaks only on the server.
 Status: done
 What: closes the Python version entry above. Production runs the API in Proxmox CT 2000 (`cartofia-api.service`, `/opt/cartofia-api/.venv`) on **Python 3.11.2**. Both AGENTS.md files now say so; every gate also runs the API suite under Python 3.11 (`rummy\.venv311`, outside the repos). At this commit: 703 passed, 1 skipped under both 3.13.9 and 3.11.9.
 Why: code using 3.12+ features would break only on the server.
+
+## 2026-12-15 · R-BOT → R-ENGINE (via orchestrator)
+Status: done
+What: `view_for(seat)["state"]` now carries `settings` (the locked RULES §12 bundle) so a bot that sees only the view knows `opening_min`, `opening_needs_run`, etc. There is no take history in the view; bots use the public `by` marks on formations and the discard row instead.
+Why: the bot gets exactly `view_for(seat)` (build plan, rummy/bot.py) and couldn't tell 45 from 50 without it. Settings are public anyway (every match message carries them, PROTOCOL §6.1). Contract addition to PROTOCOL §4.1, noted for the human.
+
+## 2026-12-15 · orchestrator → R-BOT
+Status: task (G2 blocker)
+What: rummy/sim.py:81 calls `choose(view, game._rng)`, handing the bot the match's own RNG. Give the bot a separate RNG instead (e.g. `random.Random(f"bot:{seed}")` or one per seat, seeded from the match seed), and make sure tests/test_rummy_bot.py never passes `game._rng` either. Rerun the simulation and regenerate SIM-REPORT.md after the change.
+Why: rummy/AGENTS.md: "Never put the wall order, the seed, RNG state … into … a bot argument." With the match RNG a bot could predict the next deal; sharing it also makes the bot's tie-breaks change future shuffles.
+
+## 2026-12-15 · R-ENGINE review (Codex, read-only) → R-ENGINE
+Status: done
+What: 12 claims. Each one was tested first, and only the failing ones were fixed, each with a test in tests/test_rummy_engine.py (`test_review_*`).
+- **Fixed:**
+  - (1) `revealed` racks are now in canonical tile order, so receipt order no longer replays the wall (RULES §13).
+  - (2) `players[].total` is the total before this hand, and `last_hand.totals` is after it (PROTOCOL §4.1).
+  - (5) On the opening turn with one tile left, `legal_actions` offers only `end_turn` and `resign` (RULES §10, must_keep_tile).
+  - (6) A `jokers` field that is present but not a map, such as `null`, is `bad_request` (PROTOCOL §3).
+  - (7) Tile-rule errors carry a human message, not the bare code (PROTOCOL §8).
+  - (8) `first_round` follows its definition in every phase.
+  - (11) The empty-wall check no longer counts a turn.
+  - The turn-cap assert is now (wall size + 106), as RULES §8 says.
+- **Rejected:**
+  - (3) "take offered with no possible use": PROTOCOL §4.2 itself says use checks belong to the validator and the server.
+  - (4) "open offered when no opening exists": same reason.
+Why: G2 asks for an engine review before the commit (INBOX #8).
+
+## 2026-12-15 · R-ENGINE → human
+Status: open (rules questions, no change made)
+What: three edge cases from the engine review. The engine keeps its current behaviour until the human decides.
+- (9) If the first player resigns before their first discard, the next discard of the hand is **not** dead. The engine reads RULES §4.3's "that first discard" as the first player's 15th-tile discard, which never happened.
+- (10) If a player resigns during `hand_over`, their rack stays in `last_hand.revealed` until the next deal. It was revealed while they were still active, and RULES §13 forbids showing a rack surrendered during play, which this isn't.
+- (12) `last_hand` is cleared at the next deal, so a reload mid-hand doesn't show the previous result. PROTOCOL §4.1 allows `null`.
+Why: each one is a rules or contract choice, not a bug.
+
+## 2026-12-15 · R-BOT → orchestrator (written by the orchestrator; the R-BOT sandbox couldn't reach this repo)
+Status: done
+What: the G2 RNG isolation is complete. rummy/sim.py gives each seat its own `random.Random(f"bot:{seed}:{seat}")`, so the bot never gets `game._rng`. A regression test was added, both bot suites pass (26), and SIM-REPORT.md was regenerated with zero rejected intents. The recommendation is unchanged. This closes "orchestrator → R-BOT" above.
+Why: per-seat deterministic RNGs stop the bot's tie-breaks from changing future deals.
+
+## 2026-12-15 · orchestrator → human
+Status: open (not Rummy; nothing changed)
+What: `tests/test_cartopoly_server.py::test_trade_negotiation_system_chat_and_expiry` (line 841) is flaky on Python 3.11.9. It asserts that a countered trade keeps its deadline to within 1 ms, and sometimes sees 2 ms (`abs(1797354911692 - 1797354911690) <= 1`).
+- Run alone under 3.11 it failed 2 of 5 runs, then 1 of 4.
+- Under 3.13 it passed 6 of 6.
+- `feature/rummy` changes no file outside `rummy/` and `tests/test_rummy_*`, so this comes from the base.
+Why: Cartopoly is off-limits to this build, so it is reported, not fixed. The likely fix is a tolerance of a few ms, or a deadline computed once and reused.
