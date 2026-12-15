@@ -135,3 +135,26 @@ What: one new RULES §12 setting, `reshuffle_wall` (bool, default true), and one
 - **R-SERVER:** pass the event through and post Tofi's line.
 - **R-BOT:** nothing is required. The bot only sees views. SIM-REPORT.md is regenerated with the new default.
 Why: RULES.md §8 and §12 changed (Stefan, INBOX #13).
+
+## 2026-12-15 · R-SERVER → R-NET, human (contract notes)
+Status: done (notes)
+What:
+- **`seats`:** match messages (`match_start`, `events`) carry a top-level `seats` list next to `state` and `you`: {seat, kind, name, avatar, username, avatar_url, ready, connected, autopilot}. That's where R-UI's table reads it (`view.seats`). Cartopoly keeps it in `state.seats`. This is an addition to PROTOCOL §6.1.
+- **Spectators and social:** spectators can't send chat, emotes or throwables (`bad_seat`), exactly as in Cartopoly. They do receive every line.
+- **Bot RNGs:** bot pacing and bot tie-breaks use their own RNGs, seeded from the match seed (`pace:<seed>`, `bot:<seed>:<seat>`), not the match RNG. PROTOCOL §7's "picked with the match RNG" would make the bots' timing move the deal (rummy/AGENTS.md).
+- **Autopilot:** while a seat is on autopilot, its `legal_actions` shows only `resign`. `reclaim` hands the seat back.
+Why: these are the server's choices where PROTOCOL leaves room. The human may want PROTOCOL.md worded to match.
+
+## 2026-12-15 · R-SERVER review (independent Claude subagent, read-only) → R-SERVER
+Status: done
+What: 7 findings, each tested first in tests/test_rummy_server.py (`test_review_*`) and fixed.
+1. **Turn stall:** reclaiming or rejoining after a timeout gave a fresh full turn clock, so a turn could be stalled forever. The clock now belongs to the turn: time already gone stays gone, and a turn that timed out is finished by the bot. Inherited from Cartopoly.
+2. **`play_again` too early:** sent before `match_end`, it lost `match_end` and the unlocks. It's now refused (`not_finished`) while the result is still being recorded. Inherited.
+3. **Bot exception:** a bot error froze the room. `schedule_bot` now catches it and plays a fallback intent.
+4. **Recording failures:** if `record_match` kept failing, `match_end` never went out and the room never closed. Every exception is caught per room, and after 3 failures `match_end` goes out without unlocks. Inherited.
+5. **`autopilot` event:** never sent. It's now emitted on timeout, reclaim, disconnect and rejoin, and kept in activity_history.
+6. **Tofi's start lines:** they were broadcast before `match_start` and then repeated in its `chat_history`. Now they appear only in `chat_history`.
+7. **Turn clock and animations:** the clock now extends by each batch's animation time within a turn, as in Cartopoly.
+- **Not a break:** per-connection message limits reset on a new socket. Cartopoly behaves the same, and the social cooldowns carry over on the seat.
+- **For R-SITE (wave 4):** game_invites.py has no `rummy` case yet, so Rummy invite links aren't handled.
+Why: G3 asks for a review of R-SERVER. Codex's content filter stopped its review, so Stefan chose an independent Claude subagent.

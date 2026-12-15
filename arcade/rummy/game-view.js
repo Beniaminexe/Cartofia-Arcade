@@ -273,18 +273,37 @@ window.RummyView = (() => {
     circle.append(image('avatars/' + (avatars.includes(key) ? key : avatars[i]) + '.svg'));
     return circle;
   }
+  // Social handles picker clicks by delegation. Keep its anchors across rack repaints.
+  function pickerButton(cls, label) {
+    const el = node('button', cls);
+    el.type = 'button';
+    el.setAttribute('aria-label', label);
+    el.setAttribute('aria-haspopup', 'dialog');
+    el.setAttribute('aria-controls', 'social-popover');
+    el.setAttribute('aria-expanded', 'false');
+    return el;
+  }
   function panel(p, i) {
-    const el = box('rt-player');
+    const el = find('.rt-player[data-social-player="' + i + '"]') || box('rt-player');
     el.dataset.socialPlayer = i;
+    const reaction = el.querySelector('.social-reaction');
+    let portrait = avatar(i);
+    if (me && !me.resigned && i !== view.you_seat && !p.resigned) {
+      const target = el.querySelector('.social-avatar') || pickerButton('social-avatar', 'Throw at ' + name(i));
+      target.dataset.socialTarget = i;
+      target.replaceChildren(portrait);
+      portrait = target;
+    }
     const details = box('rt-details');
     const title = name(i) + (player(i)?.kind === 'bot' ? ' · bot' : '');
     const meta = p.resigned ? 'Resigned' : 'Σ ' + p.total + ' · ' + p.rack_count + ' tiles';
     details.append(box('rt-name', title), box('rt-points', p.hand_points), box('rt-meta', meta));
     el.title = title + ' · ' + meta;
-    el.append(avatar(i), details);
+    el.replaceChildren(portrait, details);
+    if (reaction) el.append(reaction);
     if (state.atu_holder === i) el.append(image(RummyTiles.art.atu_ribbon, 'Atu', 'rt-ribbon'));
+    el.classList.toggle('current', state.current_seat === i);
     if (state.current_seat === i) {
-      el.classList.add('current');
       if (state.deadline_ms) el.append(span('', 'rt-timer'));
     }
     return el;
@@ -438,6 +457,29 @@ window.RummyView = (() => {
     const countdown = find('.rt-countdown');
     if (countdown) countdown.textContent = 'Next deal in ' + seconds + ' s';
   }
+  function socialTabs() {
+    const tabs = box('rt-social');
+    let chat = find('.rt-chat');
+    if (!chat) {
+      chat = icon('chat', 'Chat', showChat, 'rt-tab rt-chat');
+      chat.dataset.social = 'chat';
+      chat.setAttribute('aria-controls', 'table-chat');
+      chat.setAttribute('aria-expanded', 'false');
+      chat.append(span('', 'social-unread'));
+      chat.lastChild.hidden = !view.unread;
+    }
+    tabs.append(chat);
+    if (me && !me.resigned) {
+      let emotes = find('.rt-emotes');
+      if (!emotes) {
+        emotes = pickerButton('rt-tab rt-emotes', 'Emotes');
+        emotes.dataset.social = 'emotes';
+        emotes.innerHTML = '<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="16" cy="16" r="11"/><path d="M11 18c2.8 4 7.2 4 10 0M12 12h.1M20 12h.1"/></svg>';
+      }
+      tabs.append(emotes);
+    }
+    return tabs;
+  }
   function paint() {
     cancelDrag?.();
     const surface = box('rt-board');
@@ -456,10 +498,6 @@ window.RummyView = (() => {
       if (bar) selectGroup(groups.find(g => g.start === Number(bar.dataset.group)));
     });
     surface.append(felt(), discards(), status(), rack);
-    const chat = icon('chat', 'Chat', showChat, 'rt-tab rt-chat');
-    chat.dataset.social = 'chat';
-    chat.append(span('', 'social-unread'));
-    chat.lastChild.hidden = !view.unread;
     const sort = icon(layout.sortNumber ? 'sort-number' : 'sort-colour',
       layout.sortNumber ? 'Sort by number' : 'Sort by colour', () => {
         selected = [];
@@ -469,7 +507,7 @@ window.RummyView = (() => {
       }, 'rt-tab rt-sort');
     sort.disabled = !me || !!staged.length;
     const table = box('rt-table');
-    table.append(corners(), surface, chat, sort);
+    table.append(corners(), surface, socialTabs(), sort);
     if (!me) table.classList.add('spectating');
     const old = find('.rt-table');
     if (old) old.replaceWith(table);

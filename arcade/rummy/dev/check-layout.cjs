@@ -10,12 +10,15 @@ const sizes = [[1440,900], [844,390], [390,844]];
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.html': 'text/html', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const validator = existsSync(join(root, 'validate.js'));
+const shared = new Set(['/assets/throwables.js', '/assets/throwables.css',
+  '/assets/social/emotes.js', '/assets/social/chat.js', '/assets/social/chat.css']);
 
 function serve(req, res) {
-  const path = resolve(root, '.' + new URL(req.url, 'http://localhost').pathname);
+  const url = new URL(req.url, 'http://localhost').pathname;
+  const path = resolve(shared.has(url) ? resolve(root, '../..') : root, '.' + url);
   try {
     const type = types[extname(path)];
-    if (!type || !path.startsWith(root + sep)) throw Error();
+    if (!type || (!shared.has(url) && !path.startsWith(root + sep))) throw Error();
     const file = path === join(root, 'validate.js') && !validator ? '' : readFileSync(path);
     res.writeHead(200, { 'Content-Type': type });
     res.end(file);
@@ -24,16 +27,18 @@ function serve(req, res) {
 
 // Measure the effective rectangles, including clipping by scrolling ancestors.
 // The native modal makes the table beneath it inert.
-function inspect() {
+function inspect(picker = false) {
   const errors = [];
   const dialog = document.querySelector('dialog[open]');
-  const scope = dialog || document.querySelector('.rt-table');
+  // A picker intentionally covers some table controls. Check each layer separately.
+  const scope = picker ? document.querySelector('.social-popover:not([hidden])') : dialog || document.querySelector('.rt-table');
+  if (!scope) return ['Missing active controls'];
   const buttons = [];
   const overlap = (a,b) => Math.min(a.right,b.right) - Math.max(a.left,b.left) > .5 &&
     Math.min(a.bottom,b.bottom) - Math.max(a.top,b.top) > .5;
   for (const el of scope.querySelectorAll('button, select, input, [role=button]')) {
     if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
-    const key = el.className + ' ' + (el.dataset.slot || el.title || el.textContent);
+    const key = el.className + ' ' + (el.dataset.slot || el.title || el.getAttribute('aria-label') || el.textContent);
     const r = el.getBoundingClientRect().toJSON();
     // A fixed table and a top-layer dialog escape clipping by the page shell.
     for (let p = el.parentElement; p; p = p.parentElement) {
@@ -47,13 +52,22 @@ function inspect() {
         r.top = Math.max(box.top, r.top);
         r.bottom = Math.min(box.bottom, r.bottom);
       }
-      if (p === dialog || p.classList.contains('rt')) break;
+      if (p === scope || p.classList.contains('rt')) break;
     }
     if (r.right <= r.left || r.bottom <= r.top) continue;
     if (r.left < -.5 || r.right > innerWidth + .5 || r.bottom > innerHeight + .5 || r.top < -.5)
       errors.push('Off screen ' + key);
+    if (picker || (!document.querySelector('.social-popover:not([hidden])') && el.matches('[data-social], [data-social-target]'))) {
+      const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      if (!el.contains(hit) || el.disabled) errors.push('Unreachable ' + key);
+    }
     for (const item of buttons) if (overlap(r,item.r)) errors.push(key + ' overlaps ' + item.key);
     buttons.push({ key, r });
+  }
+  if (picker) {
+    const items = scope.dataset.kind === 'throw' ? Throwables.items : SocialEmotes.items;
+    if (buttons.length !== items.length + 1) errors.push('Expected ' + (items.length + 1) + ' picker controls, found ' + buttons.length);
+    return errors;
   }
   const portrait = innerWidth < innerHeight;
   const shelves = [...document.querySelectorAll('.rt-shelf')];
@@ -64,6 +78,72 @@ function inspect() {
   }
   if (!buttons.length || (!dialog && buttons.length < (portrait ? 27 : 30))) errors.push('Missing hit areas');
   return errors;
+}
+
+async function socialInteractions(page) {
+  const run = page.evaluate;
+  const checkPicker = async (kind, choice = '.close-button') => {
+    assert.equal(await run('document.querySelector(".social-popover:not([hidden])")?.dataset.kind'), kind);
+    assert.deepEqual(await run('(' + inspect.toString() + ')(true)'), []);
+    await page.click('.social-popover ' + choice);
+  };
+  assert.deepEqual(await run(`[...document.querySelectorAll('.rt-player button.social-avatar')].map(b => b.dataset.socialTarget)`),
+    ['0','1','3']);
+  assert.ok(await run(`(() => {
+    const reaction = document.querySelector('[data-social-player="0"] .social-reaction');
+    const player = reaction.closest('.rt-player');
+    const bubble = reaction.getBoundingClientRect(), felt = player.closest('.rt-felt').getBoundingClientRect();
+    const chat = document.querySelector('.rt-chat').getBoundingClientRect();
+    const smile = document.querySelector('.rt-emotes').getBoundingClientRect();
+    const layer = document.querySelector('.throwables-overlay');
+    return bubble.width && bubble.top >= felt.top && bubble.left >= felt.left &&
+      getComputedStyle(player).overflow === 'visible' && smile.left === chat.left && smile.top >= chat.bottom &&
+      Number(getComputedStyle(layer).zIndex) > Number(getComputedStyle(document.querySelector('.rt')).zIndex) &&
+      getComputedStyle(layer).pointerEvents === 'none';
+  })()`), 'Reaction, social tabs or throw layer misplaced');
+  await checkPicker('throw');
+  await page.click('[data-social-target="0"]');
+  await checkPicker('throw', '[data-item="tomato"]');
+  assert.deepEqual(await run('RummyDemo.messages.at(-1)'), { type: 'throw', target_seat: 0, item: 'tomato' });
+  await page.click('.rt-emotes');
+  await checkPicker('emotes', '[data-emote="🎉"]');
+  assert.deepEqual(await run('RummyDemo.messages.at(-1)'), { type: 'emote', emote: '🎉' });
+  // A local rack repaint must leave the adapter's targets and unread count intact.
+  assert.ok(await run(`(async () => {
+    rummySocial.receive({ type: 'chat', seat: 1, name: 'Rob', text: '<b>Hello</b>' });
+    const flight = rummySocial.receive({ type: 'throw', from_seat: 0, target_seat: 1, item: 'tomato' });
+    const visible = !!document.querySelector('.throwables-overlay .throwables-flight');
+    document.querySelector('.rt-sort').click();
+    await flight.finished;
+    return visible && !!document.querySelector('[data-social-player="0"] .social-reaction') &&
+      document.querySelector('.rt-chat .social-unread').textContent === '1';
+  })()`), 'Missing throw, reaction or unread badge during rack sorting');
+  await page.click('.rt-chat');
+  await run('Promise.all(document.querySelector(".social-chat").getAnimations().map(a => a.finished)).then(() => true)');
+  assert.ok(await run(`(() => {
+    const line = document.querySelector('.social-line:last-child .social-line-text');
+    return !line.children.length && line.textContent === '<b>Hello</b>' && document.querySelector('.rt-chat .social-unread').hidden;
+  })()`), 'Chat must display plain text and clear the badge');
+  await page.click('.social-chat[open] .chat-emotes');
+  await checkPicker('emotes');
+  await run(`document.querySelector('.social-chat-compose input').value = '<b>Hello</b>'`);
+  await page.click('.social-chat-compose button');
+  assert.deepEqual(await run('RummyDemo.messages.at(-1)'), { type: 'chat', text: '<b>Hello</b>' });
+  await page.click('[data-social="close-chat"]');
+  await run(`(async () => {
+    const {view} = RummyDemo.scenario('social');
+    view.state.players[1].resigned = true;
+    await RummyView.render(view);
+  })()`);
+  assert.equal(await run('document.querySelectorAll("[data-social-target]").length'), 2);
+  assert.ok(await run('!document.querySelector(\'[data-social-target="1"]\')'));
+  await run(`(async () => {
+    const {view} = RummyDemo.scenario('social');
+    view.you_seat = null;
+    view.you = { rack: null, legal_actions: [] };
+    await RummyView.render(view);
+  })()`);
+  assert.ok(await run('document.querySelector(".rt-chat") && !document.querySelector("[data-social-target], .rt-emotes")'));
 }
 
 async function drag(page, from, to) {
@@ -211,6 +291,7 @@ async function main() {
           }
           writeFileSync(join(shots, file + '.png'), Buffer.from(await page.screenshot(), 'base64'));
           count++;
+          if (key === 'social') await socialInteractions(page);
           if (event) await page.evaluate('window.complete');
         }
         console.log(width + 'x' + height + ' · ' + keys.length + ' scenarios');

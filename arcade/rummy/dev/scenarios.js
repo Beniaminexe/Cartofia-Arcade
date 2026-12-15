@@ -2,7 +2,7 @@
 // There is no engine here. Emitted intents are displayed for inspection.
 window.RummyDemo = (() => {
   const names = ['first-discard','draw','opening','taken','joker','swap','opponent','atu','double',
-    'summary','close','podium','two-seats','six-seats','groups','close-tile','end-turn','lay'];
+    'summary','close','podium','two-seats','six-seats','groups','close-tile','end-turn','lay','social'];
   const seats = ['Maya','Rob','Stefan','Alex','Cleo','Lou'].map((name, i) => ({
     name, seat: i, avatar: ['fries','tractor','sprout','crown','sack','wedge'][i], kind: i === 3 ? 'bot' : 'human',
   }));
@@ -136,12 +136,58 @@ window.RummyDemo = (() => {
     timeout = setTimeout(() => { output.hidden = true; }, 2200);
   });
   const click = selector => document.querySelector(selector)?.click();
+  // Use the production social adapter without a socket or audible effects.
+  const messages = [];
+  let social;
+  async function loadSocial() {
+    function load(path) {
+      return new Promise((resolve, reject) => {
+        const css = path.endsWith('.css');
+        const el = document.createElement(css ? 'link' : 'script');
+        el.onload = resolve;
+        el.onerror = () => reject(Error('Failed to load ' + path));
+        if (css) {
+          el.rel = 'stylesheet';
+          el.href = rummyAssetUrl(path);
+          document.head.prepend(el);
+        } else {
+          el.async = false;
+          el.src = rummyAssetUrl(path);
+          document.head.append(el);
+        }
+      });
+    }
+    const layer = document.createElement('div');
+    layer.className = 'throwables-overlay';
+    const announcement = document.createElement('p');
+    announcement.id = 'announcement';
+    announcement.hidden = true;
+    document.body.append(layer, announcement);
+    window.rummySfx = { play() {}, setMuted() {}, setVolume() {} };
+    await Promise.all(['/assets/throwables.css', '/assets/social/chat.css', '/assets/throwables.js',
+      '/assets/social/emotes.js', '/assets/social/chat.js', '../social.js'].map(load));
+    return rummySocial;
+  }
   async function show(key) {
+    social?.reset();
     picker.value = key;
     output.hidden = true;
     document.title = 'Spud Rummy · ' + key + ' · ← →';
     const { view, events } = scenario(key);
     await RummyView.render(view, events);
+    if (key === 'social') social ??= await loadSocial();
+    if (social) {
+      social.setLive({ seats: view.seats, seat: view.you_seat, online: true, send: msg => messages.push(msg) });
+      social.history(view.chat_history);
+    }
+    if (key === 'social') {
+      social.receive({ type: 'emote', seat: 0, emote: '🎉' });
+      // Hold the real animation at full opacity for a deterministic screenshot.
+      const animation = document.querySelector('.social-reaction').getAnimations()[0];
+      animation.pause();
+      animation.currentTime = animation.effect.getTiming().duration * .4;
+      click('[data-social-target="1"]');
+    }
     if (!RummyRack.rules()) return;
     if (key === 'taken') click('.rt-take');
     if (key === 'joker') click('.rt-bar');
@@ -174,5 +220,5 @@ window.RummyDemo = (() => {
   const query = new URLSearchParams(location.search);
   document.querySelector('#demo').hidden = query.has('shots');
   const ready = show(names.includes(query.get('scenario')) ? query.get('scenario') : 'draw');
-  return { names, scenario, intents, show, ready };
+  return { names, scenario, intents, messages, show, ready };
 })();
