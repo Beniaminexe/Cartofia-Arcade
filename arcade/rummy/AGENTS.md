@@ -34,6 +34,8 @@ You are building the Spud Rummy client (Romanian tile rummy, *remi etalat*) in `
   landscape and 3 × 9 in portrait; rack tiles are at least 36 px wide on any phone.
 - Only legal drop targets glow, and a drop anywhere else sends nothing.
 - Vanilla HTML/CSS/JS, no build step, no CDNs, no new npm packages.
+- Python helpers (`dev/serve.py`) must run on Python 3.11, the version
+  production runs (3.11.2).
 - Never `git commit`, `push`, or switch branches.
 
 ## Done means

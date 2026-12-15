@@ -56,3 +56,8 @@ Why: a fresh venv from requirements.txt can't collect test_blackjack_server.py, 
 Status: open (deploy note)
 What: the rummy `.venv` runs Python 3.13.9 (same as the Cartopoly venv), but rummy/AGENTS.md says Python 3.11. Until the human confirms the Python the production API runs, wave 2+ code stays 3.11-compatible (no 3.12+ syntax or stdlib, e.g. no `type` statements, PEP 695 generics, `itertools.batched`, f-string nesting of the same quotes).
 Why: code that needs a newer Python than the server's breaks only on the server. formations.py is 3.11-compatible.
+
+## 2026-12-15 · orchestrator → every lane
+Status: done
+What: closes the Python version entry above. Production runs the API in Proxmox CT 2000 (`cartofia-api.service`, `/opt/cartofia-api/.venv`) on **Python 3.11.2**. Both AGENTS.md files now say so; every gate also runs the API suite under Python 3.11 (`rummy\.venv311`, outside the repos). At this commit: 703 passed, 1 skipped under both 3.13.9 and 3.11.9.
+Why: code using 3.12+ features would break only on the server.
