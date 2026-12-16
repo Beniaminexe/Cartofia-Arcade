@@ -8,27 +8,53 @@
   <meta name="theme-color" content="#0d0a1c">
   <title>Who's online · Cartofia</title>
   <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Cartofia">
+  <link rel="stylesheet" href="/assets/site.css?v=8">
+  <link rel="stylesheet" href="/assets/notifications.css?v=7">
+  <style>button.nav-avatar { appearance: none; -webkit-appearance: none; font: inherit; cursor: pointer; }</style>
   <link rel="stylesheet" href="/arcade/rummy/fonts.css">
   <link rel="stylesheet" href="./online.css">
   <script defer src="/assets/site.js?v=11"></script>
   <script defer src="./online.js"></script>
 </head>
 <body>
-  <main>
+  <header class="nav" id="nav">
+    <a class="nav-brand" href="/">
+      <svg viewBox="0 0 24 24" fill="none" width="22" height="22" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" fill="currentColor" opacity="0.55"/>
+        <rect x="14" y="3" width="7" height="7" rx="1.5" fill="currentColor"/>
+        <rect x="3" y="14" width="7" height="7" rx="1.5" fill="currentColor"/>
+        <rect x="14" y="14" width="7" height="7" rx="1.5" fill="currentColor" opacity="0.55"/>
+      </svg>
+      Cartofia
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="/">Home</a>
+      <a href="/arcade/">Arcade</a>
+      <a href="/minecraft/">Minecraft</a>
+      <a href="/forum/">Forum</a>
+      <a href="/#tab-messages" class="has-soon">Messages<span class="nav-soon-pill">soon</span></a>
+    </nav>
+    <div class="nav-right">
+      <div class="account-menu" data-account-menu>
+        <button class="nav-avatar" type="button" aria-haspopup="menu" aria-expanded="false" data-account-toggle>CA</button>
+        <div class="account-dropdown hidden" data-account-dropdown role="menu">
+          <a class="account-item" href="/account/" role="menuitem">Open Account</a>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main id="main">
     <div id="message" role="status">Checking access…</div>
     <div id="dashboard" hidden>
-      <header>
-        <a class="brand" href="/">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="2" y="2" width="8" height="8" rx="2" opacity=".55"/>
-            <rect x="14" y="2" width="8" height="8" rx="2"/>
-            <rect x="2" y="14" width="8" height="8" rx="2"/>
-            <rect x="14" y="14" width="8" height="8" rx="2" opacity=".55"/>
-          </svg>Cartofia
-        </a>
+      <div class="dash-head">
         <span class="admin">Admin</span>
         <span class="live">Live</span>
-      </header>
+      </div>
       <div class="intro">
         <div>
           <h1>Who’s online</h1>

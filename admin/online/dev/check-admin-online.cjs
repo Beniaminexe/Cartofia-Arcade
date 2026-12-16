@@ -127,7 +127,7 @@ async function check(browser, data) {
   // Revoke access in the same document to catch stale admin rows.
   await setSession(page, member);
   await page.click('#refresh');
-  await page.wait('document.body.innerText.trim() === "Admins only."');
+  await page.wait('document.getElementById("main").innerText.trim() === "Admins only."');
   assert(await page.evaluate('!people.childElementCount && !games.childElementCount'));
   assert.equal((await fetch(endpoint, { headers: { cookie: member } })).status, 403);
   await capture(page, 'non-admin-403', 403);
