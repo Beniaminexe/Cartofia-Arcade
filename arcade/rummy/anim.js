@@ -133,7 +133,9 @@ const RummyAnim = (() => {
           break;
         case 'took':
           sound('clack');
-          await fly(root, before.get(e.tile) || row, seat, e.tile, 450);
+          // A break moves several tiles; they fly together.
+          await Promise.all((e.tiles?.length ? e.tiles : [e.tile]).map(tile =>
+            fly(root, before.get(tile) || row, seat, tile, 450)));
           break;
         case 'opened':
         case 'melded':

@@ -23,7 +23,10 @@ async function table(p, slots) {
     await RummyView.render(view, []);
     await new Promise(r => setTimeout(r, 120));
   })()`);
-  assert.deepEqual(await rackOf(p), slots, 'demo rack');
+  // A rack this full grows a spare shelf (#23 M1): compare the slots it was given, the rest empty.
+  const shown = await rackOf(p);
+  assert.deepEqual(shown.slice(0, slots.length), slots, 'demo rack');
+  assert.ok(shown.slice(slots.length).every(id => !id), 'grown shelves are empty');
 }
 async function centre(p, selector) {
   return p.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
@@ -81,8 +84,8 @@ async function cases(p, width, touch) {
   for (let i = 0; i < cap - 1; i++) s[i] = faces[i];
   await table(p, s);
   await input.path(await centre(p, slot(cap - 2)), await centre(p, slot(1)));
-  want = [faces[0], faces[cap - 2], ...faces.slice(1, cap - 2), null];
-  assert.deepEqual(await rackOf(p), want, label + ' nearly full rack');
+  want = [faces[0], faces[cap - 2], ...faces.slice(1, cap - 2), null, ...Array(W).fill(null)];
+  assert.deepEqual(await rackOf(p), want, label + ' nearly full rack (one spare shelf)');
   assert.equal((await rackOf(p)).filter(Boolean).length, cap - 1, label + ' no tile lost');
   // 4. A gap in a group fills as before: 6 7 _ 9 + 8.
   s = empty();
@@ -109,6 +112,43 @@ async function cases(p, width, touch) {
   console.log('PASS', label);
 }
 
+// #23 M1: a deep break can bring more tiles than the base rack holds. Every tile must
+// still be on the rack, with free slots to arrange them, and the rack shrinks back after.
+async function tall(p, width) {
+  const base = width === 9 ? 27 : 30;
+  for (const count of [base - 2, base + 4, 40]) {
+    match++;
+    await p.evaluate(`(async () => {
+      const { view } = RummyDemo.scenario('groups');
+      view.match_id = 'rack-tall-${match}';
+      view.you.rack = ${JSON.stringify(faces.slice(0, count))};
+      sessionStorage.removeItem('rummy:' + view.match_id + ':' + view.state.hand);
+      await RummyView.render(view, []);
+      await new Promise(r => setTimeout(r, 120));
+    })()`);
+    const slots = await rackOf(p);
+    assert.deepEqual(slots.filter(Boolean).sort(), faces.slice(0, count).sort(), count + ' tiles all on the rack');
+    assert.ok(slots.length - count >= Math.ceil(width / 2), count + ' tiles leave room: ' + (slots.length - count) + ' free');
+    assert.equal(slots.length % width, 0, 'whole shelves');
+    const tallRack = await p.evaluate('(() => { const r = document.querySelector(".rt-rack"); return { tall: r.classList.contains("rt-tall"), scrolls: r.scrollHeight > r.clientHeight + 2 }; })()');
+    assert.equal(tallRack.tall, slots.length > base, count + ' tiles: tall class');
+    assert.equal(tallRack.scrolls, slots.length > base, count + ' tiles: scrolls');
+  }
+  // Tiles leave (laid down): empty shelves at the end go, tiles stay put.
+  await p.evaluate(`(async () => {
+    const { view } = RummyDemo.scenario('groups');
+    view.match_id = 'rack-tall-${match}';
+    view.you.rack = ${JSON.stringify(faces.slice(0, 40))}.slice(0, 12);
+    view.seq += 1; // a new server frame, so the rack resyncs
+    await RummyView.render(view, []);
+    await new Promise(r => setTimeout(r, 120));
+  })()`);
+  const after = await rackOf(p);
+  assert.equal(after.length, base, 'rack shrinks back to ' + base);
+  assert.equal(after.filter(Boolean).length, 12);
+  console.log('PASS tall rack', width);
+}
+
 usingStack(async (b, origin) => {
   for (const [w, h] of sizes) {
     const p = await b.newPage();
@@ -117,6 +157,7 @@ usingStack(async (b, origin) => {
     await p.wait('!!window.RummyDemo', 'demo scripts');
     await p.evaluate('RummyDemo.ready');
     const width = await p.evaluate('matchMedia("(orientation: portrait)").matches ? 9 : 15');
+    await tall(p, width);
     await cases(p, width, false);
     await p.call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
     await cases(p, width, true);

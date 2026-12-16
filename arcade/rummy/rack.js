@@ -3,7 +3,10 @@ const RummyRack = (() => {
   const columns = () => portrait.matches ? 9 : 15;
   const capacity = () => portrait.matches ? 27 : 30;
   const rules = () => typeof RummyRules === 'undefined' ? null : RummyRules;
-  const blank = () => Array(capacity()).fill(null);
+  const blank = (n = capacity()) => Array(n).fill(null);
+  // A deep break can bring more tiles than two (or three) shelves hold with room to arrange
+  // them (#23). The rack then grows by whole shelves, keeping half a shelf free, and scrolls.
+  const fit = count => Math.max(capacity(), Math.ceil((count + Math.ceil(columns() / 2)) / columns()) * columns());
 
   // Preserve gaps and whole groups across shelf boundaries where space permits.
   function runs(slots, width) {
@@ -16,12 +19,12 @@ const RummyRack = (() => {
     return groups;
   }
   function reflow(slots, width) {
-    const result = blank();
+    const result = blank(fit(slots.filter(Boolean).length));
     let cursor = 0;
     for (const { tiles } of runs(slots, width)) {
       const space = columns() - cursor % columns();
       if (space < tiles.length && tiles.length <= columns()) cursor += space;
-      if (cursor + tiles.length > result.length) return slots.filter(Boolean).concat(blank()).slice(0, capacity());
+      if (cursor + tiles.length > result.length) result.push(...blank(columns()));
       result.splice(cursor, tiles.length, ...tiles);
       cursor += tiles.length;
       if (cursor % columns()) cursor++;
@@ -44,15 +47,30 @@ const RummyRack = (() => {
       catch { /* Storage is optional. */ }
     }
     resize() {
-      if (this.width === columns() && this.slots.length === capacity()) return;
-      this.slots = reflow(this.slots, this.width);
-      this.width = columns();
+      const target = fit(this.slots.filter(Boolean).length);
+      if (this.width === columns() && this.slots.length === target) return;
+      if (this.width === columns() && this.slots.length > target) {
+        // Tiles left: drop empty shelves from the end, never moving a tile.
+        while (this.slots.length > target && this.slots.slice(-this.width).every(id => !id))
+          this.slots = this.slots.slice(0, -this.width);
+      } else if (this.width === columns()) {
+        this.slots = this.slots.concat(blank(target - this.slots.length));
+      } else {
+        this.slots = reflow(this.slots, this.width);
+        this.width = columns();
+      }
       this.save();
+    }
+    // Room for `more` incoming tiles, keeping the arranging space fit() promises.
+    grow(more) {
+      const target = fit(this.slots.filter(Boolean).length + more);
+      if (this.slots.length < target) this.slots = this.slots.concat(blank(target - this.slots.length));
     }
     sync(ids, preferred) {
       const missing = new Set(ids);
       this.slots = this.slots.map(id => missing.delete(id) ? id : null);
       this.resize();
+      this.grow(missing.size);
       for (const id of missing) {
         this.insert(id, preferred);
         preferred = undefined;
@@ -98,7 +116,7 @@ const RummyRack = (() => {
         return this.sortNumber ? number * 5 + colour : colour * 15 + number;
       };
       const ids = this.slots.filter(Boolean).sort((a, b) => order(a) - order(b));
-      this.slots = ids.concat(blank()).slice(0, capacity());
+      this.slots = ids.concat(blank(fit(ids.length) - ids.length));
       this.sortNumber = !this.sortNumber;
       this.save();
     }
