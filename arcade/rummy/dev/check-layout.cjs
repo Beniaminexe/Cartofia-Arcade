@@ -178,6 +178,17 @@ async function longDiscards(page, width) {
         last.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
     })()`), 'Newest discard must be fully visible and reachable at ' + width);
   };
+    const badge = await run(`(() => {
+      const row = document.querySelector('.rt-discards');
+      const box = row.getBoundingClientRect();
+      const tag = row.querySelector('.rt-take span');
+      if (!tag) return 'none';
+      const r = tag.getBoundingClientRect();
+      const inside = r.top >= box.top + row.clientTop && r.bottom <= box.bottom - row.clientTop &&
+        r.left >= box.left && r.right <= box.right;
+      return inside ? 'ok' : JSON.stringify({ row: [box.top, box.bottom], badge: [r.top, r.bottom] });
+    })()`);
+    assert.ok(badge === 'ok' || badge === 'none', 'The Take badge must sit inside the discard row at ' + width + ': ' + badge);
   const append = tiles => run(`(async () => {
     const {view} = RummyDemo.scenario('long-discards');
     const additions = ${JSON.stringify(tiles)};

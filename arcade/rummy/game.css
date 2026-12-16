@@ -293,6 +293,7 @@ body:has(#scene > .rt) :is(#site-bar, .page-head) { display: none; }
   .rt-player:has(.rt-ribbon) .rt-details { max-width: calc(100% - 68px); }
   .rt-forms { padding: 4px; gap: 4px 5px; }
   .rt-discards { padding-inline: 7px; gap: 3px; }
+  .rt-take span { top: -3px; } /* the row has ~6 px above the tile here */
   .rt-status { gap: 7px; }
   .rt .rt-wall { padding: 4px 5px; }
   .rt-message { font-size: 12px; }
