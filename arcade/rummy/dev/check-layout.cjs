@@ -217,7 +217,7 @@ async function longDiscards(page, width) {
     await page.click('.rt-actions .secondary');
     assert.equal(await read('h.scrollLeft'), left);
     await drag(page, '.rt-take', '[data-form="f1"]');
-    assert.deepEqual(await run('RummyDemo.intents.pop()'), {type:'take', tile:'K10.0', use:{add:{meld:'f1'}}});
+    assert.deepEqual(await run('RummyDemo.intents.pop()'), {type:'take', use:{add:{meld:'f1'}}});
   }
   await append(['R9.1']);
   assert.equal(await read('h.scrollLeft'), left, 'New discards should respect recent manual scrolling');
@@ -334,6 +334,13 @@ async function interactions(page) {
   await page.click('dialog .rt-btn');
   for (let i = 0; i < 4; i++) await page.click('.rt-coach .rt-btn');
   assert.ok(await run('!document.querySelector(".rt-coach")'));
+  // QA-03: on the starter's discard-only first turn, tip 1 points at the discard row, not the wall.
+  await run(`(async () => { const {view} = RummyDemo.scenario('first-discard'); await RummyView.render(view, []); })()`);
+  await page.click('[aria-label="How to play"]');
+  await page.click('dialog .rt-btn');
+  assert.ok(await run(`document.querySelector('.rt-coach').textContent.includes('discard row to begin') &&
+    document.querySelector('.rt-discards').classList.contains('rt-focus')`), 'First coach tip must match the first discard');
+  for (let i = 0; i < 4; i++) await page.click('.rt-coach .rt-btn');
 }
 
 async function main() {

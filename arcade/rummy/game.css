@@ -1,5 +1,5 @@
 body:has(#scene > .rt) { margin: 0; overflow: hidden; background: #121514; }
-body:has(#scene > .rt) :is(#site-bar, .page-head) { display: none; }
+body:has(#scene > .rt) :is(#site-bar, .page-head, .site-menu-float) { display: none; } /* the table has its own back button, as in Ludo */
 .rummy .game-feedback { position: fixed; inset: 8px 12% auto; z-index: 150; text-align: center; pointer-events: none; }
 .rummy .game-feedback > :not([hidden]) { background: #40232c; color: white; padding: 8px; pointer-events: auto; }
 .rt, .rt * { box-sizing: border-box; }

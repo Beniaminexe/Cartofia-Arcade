@@ -2,7 +2,7 @@
    Cartofia Arcade v2 — landing page behaviour
    - search and filters (aria-pressed buttons)
    - live "N playing" counts from /api/online/games (30 s poll)
-   - top players per card: /api/arcade/games (+ Ludo and Cartopoly leaderboards)
+   - top players per card: /api/arcade/games (+ Ludo, Cartopoly and Spud Rummy leaderboards)
    - "Jump back in" strip for signed-in users (/api/arcade/stats/me)
    Self-contained; depends only on site.js's fetch wrapper (cookies).
    ============================================================ */
@@ -204,6 +204,12 @@
     });
   }
 
+  // Games whose server keeps preset leaderboards: their cards show "Quick leaders".
+  var SERVER_LEADERS = {
+    cartopoly: '/api/cartopoly/leaderboard?preset=quick&sort=wins&limit=3',
+    rummy: '/api/rummy/leaderboard?preset=quick&sort=wins&limit=3'
+  };
+
   function loadTopPlayers() {
     Promise.all([
       getJSON('/api/arcade/games'),
@@ -219,7 +225,7 @@
 
       cards.forEach(function (card) {
         var slug = card.dataset.slug;
-        if (slug === 'cartopoly') return;
+        if (SERVER_LEADERS[slug]) return;
         var g = map[slug] || {};
         var pm = g.primary_metric || g.metric;
         var metric = pm === 'best_score'
@@ -235,17 +241,20 @@
     });
   }
   loadTopPlayers();
-  getJSON('/api/cartopoly/leaderboard?preset=quick&sort=wins&limit=3').then(function (leaderboard) {
-    if (bySlug.cartopoly && leaderboard) {
-      renderTop(bySlug.cartopoly, winsLeaders(leaderboard), { loaded: true, label: 'Quick leaders', metric: 'wins' });
-    }
+  Object.keys(SERVER_LEADERS).forEach(function (slug) {
+    getJSON(SERVER_LEADERS[slug]).then(function (leaderboard) {
+      if (bySlug[slug] && leaderboard) {
+        renderTop(bySlug[slug], winsLeaders(leaderboard), { loaded: true, label: 'Quick leaders', metric: 'wins' });
+      }
+    });
   });
 
   /* ---------- signed-in strip / guest nudge ---------- */
   var recent = document.getElementById('recent');
   var recentList = recent && recent.querySelector('[data-recent-list]');
   var nudge = document.getElementById('nudge');
-  var cartopolyRecentKey;
+  var recentUser;
+  var OPENED_GAMES = ['cartopoly', 'rummy'];
 
   function recentTime(game) {
     return game.last_opened || game.last_played || '';
@@ -254,16 +263,17 @@
   function renderRecent(stats) {
     var games = (stats && Array.isArray(stats.games)) ? stats.games.slice() : [];
     games = games.filter(function (g) { return g && g.game && bySlug[g.game]; });
-    // Cartopoly's match stats do not supply a last-played time to this endpoint.
-    var opened;
-    try { if (cartopolyRecentKey) opened = localStorage.getItem(cartopolyRecentKey); } catch (_) {}
-    if (opened && isFinite(Date.parse(opened))) {
-      var index = games.findIndex(function (g) { return g.game === 'cartopoly'; });
-      if (index === -1) games.push({ game: 'cartopoly', last_opened: opened });
+    // Cartopoly's and Spud Rummy's match stats do not supply a last-played time to this endpoint.
+    OPENED_GAMES.forEach(function (slug) {
+      var opened;
+      try { if (recentUser) opened = localStorage.getItem(openedKey(slug)); } catch (_) {}
+      if (!opened || !isFinite(Date.parse(opened)) || !bySlug[slug]) return;
+      var index = games.findIndex(function (g) { return g.game === slug; });
+      if (index === -1) games.push({ game: slug, last_opened: opened });
       else if (Date.parse(opened) > (Date.parse(recentTime(games[index])) || 0)) {
         games[index] = Object.assign({}, games[index], { last_opened: opened });
       }
-    }
+    });
     if (!games.length || !recentList) return false;
     games.sort(function (a, b) { return (Date.parse(recentTime(b)) || 0) - (Date.parse(recentTime(a)) || 0); });
     recentList.textContent = '';
@@ -296,11 +306,16 @@
     return true;
   }
 
-  function rememberCartopoly(event) {
+  function openedKey(slug) {
+    return 'cartofia.' + slug + '.last-opened:' + recentUser;
+  }
+
+  function rememberOpened(event) {
     if (event.defaultPrevented || (event.type === 'auxclick' && event.button !== 1)) return;
-    var link = event.target.closest('a[href="/arcade/cartopoly/"]');
-    if (!link) return;
-    try { localStorage.setItem(cartopolyRecentKey, new Date().toISOString()); } catch (_) {}
+    OPENED_GAMES.forEach(function (slug) {
+      if (!event.target.closest('a[href="/arcade/' + slug + '/"]')) return;
+      try { localStorage.setItem(openedKey(slug), new Date().toISOString()); } catch (_) {}
+    });
   }
 
   function loadRecent() {
@@ -317,9 +332,9 @@
       return;
     }
     if (me && me.user && me.user.user_id) {
-      cartopolyRecentKey = 'cartofia.cartopoly.last-opened:' + me.user.user_id;
-      document.addEventListener('click', rememberCartopoly);
-      document.addEventListener('auxclick', rememberCartopoly);
+      recentUser = me.user.user_id;
+      document.addEventListener('click', rememberOpened);
+      document.addEventListener('auxclick', rememberOpened);
       window.addEventListener('pageshow', function (event) { if (event.persisted) loadRecent(); });
     }
     loadRecent();

@@ -1,6 +1,7 @@
 (function () {
   const games = {
     cartopoly: 'Cartopoly',
+    rummy: 'Spud Rummy',
     ludo: 'Ludo',
     blackjack: 'Blackjack',
     chess: 'Chess',

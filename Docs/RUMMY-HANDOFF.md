@@ -158,3 +158,21 @@ What: 7 findings, each tested first in tests/test_rummy_server.py (`test_review_
 - **Not a break:** per-connection message limits reset on a new socket. Cartopoly behaves the same, and the social cooldowns carry over on the seat.
 - **For R-SITE (wave 4):** game_invites.py has no `rummy` case yet, so Rummy invite links aren't handled.
 Why: G3 asks for a review of R-SERVER. Codex's content filter stopped its review, so Stefan chose an independent Claude subagent.
+
+## 2026-12-16 · R-QA → R-UI, R-ENGINE (QA-01 to QA-04 from dev/QA-REPORT.md)
+Status: done (fixed by the orchestrator, because Codex was at its usage limit)
+What:
+- **QA-01 · High · R-UI:** dragging the newest discard straight onto a formation sent an extra top-level `tile`, so the server answered `bad_request`.
+  - Fix: `game-view.js` now sends `{type:'take', use:{add:{meld}}}` (PROTOCOL §3).
+  - Test: check-layout had asserted the malformed intent; it now asserts the right one. `qa/controlled.cjs direct` passes.
+- **QA-02 · High · R-UI:** on phones the site's floating menu button covered the table's top-right controls.
+  - Fix: `game.css` hides `.site-menu-float` while the table is shown, as Ludo does. The table has its own back button.
+  - Test: `qa/hit.cjs` passes at all five sizes, and Scores opens the score sheet.
+- **QA-03 · Medium · R-UI:** on the starter's first turn, which is a discard only, tip 1 said to draw from the wall.
+  - Fix: on that turn tip 1 now points at the discard row: "You start with 15 tiles: drag one to the discard row to begin. From your next turn, drag a tile from the wall to your rack." Every other turn keeps the design copy.
+  - Test: a new check in check-layout.
+- **QA-04 · Low · R-ENGINE:** a swap whose reuse meld repeated the replacement tile returned `tile_not_in_rack`. RULES §2 says "The same tile ID twice in one intent is `bad_request`."
+  - Fix: the engine now says `bad_request`. `test_swap_add_use_and_errors` had pinned the old code; it now checks both cases.
+  - Test: `qa/protocol.cjs duplicate` passes.
+- **For the human (copy change):** QA-03 adds one coach line that isn't in RUMMY-DESIGN.md. Change the wording in the design doc if you want it different.
+Why: G4 found them, and all four were small and owned by finished lanes.

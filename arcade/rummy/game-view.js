@@ -227,7 +227,7 @@ window.RummyView = (() => {
           const add = addAction(formation, tile, jokers => {
             const body = { meld: formation.id };
             if (jokers) body.jokers = jokers;
-            send({ type: 'take', tile, use: { add: body } });
+            send({ type: 'take', use: { add: body } }); // PROTOCOL 4: take carries only use
           });
           if (add) out.set(el, add);
         }
@@ -695,7 +695,10 @@ window.RummyView = (() => {
   function showCoach() {
     find('.rt-coach')?.remove();
     const steps = [
-      ['.rt-wall', 'Drag a tile from the wall to your rack.'],
+      // RULES 4.3: the starter's first turn is a discard only, so tip 1 says so (QA-03).
+      view.state.phase === 'first_discard' && view.state.current_seat === view.you_seat
+        ? ['.rt-discards', 'You start with 15 tiles: drag one to the discard row to begin. From your next turn, drag a tile from the wall to your rack.']
+        : ['.rt-wall', 'Drag a tile from the wall to your rack.'],
       ['.rt-rack', 'Put tiles side by side to make a group. The gold bar shows its points.'],
       ['.rt-mine .rt-forms', 'Drag groups onto the felt and press Open when you reach ' + view.settings.opening_min + '.'],
       ['.rt-discards', 'Drag one tile to the discard row to end your turn.'],
