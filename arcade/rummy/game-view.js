@@ -6,7 +6,7 @@ window.RummyView = (() => {
   let view, state, me, layout, root, timer, cancelDrag, newTile, preferred;
   let emit = () => {}, queue = Promise.resolve();
   let selected = [], staged = [], pending, groups, single, chooser, coach = -1;
-  let reviewUntil = 0, historyWidth;
+  let reviewUntil = 0, historyWidth, note = null;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const player = i => view.seats?.[i] || state.players[i];
   const name = i => i === view.you_seat ? 'You' : player(i)?.name || 'Player ' + (i + 1);
@@ -94,22 +94,118 @@ window.RummyView = (() => {
     } else commit();
   }
 
-  // An opening can be assembled across multiple drops. Only the final button
-  // sends it. A take or replacement joker stays local until its single use.
-  function openInfo() {
-    const list = [...staged, ...selected];
+  // One intent builder (#26, #28). Buttons, taps and drops all go through openPlan,
+  // layPlan, stage, use and discard, so they can't disagree. An opening can be
+  // assembled across several drops; a take or replacement joker stays local
+  // until its single use.
+  const ready = () => groups.filter(g => g.kind); // Valid rack groups with no joker question.
+  function checkOpening(list) {
     const ids = list.flatMap(g => g.tiles);
-    const result = rules()?.validateOpening(list.map(spec), view.settings);
-    const total = result?.total ?? list.reduce((sum, g) => sum + g.value, 0);
-    const valid = result?.ok && keepsTile(ids.length) && (!pending || ids.includes(held()));
+    const result = list.length ? rules()?.validateOpening(list.map(spec), view.settings) : null;
+    const total = result?.total ?? list.reduce((sum, g) => sum + (g.value || 0), 0);
+    const reason = !list.length ? 'Put 3 or more tiles side by side to make a group.'
+      : pending && !ids.includes(held()) ? 'Use ' + face(held()) + ' in your opening.'
+      : !keepsTile(ids.length) ? 'Keep one tile to discard.'
+      : result?.ok ? null
+      : result?.error === 'opening_too_low' ? 'Your groups add up to ' + total + ' of ' + view.settings.opening_min + '.'
+      : rules().explainOpening(result) || 'Those groups can’t open.';
     const details = list.map(g => g.tiles.map(face).join(' ') + ' (' + g.value + ')').join(' + ');
     let hint = details + ' = ' + total;
-    if (valid) hint += (list.some(g => g.kind === 'run') ? ' with a run' : '') + ' ✓';
-    else if (!keepsTile(ids.length)) hint += ' · Keep one tile';
-    else if (pending && !ids.includes(held())) hint += ' · Use ' + face(held());
-    else if (result?.error === 'opening_needs_run') hint += ' · Needs a run or a set of 1s';
-    else hint += ' / ' + view.settings.opening_min;
-    return { list, valid, total, hint };
+    if (!reason) hint += (list.some(g => g.kind === 'run') ? ' with a run' : '') + ' ✓';
+    else if (result?.error === 'opening_too_low') hint += ' / ' + view.settings.opening_min;
+    else hint += ' · ' + reason;
+    return { list, valid: !reason, total, hint, reason };
+  }
+  // Groups the player picked, else every valid rack group, else the fewest groups
+  // that still open (ties: fewer tiles, so more stay in hand).
+  function openPlan() {
+    if (staged.length || selected.length) return checkOpening([...staged, ...selected]);
+    const pool = ready(), all = checkOpening(pool);
+    if (all.valid || pool.length > 12) return all;
+    let best = null;
+    for (let mask = 1; mask < 1 << pool.length; mask++) {
+      const list = pool.filter((_, i) => mask >> i & 1);
+      const size = list.flatMap(g => g.tiles).length;
+      if (best && (list.length > best.list.length || (list.length === best.list.length && size >= best.size))) continue;
+      const plan = checkOpening(list);
+      if (plan.valid) best = { ...plan, size };
+    }
+    return best || all;
+  }
+  function layPlan() {
+    const group = selected[0] || (pending ? groups.find(g => usable(g) && g.tiles.includes(held()))
+      : ready().find(g => keepsTile(g.tiles.length)));
+    const reason = !group ? (pending ? 'Use ' + face(held()) + ' in a group or add it to a formation.'
+        : ready().length ? 'Keep one tile to discard.' : 'Put 3 or more tiles side by side to make a group.')
+      : fitsGroup(group) ? null
+      : pending && !group.tiles.includes(held()) ? 'Use ' + face(held()) + ' in that group.'
+      : !keepsTile(group.tiles.length) ? 'Keep one tile to discard.'
+      : rules().explainFormation(group.tiles) || 'That group can’t be laid now.';
+    return { group, reason };
+  }
+  // A one-line reason for a refused drop or an unavailable button (#22.3, #28).
+  function explain(text) {
+    if (!text) return;
+    note = { text, until: performance.now() + 4000 };
+    const line = find('.rt-message small');
+    if (line) { line.textContent = text; line.className = 'rt-reason'; }
+    RummyAnim.cue('click');
+  }
+  function refusal(kind, id, hit, group) {
+    const target = hit?.closest?.('.rt-form, .rt-forms, .rt-discards');
+    if (!target || !rules() || kind === 'staged' || kind === 'wall') return null;
+    if (!active()) return 'Wait for your turn. You can arrange your rack any time.';
+    if (can('draw') && !pending && kind !== 'take') return 'Draw or take a tile first.';
+    const formEl = target.closest('.rt-form:not(.rt-stage)');
+    if (kind === 'take') {
+      if (!formEl) return null;
+      if (!me.opened) return 'Open first: use ' + face(top().tile) + ' in your opening groups.';
+      return rules().explainAdd(actions.forms.get(formEl), top().tile) || 'That tile doesn’t fit there.';
+    }
+    if (target.matches('.rt-discards')) {
+      if (pending) return 'Use ' + face(held()) + ' first, or put it back.';
+      if (staged.length) return 'Open or cancel your staged groups first.';
+      return kind === 'group' ? 'Drag one tile to discard.' : null;
+    }
+    if (formEl) {
+      if (pending && id !== held()) return 'Use ' + face(held()) + ' first, or put it back.';
+      if (!me.opened) return 'Open first: groups worth ' + view.settings.opening_min + (view.settings.opening_needs_run ? ' with a run.' : '.');
+      if (staged.length) return 'Open or cancel your staged groups first.';
+      if (kind === 'group') return 'Add one tile at a time.';
+      if (!keepsTile(1)) return 'Keep one tile to discard.';
+      return rules().explainAdd(actions.forms.get(formEl), id) || 'That tile doesn’t fit there.';
+    }
+    if (!target.closest('.rt-mine')) return 'Drop on a formation to add to it, or on your side to lay a group.';
+    const g = group ?? groupAt(id);
+    if (!g || !usable(g)) return rules().explainFormation(g?.tiles || [id]) || 'Put 3 or more tiles side by side to make a group.';
+    if (!canOpen() && !canLay()) return !me.opened && state.first_round && view.settings.wait_first_round
+      ? 'Nobody opens in the first round.' : 'You can’t lay a group now.';
+    if (pending && !g.tiles.includes(held())) return 'Use ' + face(held()) + ' in that group.';
+    return 'Keep one tile to discard.';
+  }
+  function refused(source, hit) {
+    const kind = source.dataset.drag;
+    const id = kind === 'take' ? top()?.tile : layout.slots[Number(source.dataset.slot)];
+    const group = kind === 'group' ? groups.find(g => g.start === Number(source.dataset.group)) : null;
+    explain(refusal(kind, id, hit, group));
+  }
+  // While hovering a rack slot, show where every tile will land (#27).
+  function preview(from, to, id) {
+    for (const img of root.querySelectorAll('.rt-rack img.rt-shift')) {
+      img.classList.remove('rt-shift');
+      img.style.transform = '';
+    }
+    if (to == null) return;
+    const next = layout.plan(from, to, id);
+    const at = i => root.querySelector('.rt-rack [data-slot="' + i + '"]');
+    layout.slots.forEach((tile, i) => {
+      const k = tile && i !== from ? next.indexOf(tile) : -1;
+      if (k < 0 || k === i) return;
+      const a = at(i).getBoundingClientRect(), b = at(k).getBoundingClientRect();
+      const img = at(i).querySelector('img');
+      img.classList.add('rt-shift');
+      img.style.transform = 'translate(' + (b.left - a.left) + 'px, ' + (b.top - a.top) + 'px)';
+    });
   }
   function choose(options, done) {
     const sheet = modal('What is the joker?', 'rt-chooser');
@@ -198,18 +294,17 @@ window.RummyView = (() => {
     RummyAnim.cue('click');
     paint();
   }
+  // Tapping a tile selects just that tile (to discard, or to add to a formation);
+  // tapping an empty slot moves the selected tile there. Groups are picked by
+  // their gold bar (#28).
   function tapSlot(i) {
     const id = layout.slots[i];
-    if (single && single !== id) return move(layout.slots.indexOf(single), i);
-    if (single === id) {
-      if (!selected.length) single = null;
-      selected = [];
+    if (!id) {
+      if (single && layout.slots.includes(single)) move(layout.slots.indexOf(single), i);
+      return;
     }
-    else if (id) {
-      single = id;
-      const g = groupAt(id);
-      selected = g?.kind && (canOpen() || canLay()) ? [g] : [];
-    }
+    selected = [];
+    single = single === id ? null : id;
     paint();
   }
   function targets(source) {
@@ -219,6 +314,12 @@ window.RummyView = (() => {
       if (el !== source) out.set(el, () => fn(index));
     });
     const kind = source.dataset.drag;
+    if (kind === 'tile') {
+      const from = Number(source.dataset.slot);
+      out.hover = el => preview(from, el ? Number(el.dataset.slot) : null, layout.slots[from]);
+    } else if (kind === 'wall' || kind === 'take') {
+      out.hover = el => preview(null, el ? Number(el.dataset.slot) : null, '?');
+    }
     if (kind === 'wall' || kind === 'take') {
       slots(kind === 'wall' ? draw : take);
       if (kind === 'take' && me.opened && can('take')) {
@@ -327,7 +428,9 @@ window.RummyView = (() => {
   function formation(f) {
     const el = button('', e => {
       const joker = e.target.closest('[data-joker]');
-      formationAction(f, single, joker?.dataset.joker)?.();
+      const act = formationAction(f, single, joker?.dataset.joker);
+      if (act) act();
+      else if (single && layout.slots.includes(single)) explain(refusal('tile', single, el));
     }, 'rt-form');
     actions.forms.set(el, f);
     el.dataset.form = f.id;
@@ -476,46 +579,66 @@ window.RummyView = (() => {
     return el;
   }
 
+  // Every button the turn offers. One without fn is shown as unavailable, and a tap says why.
   function nextAction() {
-    if (!active()) return ['Waiting', null, state.current_seat == null ? 'Hand complete' : 'Arrange your tiles while you wait.'];
-    if (!rules()) return ['Waiting', null, 'Waiting for the rules module.'];
-    if (can('draw') && !pending) return ['Draw', () => draw(), can('take') ?
-      'Draw from the wall or take the last discard and use it now.' : 'Drag a tile from the wall to your rack.'];
-    if (can('end_turn') && !pending) return ['End turn (keep ' + face(view.you.rack[0]) + ')',
-      () => send({ type: 'end_turn' }), 'You can close from your next turn.'];
-    if (canOpen() && (staged.length || selected.length)) {
-      const info = openInfo();
-      return ['Open ' + (info.valid ? info.total : view.settings.opening_min),
-        info.valid ? () => use('open', info.list.map(spec)) : null, info.hint];
+    const wait = reason => ({ act: 'wait', text: 'Waiting', reason });
+    if (!active()) return { hint: state.current_seat == null ? 'Hand complete' : 'Arrange your tiles while you wait.',
+      buttons: [wait(state.current_seat == null ? 'The hand is over.' : 'Wait for your turn. You can arrange your rack any time.')] };
+    if (!rules()) return { hint: 'Waiting for the rules module.', buttons: [wait('Loading the rules.')] };
+    if (can('draw') && !pending) return { hint: can('take') ?
+      'Draw from the wall or take the last discard and use it now.' : 'Drag a tile from the wall to your rack.',
+      buttons: [{ act: 'draw', text: 'Draw', fn: () => draw() }] };
+    if (can('end_turn') && !pending) return { hint: 'You can close from your next turn.',
+      buttons: [{ act: 'end_turn', text: 'End turn (keep ' + face(view.you.rack[0]) + ')', fn: () => send({ type: 'end_turn' }) }] };
+    const buttons = [];
+    let hint = pending ? 'Use ' + face(held()) + (me.opened ? ' in a group or add it to a formation.' : ' in your opening.')
+      : state.phase === 'first_discard' ? 'Discard one tile. Nobody can take the first discard.'
+      : canOpen() ? 'Open with your groups, or tap a tile to discard.'
+      : can('meld') ? 'Lay a group, add a tile or discard.' : 'Tap a tile to discard.';
+    if (canOpen()) {
+      const plan = openPlan();
+      buttons.push({ act: 'open', text: 'Open ' + (plan.valid ? plan.total : view.settings.opening_min),
+        fn: () => use('open', plan.list.map(spec)), reason: plan.reason });
+      if (plan.list.length) hint = plan.hint;
+    } else if (canLay()) {
+      const plan = layPlan();
+      buttons.push({ act: 'lay', text: 'Lay', fn: () => stage(plan.group), reason: plan.reason });
     }
-    if (canLay() && selected.length && fitsGroup(selected[0])) {
-      return ['Lay', () => stage(selected[0]), 'Lay the selected group on the felt.'];
-    }
-    if (pending) return [me.opened ? 'Lay' : 'Open ' + view.settings.opening_min, null,
-      'Use ' + face(held()) + (me.opened ? ' in a group or add it to a formation.' : ' in your opening.')];
-    if (can('discard')) {
+    if (can('discard') && !pending) {
       const last = view.you.rack.length === 1;
       const id = last ? view.you.rack[0] : single;
-      const help = state.phase === 'first_discard' ? 'Discard one tile. Nobody can take the first discard.' :
-        canOpen() ? 'Select groups to open or choose a tile to discard.' :
-        can('meld') ? 'Lay a group, add a tile or discard.' : 'Choose a tile to discard.';
-      return [last ? 'Close with ' + face(id) : 'Discard', id ? () => discard(id) : null, help];
+      buttons.push({ act: 'discard', text: last ? 'Close with ' + face(id) : 'Discard', fn: () => discard(id),
+        reason: staged.length ? 'Open or cancel your staged groups first.' : !id ? 'Tap the tile to discard.' : null });
     }
-    return ['Waiting', null, ''];
+    return { hint, buttons };
+  }
+  function actionButton({ act, text, fn, reason }, primary) {
+    const el = node('button', 'rt-btn ' + (primary ? 'primary' : 'secondary'), text);
+    el.type = 'button';
+    el.dataset.act = act;
+    const off = !fn || !!reason;
+    if (off) {
+      el.setAttribute('aria-disabled', 'true');
+      if (reason) el.title = reason;
+    }
+    el.addEventListener('click', () => off ? explain(reason) : fn());
+    return el;
   }
   function status() {
     const row = box('rt-status');
     const msg = box('rt-message');
     msg.setAttribute('role', 'status');
-    const [text, fn, hint] = nextAction();
+    const { hint, buttons } = nextAction();
     const turn = state.current_seat == null ? 'Hand ' + state.hand :
       active() ? 'Your turn' : name(state.current_seat) + '’s turn';
-    msg.append(node('b', '', turn), span('', 'rt-clock'), node('small', '', hint));
+    const shown = note && note.until > performance.now() ? note.text : null;
+    msg.append(node('b', '', turn), span('', 'rt-clock'), node('small', shown ? 'rt-reason' : '', shown || hint));
     const controls = box('rt-actions');
     if (pending || staged.length || selected.length) {
       controls.append(button(pending?.type === 'take' ? 'Put back' : 'Cancel', cancel, 'rt-btn secondary'));
     }
-    controls.append(button(text, fn, 'rt-btn primary'));
+    const main = buttons.find(b => b.fn && !b.reason) || buttons[0];
+    for (const b of buttons) controls.append(actionButton(b, b === main));
     row.append(wall(), msg, controls);
     return row;
   }
@@ -791,6 +914,7 @@ window.RummyView = (() => {
 
   async function update(next, events) {
     await RummyTiles.ready;
+    await cancelDrag?.idle?.(); // #22.1: a frame never cancels a drag in progress.
     const before = RummyAnim.capture(root);
     const changed = !root?.isConnected || view?.match_id !== next.match_id || state?.hand !== next.state.hand;
     const landed = !changed && (events.some(e => e.type === 'discarded') ||
@@ -804,13 +928,15 @@ window.RummyView = (() => {
       root = box('rt');
       scene.replaceChildren(root);
       layout = new RummyRack.Layout(view);
-      cancelDrag = RummyRack.gestures(root, targets);
+      cancelDrag = RummyRack.gestures(root, targets, refused);
       coach = -1;
       preferred = newTile = null;
     }
     if (stale) {
       find('dialog')?.remove();
+      const keep = !pending && single && (view.you?.rack || []).includes(single) ? single : null;
       reset();
+      single = keep;
       layout.sync(view.you.rack || [], preferred);
       preferred = null;
       newTile = events.find(e => e.type === 'drew' && e.seat === view.you_seat)?.tile;

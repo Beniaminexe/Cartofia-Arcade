@@ -2,7 +2,8 @@
 // There is no engine here. Emitted intents are displayed for inspection.
 window.RummyDemo = (() => {
   const names = ['first-discard','draw','opening','taken','joker','swap','opponent','atu','double',
-    'summary','close','podium','two-seats','six-seats','groups','close-tile','end-turn','lay','long-discards','social'];
+    'summary','close','podium','two-seats','six-seats','forms-top','forms-bottom','forms-adjacent',
+    'groups','close-tile','end-turn','lay','long-discards','social'];
   const seats = ['Maya','Rob','Stefan','Alex','Cleo','Lou'].map((name, i) => ({
     name, seat: i, avatar: ['fries','tractor','sprout','crown','sack','wedge'][i], kind: i === 3 ? 'bot' : 'human',
   }));
@@ -14,7 +15,8 @@ window.RummyDemo = (() => {
   }
   const opening = () => [form('f6', 2, 'run', 'R10 R11 R12'), form('f7', 2, 'set', 'Y8 B8 K8.1')];
   function scenario(key) {
-    const count = key === 'two-seats' ? 2 : key === 'six-seats' ? 6 : 4;
+    const count = ['two-seats','forms-adjacent'].includes(key) ? 2 :
+      ['six-seats','forms-top','forms-bottom'].includes(key) ? 6 : 4;
     const my = count === 2 ? 1 : 2;
     const players = seats.slice(0, count).map((_, i) => ({
       rack_count: [8,14,15,5,14,14][i], total: [140,-40,85,30,75,20][i], hand_points: [95,0,0,75,0,0][i],
@@ -37,6 +39,22 @@ window.RummyDemo = (() => {
     const small = RummyRack.portrait.matches;
     if (small) positions = [0,1,2,4,5,6,8,14,9,10,12,16,18,20,22];
     const mine = players[my];
+    if (key === 'forms-top' || key === 'forms-bottom') {
+      const owner = key === 'forms-top' ? 1 : 4;
+      view.seats[owner] = { ...view.seats[owner], name: 'Wedge Bot', kind: 'bot' };
+      Object.assign(players[owner], { opened: true, hand_points: 85, rack_count: 1 });
+      state.formations.push(form('f6',owner,'set','R9 Y9 B9.1 K9.1'), form('f7',owner,'run','Y4 Y5 Y6.1'),
+        form('f8',owner,'run','B8.1 B9 B10'), form('f9',owner,'set','R11 Y11.1 K11.1'));
+      rack = ids('R10 R1 R12 Y8 B8 K8.1 JK Y3 K2 K3 K5 B12 R13 Y11 B1');
+    }
+    if (key === 'forms-adjacent') {
+      const blue = form('f4',my,'run','JK B13 B1');
+      blue.tiles[0].as = 'B12';
+      state.formations.push(form('f3',my,'run','R9 R10 R11'), blue, form('f5',my,'set','Y8 B8 K8.1'));
+      Object.assign(mine, { opened: true, hand_points: 125 });
+      rack = ids('K3 K12 Y8.1 Y9 Y10 Y11 B4 R5.1 B6');
+      actions = ['meld','add','swap','discard','resign'];
+    }
     if (['draw','taken','opponent','atu','double','long-discards'].includes(key)) {
       state.phase = 'draw';
       rack.pop();

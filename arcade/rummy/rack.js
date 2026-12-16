@@ -60,15 +60,36 @@ const RummyRack = (() => {
       this.save();
     }
     insert(id, index) {
-      const empty = this.slots.indexOf(null);
-      if (empty < 0) return;
-      if (!Number.isInteger(index) || index < 0 || index >= capacity()) index = empty;
-      this.slots[empty] = this.slots[index];
-      this.slots[index] = id;
+      if (this.slots.indexOf(null) < 0) return;
+      if (!Number.isInteger(index) || index < 0 || index >= this.slots.length) index = this.slots.indexOf(null);
+      this.slots = this.plan(null, index, id);
     }
     move(a, b) {
-      [this.slots[a], this.slots[b]] = [this.slots[b], this.slots[a]];
+      this.slots = this.plan(a, b);
       this.save();
+    }
+    // Where every tile lands if the tile in slot `from` (or a new `id`) is dropped on `to`
+    // (#27). An occupied slot is taken over: its tile and neighbours shift one slot towards
+    // the nearest empty slot on that shelf, else along the reading order (next shelf first).
+    // A tile never vanishes or overlaps another.
+    plan(from, to, id = this.slots[from]) {
+      const slots = this.slots.slice();
+      if (from === to || !id || !Number.isInteger(to) || to < 0 || to >= slots.length) return slots;
+      if (from != null) slots[from] = null;
+      if (!slots[to]) { slots[to] = id; return slots; }
+      const row = Math.floor(to / this.width) * this.width, end = Math.min(row + this.width, slots.length) - 1;
+      let free = -1;
+      for (let d = 1; d < this.width && free < 0; d++) {
+        if (to + d <= end && !slots[to + d]) free = to + d;
+        else if (to - d >= row && !slots[to - d]) free = to - d;
+      }
+      if (free < 0) free = slots.findIndex((tile, i) => i > to && !tile);
+      if (free < 0) free = slots.findLastIndex((tile, i) => i < to && !tile);
+      if (free < 0) return this.slots.slice();
+      if (free > to) for (let i = free; i > to; i--) slots[i] = slots[i - 1];
+      else for (let i = free; i < to; i++) slots[i] = slots[i + 1];
+      slots[to] = id;
+      return slots;
     }
     sort() {
       const order = id => {
@@ -140,14 +161,25 @@ const RummyRack = (() => {
 
   // Pointer capture keeps touch and mouse on the same path. Only targets registered
   // for this gesture can accept a drop. A tap stays a native button click.
-  function gestures(root, targets) {
-    let drag, ignoreClick = false;
+  // While a drag is held, server frames wait (idle) so a repaint can't cancel it (#22.1).
+  function gestures(root, targets, refused) {
+    let drag, ignoreClick = false, waiters = [];
+    function hover(el) {
+      if (!drag || drag.hover === el) return;
+      drag.hover = el;
+      drag.targets?.hover?.(el);
+    }
     function clear() {
       if (!drag) return;
+      hover(null);
       drag.targets?.forEach((_, el) => el.classList.remove('rt-glow'));
       drag.ghost?.remove();
       drag = null;
+      const done = waiters;
+      waiters = [];
+      done.forEach(resolve => resolve());
     }
+    clear.idle = () => drag ? new Promise(resolve => waiters.push(resolve)) : Promise.resolve();
     root.addEventListener('pointerdown', e => {
       ignoreClick = false;
       const source = e.target.closest('[data-drag]');
@@ -176,6 +208,8 @@ const RummyRack = (() => {
       }
       drag.ghost.style.left = e.clientX + 'px';
       drag.ghost.style.top = e.clientY + 'px';
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.rt-glow');
+      hover(over?.matches('.rt-slot') ? over : null);
     });
     root.addEventListener('pointerup', e => {
       if (!drag || drag.pointer !== e.pointerId) return;
@@ -186,13 +220,15 @@ const RummyRack = (() => {
         // Do not let a missed add bubble through a formation to the felt.
         const blocked = target?.matches('.rt-forms') && hit.closest('.rt-form');
         const action = !blocked && drag.targets.get(target);
+        const source = drag.source;
         if (!action) {
-          const rect = drag.source.getBoundingClientRect();
+          const rect = source.getBoundingClientRect();
           RummyAnim.returnTile(drag.ghost, rect);
           drag.ghost = null;
         }
         clear();
         if (action) action();
+        else refused?.(source, hit);
       } else clear();
     });
     root.addEventListener('pointercancel', clear);

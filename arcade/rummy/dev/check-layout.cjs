@@ -5,7 +5,7 @@ const { resolve, join, extname, sep } = require('node:path');
 const { startBrowser } = require('./browser.cjs');
 
 const root = resolve(__dirname, '..');
-const shots = join(__dirname, 'shots', 'layout');
+const shots = process.env.RUMMY_LAYOUT_SHOTS || join(__dirname, 'shots', 'layout');
 const sizes = [[1440,900], [844,390], [390,844]];
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.html': 'text/html', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
@@ -77,6 +77,56 @@ function inspect(picker = false) {
     if (img.getBoundingClientRect().width < 35.99) errors.push('Rack tile below 36px');
   }
   if (!buttons.length || (!dialog && buttons.length < (portrait ? 27 : 30))) errors.push('Missing hit areas');
+  return errors;
+}
+
+// Check the original bounds, before any clipping or scrollIntoView by the click helper.
+function inspectFormations(key) {
+  const errors = [];
+  const felt = document.querySelector('.rt-felt');
+  const seats = [...felt.querySelectorAll('.rt-seat')];
+  const bounds = el => el.getBoundingClientRect();
+  const inside = (r, box) => r.left >= box.left && r.right <= box.right &&
+    r.top >= box.top && r.bottom <= box.bottom;
+  for (const seat of seats) {
+    const area = seat.querySelector('.rt-forms');
+    const seen = [];
+    for (const form of area.querySelectorAll('.rt-form')) {
+      const id = form.dataset.form || 'stage-' + form.dataset.stage;
+      const r = bounds(form);
+      const tiles = [...form.querySelectorAll('.rt-tile')];
+      if (!r.width || !r.height || !tiles.length) errors.push(id + ' missing or empty formation');
+      for (const el of [area, seat, felt]) {
+        if (!inside(r, bounds(el))) errors.push(id + ' clipped by ' + el.className +
+          ' (bottom ' + r.bottom + ', limit ' + bounds(el).bottom + ')');
+      }
+      for (const tile of tiles) {
+        const t = bounds(tile);
+        const hit = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2);
+        if (!t.width || !t.height || !form.contains(hit))
+          errors.push(id + ' ' + tile.dataset.tile + ' covered by ' + (hit?.className || 'viewport edge'));
+      }
+      const width = Math.max(0, ...tiles.map(tile => bounds(tile).width));
+      for (const prev of seen) {
+        const sameRow = r.top === prev.r.top;
+        const gap = sameRow ? r.left - prev.r.right : r.top - prev.r.bottom;
+        const min = Math.max(6, .3 * width, .3 * prev.width);
+        if (gap < min) errors.push(prev.id + ' to ' + id + (sameRow ? ' horizontal' : ' vertical') +
+          ' gap ' + gap.toFixed(2) + 'px < ' + min.toFixed(2) + 'px');
+      }
+      seen.push({ id, r, width });
+    }
+  }
+  // Make sure changes to the demos cannot silently remove the regression cases.
+  const owner = { 'forms-top': 1, 'forms-bottom': 4, 'forms-adjacent': 1 }[key];
+  if (owner != null) {
+    const adjacent = key === 'forms-adjacent';
+    const forms = [...seats[owner].querySelectorAll('.rt-form')];
+    const rows = new Set(forms.map(form => bounds(form).top)).size;
+    if (seats.length !== (adjacent ? 2 : 6) || forms.length !== (adjacent ? 3 : 4) ||
+        (adjacent ? rows === forms.length : innerWidth < innerHeight && rows < 3))
+      errors.push('Missing expected seat count or formation layout');
+  }
   return errors;
 }
 
@@ -248,9 +298,21 @@ async function interactions(page) {
   const show = key => run('RummyDemo.show(' + JSON.stringify(key) + ')');
   const last = () => run('RummyDemo.intents.at(-1)');
   await show('draw');
+  // #28: tapping a tile selects it, tapping another switches the selection (no swap),
+  // and tapping an empty slot moves the selected tile there.
+  const tileAt = i => run(`document.querySelector('[data-slot="${i}"] img')?.dataset.tile || null`);
+  const [first, second] = [await tileAt(1), await tileAt(2)];
   await page.click('[data-slot="1"]');
   await page.click('[data-slot="2"]');
-  assert.equal(await run(`document.querySelector('[data-slot="1"] img').dataset.tile`), 'R11.0');
+  assert.deepEqual([await tileAt(1), await tileAt(2)], [first, second]);
+  assert.ok(await run(`document.querySelector('[data-slot="2"]').classList.contains('lifted')`));
+  const gap = await run(`[...document.querySelectorAll('.rt-slot')].findIndex(e => !e.querySelector('img'))`);
+  await page.click('[data-slot="' + gap + '"]');
+  assert.equal(await tileAt(gap), second);
+  // #27: dropping on an occupied slot inserts there and pushes the others aside.
+  await drag(page, '[data-slot="' + gap + '"]', '[data-slot="1"]');
+  assert.equal(await tileAt(1), 'R11.0');
+  assert.equal(await tileAt(2), first);
   await drag(page, '[data-slot="1"]', '[data-slot="4"]');
   assert.equal(await run(`document.querySelector('[data-slot="4"] img').dataset.tile`), 'R11.0');
   await page.click('.rt-sort');
@@ -294,7 +356,7 @@ async function interactions(page) {
     const beforeTake = await run('RummyDemo.intents.length');
     await drag(page, '.rt-take', '[data-slot="3"]');
     await drag(page, '[data-group="1"]', '.rt-mine .rt-forms');
-    assert.ok(await run('document.querySelector(".primary").disabled'));
+    assert.equal(await run('document.querySelector(".primary").getAttribute("aria-disabled")'), 'true');
     await drag(page, '[data-group="5"]', '.rt-mine .rt-forms');
     assert.equal(await run('RummyDemo.intents.length'), beforeTake);
     await page.click('.primary');
@@ -318,7 +380,7 @@ async function interactions(page) {
     assert.deepEqual(await last(), {type:'discard',tile:'R4.1'});
   }
   await run(`window.savedRules = window.RummyRules; window.RummyRules = undefined; RummyDemo.show('draw')`);
-  assert.ok(await run('document.querySelector(".primary").disabled && document.querySelector(".rt-wall").disabled'));
+  assert.ok(await run('document.querySelector(".primary").getAttribute("aria-disabled") === "true" && document.querySelector(".rt-wall").disabled'));
   await run('window.RummyRules = window.savedRules; true');
   await page.call('Emulation.setEmulatedMedia', { features: [{name: 'prefers-reduced-motion', value: 'reduce'}] });
   await run(`history.replaceState(null, '', '?shots&date=2027-01-06'); RummyDemo.show('double')`);
@@ -381,9 +443,13 @@ async function main() {
           }
           writeFileSync(join(shots, file + '.png'), Buffer.from(await page.screenshot(), 'base64'));
           count++;
-          if (key === 'long-discards') await longDiscards(page, width);
           if (key === 'social') await socialInteractions(page);
           if (event) await page.evaluate('window.complete');
+          // Inspect the table after capturing intentional overlays and testing the social picker.
+          await page.evaluate('document.querySelector("dialog[open]")?.close()');
+          const forms = await page.evaluate('(' + inspectFormations.toString() + ')(' + JSON.stringify(key) + ')');
+          errors.push(...forms.map(issue => file + ' ' + issue));
+          if (key === 'long-discards') await longDiscards(page, width);
         }
         console.log(width + 'x' + height + ' · ' + keys.length + ' scenarios');
         if (width === 1440) await interactions(page);
