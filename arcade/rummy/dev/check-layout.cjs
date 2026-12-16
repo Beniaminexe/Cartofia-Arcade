@@ -438,7 +438,8 @@ async function main() {
           errors.push(...issues.map(issue => file + ' ' + issue));
           if (validator) {
             const target = { joker: 'dialog.rt-chooser', opening: '.rt-stage + .rt-stage', taken: '.rt-slot[data-badge="USE ME"]',
-              swap: '.rt-slot[data-badge="USE ME"]', summary: '.rt-summary', podium: '.rt-podium', groups: '.rt-bar' }[key];
+              swap: '.rt-slot[data-badge="USE ME"]', summary: '.rt-summary', podium: '.rt-podium', groups: '.rt-bar',
+              break: '.rt-discards .rt-breakable[data-index="3"]' }[key];
             if (target && !await page.evaluate('!!document.querySelector(' + JSON.stringify(target) + ')')) errors.push(file + ' missing ' + target);
           }
           writeFileSync(join(shots, file + '.png'), Buffer.from(await page.screenshot(), 'base64'));

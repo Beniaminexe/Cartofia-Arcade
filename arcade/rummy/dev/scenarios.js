@@ -3,7 +3,7 @@
 window.RummyDemo = (() => {
   const names = ['first-discard','draw','opening','taken','joker','swap','opponent','atu','double',
     'summary','close','podium','two-seats','six-seats','forms-top','forms-bottom','forms-adjacent',
-    'groups','close-tile','end-turn','lay','long-discards','social'];
+    'groups','close-tile','end-turn','lay','break','long-discards','social'];
   const seats = ['Maya','Rob','Stefan','Alex','Cleo','Lou'].map((name, i) => ({
     name, seat: i, avatar: ['fries','tractor','sprout','crown','sack','wedge'][i], kind: i === 3 ? 'bot' : 'human',
   }));
@@ -104,7 +104,7 @@ window.RummyDemo = (() => {
       events.push({ type: 'added', seat: 3, tile: 'K10.1', formation: state.formations[0] });
     }
     if (key === 'joker') rack.splice(0, 3, ...ids('R5.1 R6.1 JK.1'));
-    if (['lay','swap','close-tile','end-turn','summary','close','podium'].includes(key)) {
+    if (['lay','break','swap','close-tile','end-turn','summary','close','podium'].includes(key)) {
       mine.opened = true;
       mine.hand_points = 45;
       state.formations.push(...opening());
@@ -116,6 +116,13 @@ window.RummyDemo = (() => {
         state.formations.push(f);
         players[0].hand_points = 155;
         players[0].rack_count = 5;
+      }
+      // #23: opened, start of turn; B10 B12 on the rack can break the row at B11.
+      if (key === 'break') {
+        state.phase = 'draw';
+        actions = ['draw','take','resign'];
+        rack = ids('B10 B12.1 R6.1 K10 JK R4.1 K3 Y3 B6');
+        state.discard_row = ids('R4 B3 R5 B11 R8 Y7').map((tile, i) => ({ tile, by: i % count, dead: i === 0 }));
       }
       if (['close-tile','end-turn'].includes(key)) {
         rack = ['R4.1'];
