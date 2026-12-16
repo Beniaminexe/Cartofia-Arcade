@@ -148,18 +148,7 @@
   function storedFormation(formation) {
     const { kind, tiles } = formation ?? {};
     if (kind !== 'set' && kind !== 'run') return false;
-    if (!Array.isArray(tiles) || !validIds(tiles.map(entry => entry?.tile))) return false;
-    if (kind === 'set') return true;
-    // A stored full run may be 1..13 or 2..13,1. Keep each joker in place.
-    const first = isJoker(tiles[0].tile) ? tiles[0].as : face(tiles[0].tile);
-    if (typeof first !== 'string' || !faceId.test(first)) return false;
-    const start = Number(first.slice(1));
-    if (tiles.length < 3 || tiles.length > 13 || start + tiles.length - 1 > 14 ||
-        tiles.length < 3 * tiles.filter(e => isJoker(e.tile)).length) return false;
-    return tiles.every(({ tile, as }, i) => {
-      const expected = runFace(first[0], start + i);
-      return isJoker(tile) ? as === expected : as == null && face(tile) === expected;
-    });
+    return Array.isArray(tiles) && validIds(tiles.map(entry => entry?.tile));
   }
 
   function validTarget(formation, tile) {
@@ -232,84 +221,6 @@
     return { ...formation, ok: true, tiles: after, freed: joker.tile };
   }
 
-  // row = state.discard_row (oldest first), rack = your IDs BEFORE the take.
-  // ctx = {opened, phase, broke_this_turn, settings, opened_this_turn?}.
-  // Use the acting player's flags and state.phase. Phase 'play' already blocks
-  // a repeat, so broke_this_turn may default to false. No setting gates breaks.
-  // The caller checks whose turn it is. The top tile uses ordinary take rules.
-  function validateBreak(row, index, rack, meld, ctx) {
-    if (ctx.phase !== 'draw' || ctx.broke_this_turn) return failure('wrong_phase');
-    if (!Number.isInteger(index) || index < 0 || index >= row.length - 1) return failure('break_index');
-    if (row[index].dead) return failure('break_dead');
-    if (!ctx.opened) return failure('break_not_opened');
-    if (!meld || typeof meld !== 'object' || Array.isArray(meld) ||
-        Object.keys(meld).some(k => k !== 'tiles' && k !== 'jokers') ||
-        ('jokers' in meld && (!meld.jokers || typeof meld.jokers !== 'object' || Array.isArray(meld.jokers))) ||
-        !validIds(meld.tiles)) return badRequest();
-    const taken = row.slice(index).map(d => d.tile);
-    if (!meld.tiles.includes(taken[0])) return failure('break_unused');
-    const available = new Set([...rack, ...taken]);
-    if (!meld.tiles.every(t => available.has(t))) return failure('tile_not_in_rack');
-    const checked = validateFormation(meld.tiles, meld.jokers);
-    if (!checked.ok) return checked;
-    if (ctx.opened_this_turn && meld.tiles.length === available.size) return failure('must_keep_tile');
-    return { ok: true, taken };
-  }
-
-  // A legal formation contains a triple through the chosen tile, or a
-  // six-tile run if two jokers are needed (e.g. 3 JK JK 6 7 8). A longer
-  // run always has a six-tile window through it with at most two jokers.
-  const meldWindows = new Map();
-  function registerWindow(faces, size) {
-    for (const f of [...faces, 'JK']) {
-      if (!meldWindows.has(f)) meldWindows.set(f, []);
-      meldWindows.get(f).push({ faces, size });
-    }
-  }
-  for (let n = 1; n <= 13; n++) registerWindow([...'RYBK'].map(c => c + n), 3);
-  for (const c of 'RYBK') {
-    for (const size of [3, 6]) {
-      for (let start = 1; start + size - 1 <= 14; start++) {
-        registerWindow(Array.from({ length: size }, (_, i) => runFace(c, start + i)), size);
-      }
-    }
-  }
-
-  function breakTargets(row, rack, ctx) {
-    if (ctx.phase !== 'draw' || ctx.broke_this_turn || !ctx.opened) return [];
-    const targets = [], available = new Set(rack.map(face));
-    let wilds = rack.filter(isJoker).length;
-    for (let i = row.length - 1; i >= 0; i--) {
-      const f = face(row[i].tile);
-      available.add(f);
-      if (f === 'JK') wilds++;
-      if (row[i].dead || i === row.length - 1) continue;
-      const capacity = rack.length + row.length - i - (ctx.opened_this_turn ? 1 : 0);
-      if (formable(f, available, wilds, capacity)) targets.push(i);
-    }
-    return targets.reverse();
-  }
-  function formable(f, available, wilds, capacity) {
-    return meldWindows.get(f).some(({ faces, size }) => {
-      if (size > capacity) return false;
-      let count = Math.min(wilds, size / 3);
-      for (const candidate of faces) if (available.has(candidate)) count++;
-      return count >= size;
-    });
-  }
-  // Browser-only hint: can an opened player use the top discard at all (an add,
-  // or a new group with it)? Before opening, its only use is in the opening,
-  // which the opening meter checks. The server decides the move.
-  function topUses(row, rack, formations, ctx) {
-    const top = row.at(-1);
-    if (!top || top.dead) return false;
-    if (!ctx.opened) return true;
-    if (formations.some(f => { const r = validateAdd(f, top.tile); return r.ok || r.error === 'joker_ambiguous'; })) return true;
-    const available = new Set([...rack.map(face), face(top.tile)]);
-    const wilds = [...rack, top.tile].filter(isJoker).length;
-    return formable(face(top.tile), available, wilds, rack.length + 1 - (ctx.opened_this_turn ? 1 : 0));
-  }
-
   // One-line reasons for a refused move (#22.3), read off the same checks that
   // refuse it. They explain; they never decide.
   const colours = { R: 'red', Y: 'yellow', B: 'blue', K: 'black' };
@@ -360,7 +271,7 @@
 
   const rules = {
     validateFormation, formationLayouts, formationValue, rackValue,
-    validateOpening, validateAdd, validateSwap, validateBreak, breakTargets, topUses, addOptions,
+    validateOpening, validateAdd, validateSwap, addOptions,
     explainFormation, explainAdd, explainOpening
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = rules;

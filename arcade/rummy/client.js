@@ -102,11 +102,9 @@ const rummyClient = (() => {
       }
     }
     if (intent.type === 'take') {
-      // A break (index) takes every tile from there on; never rebind it to a changed row.
-      const at = intent.index ?? a.discard_row.length - 1;
-      const was = a.discard_row.slice(at).map(e => e.tile), now = b.discard_row.slice(at).map(e => e.tile);
-      if (!was.length || b.discard_row.length !== a.discard_row.length || was.join() !== now.join()) return;
-      for (const id of was) tiles.add(id);
+      const top = b.discard_row.at(-1);
+      if (!top || top.tile !== a.discard_row.at(-1)?.tile) return;
+      tiles.add(top.tile);
     }
     if (intent.tile && !fresh.you.rack?.includes(intent.tile)) return;
     const groups = intent.melds || intent.use?.open || [intent.use?.meld || intent];

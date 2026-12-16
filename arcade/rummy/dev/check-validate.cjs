@@ -8,24 +8,6 @@ const rules = require('../validate.js');
 const local = join(__dirname, 'fixtures');
 const server = resolve(__dirname, '../../../../cartofia-api/rummy/fixtures');
 const suites = {
-  breaks: c => {
-    const original = JSON.stringify(c);
-    assert.deepStrictEqual(rules.breakTargets(c.row, c.rack, c.ctx), c.targets);
-    const result = rules.validateBreak(c.row, c.index, c.rack, c.meld, c.ctx);
-    if (c.then) {
-      const run = rules.validateFormation(c.meld.tiles, c.meld.jokers);
-      const extended = rules.validateAdd(run, c.then.add);
-      const swapped = rules.validateSwap(extended, c.then.swap);
-      assert.equal(swapped.freed, c.then.freed);
-      assert.deepStrictEqual(swapped.tiles.map(e => e.tile), c.then.run);
-      assert.equal(rules.validateFormation(c.then.reuse.tiles).kind, 'set');
-      const corrupt = { ...extended, tiles: extended.tiles.map(e =>
-        e.tile === c.then.freed ? { ...e, as: 'B7' } : e) };
-      assert.deepStrictEqual(rules.validateSwap(corrupt, 'B7.1'), { ok: false, error: 'bad_request' });
-    }
-    assert.equal(JSON.stringify(c), original);
-    return result;
-  },
   formations: c => rules.validateFormation(c.tiles, c.jokers),
   values: c => rules.formationValue(c.formation, c.phase),
   rack_values: c => rules.rackValue(c.tile),

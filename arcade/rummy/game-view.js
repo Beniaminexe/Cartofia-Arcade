@@ -12,7 +12,7 @@ window.RummyView = (() => {
   const name = i => i === view.you_seat ? 'You' : player(i)?.name || 'Player ' + (i + 1);
   const can = type => !!rules() && view.you?.legal_actions?.some(action => action.type === type);
   const top = () => state.discard_row.at(-1);
-  const canOpen = () => pending ? pending.type === 'take' && pending.index == null && !me.opened && view.settings.discard_in_opening : can('open');
+  const canOpen = () => pending ? pending.type === 'take' && !me.opened && view.settings.discard_in_opening : can('open');
   const canLay = () => pending ? me.opened : can('meld');
   const held = () => pending?.id;
   const active = () => view.you_seat != null && state.current_seat === view.you_seat;
@@ -20,7 +20,7 @@ window.RummyView = (() => {
   const colour = i => ['#fb8194', '#62b7ff', '#97ed88', '#f7c141', '#c398ff', '#5eeee1'][i];
   const usable = g => g?.kind || g?.choices?.length;
   const groupAt = id => groups.find(g => g.tiles.includes(id));
-  const available = () => view.you.rack.length + (pending?.type === 'take' ? pending.ids.length : 0);
+  const available = () => view.you.rack.length + (pending?.type === 'take' ? 1 : 0);
   const keepsTile = n => !(me.opened_this_turn || !me.opened) || n < available();
   const spec = g => g.jokers ? { tiles: g.tiles, jokers: g.jokers } : { tiles: g.tiles };
   const actions = {};
@@ -67,45 +67,17 @@ window.RummyView = (() => {
   function use(key, body) {
     if (pending) {
       const { type, tile, meld } = pending;
-      const base = type === 'swap' ? { type, tile, meld } : pending.index != null ? { type, index: pending.index } : { type };
+      const base = type === 'swap' ? { type, tile, meld } : { type };
       send({ ...base, use: { [key]: body } });
     } else if (key === 'open') send({ type: key, melds: body });
     else send({ type: key, ...body });
   }
   function take(index) {
     if (!can('take') || pending) return;
-    pending = { type: 'take', id: top().tile, ids: [top().tile], original: layout.slots.slice() };
+    pending = { type: 'take', id: top().tile, original: layout.slots.slice() };
     selected = [];
     single = pending.id;
     layout.insert(single, index);
-    paint();
-  }
-  // Breaking the row (RULES §5): the tile at `at` and every tile after it come to the
-  // rack, and the turn's first play must be a new formation containing that tile.
-  // validate.js decides which tiles may glow; the server decides the move.
-  function breakable() {
-    if (!active() || pending || !can('take') || !me?.opened || !rules()?.breakTargets) return [];
-    const last = state.discard_row.length - 1;
-    return rules().breakTargets(state.discard_row, view.you.rack, breakContext()).filter(i => i !== last);
-  }
-  // legal_actions offers take for a usable top OR a break (#23); a hint, never a decision.
-  function topUses() {
-    return !rules()?.topUses || rules().topUses(state.discard_row, view.you?.rack || [], state.formations,
-      { opened: !!me?.opened, opened_this_turn: !!me?.opened_this_turn });
-  }
-  function breakContext() {
-    return { opened: !!me.opened, phase: state.phase, broke_this_turn: false, settings: view.settings,
-      opened_this_turn: !!me.opened_this_turn };
-  }
-  function breakAt(at, slot) {
-    if (!breakable().includes(at)) return;
-    const ids = state.discard_row.slice(at).map(e => e.tile);
-    pending = { type: 'take', index: at, id: ids[0], ids, original: layout.slots.slice() };
-    selected = [];
-    single = pending.id;
-    layout.grow(ids.length);
-    layout.insert(ids[0], slot);
-    for (const id of ids.slice(1)) layout.insert(id);
     paint();
   }
   function draw(index) {
@@ -142,9 +114,7 @@ window.RummyView = (() => {
     if (!reason) hint += (list.some(g => g.kind === 'run') ? ' with a run' : '') + ' ✓';
     else if (result?.error === 'opening_too_low') hint += ' / ' + view.settings.opening_min;
     else hint += ' · ' + reason;
-    // Phones get the short form (#32): "85 with a run ✓" or the reason.
-    const short = reason || total + (list.some(g => g.kind === 'run') ? ' with a run' : '') + ' ✓';
-    return { list, valid: !reason, total, hint, short, reason };
+    return { list, valid: !reason, total, hint, reason };
   }
   // Groups the player picked, else every valid rack group, else the fewest groups
   // that still open (ties: fewer tiles, so more stay in hand).
@@ -165,8 +135,7 @@ window.RummyView = (() => {
   function layPlan() {
     const group = selected[0] || (pending ? groups.find(g => usable(g) && g.tiles.includes(held()))
       : ready().find(g => keepsTile(g.tiles.length)));
-    const reason = !group ? (pending?.index != null ? 'Make a new group with ' + face(held()) + ': it can use the tiles that came with it.'
-        : pending ? 'Use ' + face(held()) + ' in a group or add it to a formation.'
+    const reason = !group ? (pending ? 'Use ' + face(held()) + ' in a group or add it to a formation.'
         : ready().length ? 'Keep one tile to discard.' : 'Put 3 or more tiles side by side to make a group.')
       : fitsGroup(group) ? null
       : pending && !group.tiles.includes(held()) ? 'Use ' + face(held()) + ' in that group.'
@@ -199,7 +168,6 @@ window.RummyView = (() => {
       return kind === 'group' ? 'Drag one tile to discard.' : null;
     }
     if (formEl) {
-      if (pending?.index != null) return 'A break needs a new group with ' + face(held()) + '.';
       if (pending && id !== held()) return 'Use ' + face(held()) + ' first, or put it back.';
       if (!me.opened) return 'Open first: groups worth ' + view.settings.opening_min + (view.settings.opening_needs_run ? ' with a run.' : '.');
       if (staged.length) return 'Open or cancel your staged groups first.';
@@ -301,7 +269,7 @@ window.RummyView = (() => {
         paint();
       };
     }
-    if (pending ? !me.opened || id !== held() || pending.index != null : !can('add')) return;
+    if (pending ? !me.opened || id !== held() : !can('add')) return;
     if (!keepsTile(1)) return;
     const add = jokers => {
       const body = { meld: formation.id };
@@ -527,27 +495,16 @@ window.RummyView = (() => {
     // Keep the top discard outside the scrollport so it is always a drag source.
     const history = box('rt-history');
     row.append(history);
-    const breaks = new Set(breakable()), topUsable = topUses();
-    state.discard_row.forEach((entry, at) => {
-      const takeable = entry === top() && can('take') && !pending && !entry.dead && topUsable;
-      const el = takeable ? button('', () => take(), 'rt-take')
-        : breaks.has(at) ? button('', () => breakAt(at), 'rt-discard rt-breakable') : span('', 'rt-discard');
-      if (breaks.has(at)) {
-        // A break is a tap: dragging the row scrolls it. Hovering shows what comes along.
-        el.dataset.index = at;
-        // Hovering shows which tiles would come along.
-        el.addEventListener('pointerenter', () => row.querySelectorAll('.rt-discard, .rt-take').forEach((other, j) => other.classList.toggle('rt-coming', j >= at)));
-        el.addEventListener('pointerleave', () => row.querySelectorAll('.rt-coming').forEach(other => other.classList.remove('rt-coming')));
-      }
-      if (pending?.index != null && at >= pending.index) el.classList.add('rt-coming');
+    for (const entry of state.discard_row) {
+      const takeable = entry === top() && can('take') && !pending && !entry.dead;
+      const el = takeable ? button('', () => take(), 'rt-take') : span('', 'rt-discard');
       el.append(tile(entry.tile));
-      el.title = (entry.dead ? 'Dead first discard' : label(entry.tile)) + ' · ' + name(entry.by) +
-        (breaks.has(at) ? ' · Break here: ' + (state.discard_row.length - at) + ' tiles come to you' : '');
+      el.title = (entry.dead ? 'Dead first discard' : label(entry.tile)) + ' · ' + name(entry.by);
       if (entry.dead) el.classList.add('dead');
       if (takeable) { el.dataset.drag = 'take'; el.append(span('Take')); }
       if (entry.tile === held()) el.classList.add('reserved');
       (entry === top() ? row : history).append(el);
-    });
+    }
     return row;
   }
   function discardEdges(history) {
@@ -628,19 +585,13 @@ window.RummyView = (() => {
     if (!active()) return { hint: state.current_seat == null ? 'Hand complete' : 'Arrange your tiles while you wait.',
       buttons: [wait(state.current_seat == null ? 'The hand is over.' : 'Wait for your turn. You can arrange your rack any time.')] };
     if (!rules()) return { hint: 'Waiting for the rules module.', buttons: [wait('Loading the rules.')] };
-    if (can('draw') && !pending) {
-      const top = can('take') && topUses(), row = breakable().length > 0;
-      const hint = top && row ? 'Draw, take the last discard and use it, or break the row at a glowing tile.'
-        : top ? 'Draw from the wall or take the last discard and use it now.'
-        : row ? 'Draw from the wall or break the row at a glowing tile.' : 'Drag a tile from the wall to your rack.';
-      return { hint, buttons: [{ act: 'draw', text: 'Draw', fn: () => draw() }] };
-    }
+    if (can('draw') && !pending) return { hint: can('take') ?
+      'Draw from the wall or take the last discard and use it now.' : 'Drag a tile from the wall to your rack.',
+      buttons: [{ act: 'draw', text: 'Draw', fn: () => draw() }] };
     if (can('end_turn') && !pending) return { hint: 'You can close from your next turn.',
       buttons: [{ act: 'end_turn', text: 'End turn (keep ' + face(view.you.rack[0]) + ')', fn: () => send({ type: 'end_turn' }) }] };
     const buttons = [];
-    let detail;
-    let hint = pending?.index != null ? 'Lay a new group with ' + face(held()) + ', or put the tiles back.'
-      : pending ? 'Use ' + face(held()) + (me.opened ? ' in a group or add it to a formation.' : ' in your opening.')
+    let hint = pending ? 'Use ' + face(held()) + (me.opened ? ' in a group or add it to a formation.' : ' in your opening.')
       : state.phase === 'first_discard' ? 'Discard one tile. Nobody can take the first discard.'
       : canOpen() ? 'Open with your groups, or tap a tile to discard.'
       : can('meld') ? 'Lay a group, add a tile or discard.' : 'Tap a tile to discard.';
@@ -648,7 +599,7 @@ window.RummyView = (() => {
       const plan = openPlan();
       buttons.push({ act: 'open', text: 'Open ' + (plan.valid ? plan.total : view.settings.opening_min),
         fn: () => use('open', plan.list.map(spec)), reason: plan.reason });
-      if (plan.list.length) { hint = RummyRack.portrait.matches ? plan.short : plan.hint; detail = plan.hint; }
+      if (plan.list.length) hint = plan.hint;
     } else if (canLay()) {
       const plan = layPlan();
       buttons.push({ act: 'lay', text: 'Lay', fn: () => stage(plan.group), reason: plan.reason });
@@ -659,7 +610,7 @@ window.RummyView = (() => {
       buttons.push({ act: 'discard', text: last ? 'Close with ' + face(id) : 'Discard', fn: () => discard(id),
         reason: staged.length ? 'Open or cancel your staged groups first.' : !id ? 'Tap the tile to discard.' : null });
     }
-    return { hint, detail, buttons };
+    return { hint, buttons };
   }
   function actionButton({ act, text, fn, reason }, primary) {
     const el = node('button', 'rt-btn ' + (primary ? 'primary' : 'secondary'), text);
@@ -677,13 +628,11 @@ window.RummyView = (() => {
     const row = box('rt-status');
     const msg = box('rt-message');
     msg.setAttribute('role', 'status');
-    const { hint, detail, buttons } = nextAction();
+    const { hint, buttons } = nextAction();
     const turn = state.current_seat == null ? 'Hand ' + state.hand :
       active() ? 'Your turn' : name(state.current_seat) + '’s turn';
     const shown = note && note.until > performance.now() ? note.text : null;
-    const line = node('small', shown ? 'rt-reason' : '', shown || hint);
-    if (detail) line.title = detail;
-    msg.append(node('b', '', turn), span('', 'rt-clock'), line);
+    msg.append(node('b', '', turn), span('', 'rt-clock'), node('small', shown ? 'rt-reason' : '', shown || hint));
     const controls = box('rt-actions');
     if (pending || staged.length || selected.length) {
       controls.append(button(pending?.type === 'take' ? 'Put back' : 'Cancel', cancel, 'rt-btn secondary'));
@@ -733,18 +682,11 @@ window.RummyView = (() => {
   }
   function paint(landed = false) {
     cancelDrag?.();
-    const previous = find('.rt-history')?.scrollLeft, shelfScroll = find('.rt-rack')?.scrollTop || 0;
+    const previous = find('.rt-history')?.scrollLeft;
     const surface = box('rt-board');
     const rack = box('rt-rack');
     groups = layout.groups(staged, me?.opened);
     layout.draw(rack, groups, [...selected.flatMap(g => g.tiles), single], held(), newTile);
-    // Extra shelves from a deep break (#23): the rack scrolls, and shows that it does.
-    rack.classList.toggle('rt-tall', layout.slots.length / layout.width > (RummyRack.portrait.matches ? 3 : 2));
-    requestAnimationFrame(() => {
-      rack.scrollTop = shelfScroll;
-      const focus = pending?.index != null ? rack.querySelector('[data-slot="' + layout.slots.indexOf(pending.id) + '"]') : null;
-      focus?.scrollIntoView({ block: 'nearest' });
-    });
     for (const g of staged) for (const id of g.tiles) {
       const slot = rack.querySelector('[data-slot="' + layout.slots.indexOf(id) + '"]');
       slot.disabled = true;
@@ -867,7 +809,6 @@ window.RummyView = (() => {
       ' points' + (s.opening_needs_run ? ' with a run or a set of 1s.' : '.') +
       ' Count 5 for 2–9 and 10 for 10–13. A 1 counts 5 low, 10 high or 25 in a set.');
     line('After opening.', 'Lay groups or add to anyone’s formations for your own points. Swap a real tile for a joker and reuse the joker immediately. Each joker needs two numbered tiles.', ['R5','JK','R7']);
-    line('Break the row.', 'Once you’ve opened, instead of drawing you can break the discard row at a glowing tile: it and every tile after it come to you, and you must lay a new group with it straight away.');
     line('Close.', 'From your next turn, empty your rack for +' + s.close_bonus + '.' +
       (s.joker_close_doubles ? ' Discard a joker last to double your score.' : ''));
     line('Score.', 'Your table tiles minus your rack. Jokers score 50 and 1s always score 25. Never opened costs ' + s.no_meld_penalty + '.' +
@@ -883,7 +824,7 @@ window.RummyView = (() => {
         : ['.rt-wall', 'Drag a tile from the wall to your rack.'],
       ['.rt-rack', 'Put tiles side by side to make a group. The gold bar shows its points.'],
       ['.rt-mine .rt-forms', 'Drag groups onto the felt and press Open when you reach ' + view.settings.opening_min + '.'],
-      ['.rt-discards', 'Drag one tile to the discard row to end your turn. Once you’ve opened, you can break the row at a glowing tile instead of drawing.'],
+      ['.rt-discards', 'Drag one tile to the discard row to end your turn.'],
     ];
     root.querySelector('.rt-focus')?.classList.remove('rt-focus');
     if (coach < 0) return;
