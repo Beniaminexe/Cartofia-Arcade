@@ -210,6 +210,50 @@ async function stateC(b, o) {
   console.log('PASS C: rack drag during bot turns lands, stays and survives a reload');
 }
 
+// D · #23: breaking the discard row. Only legal break tiles glow; tapping one brings it and
+// every later tile to the rack; Lay sends take {index, use: {meld}}.
+async function stateD(b, o) {
+  const pages = await room(b, o, 2, { settings: { turn_timer: null, hand_limit: 1 } });
+  const [a, p] = ordered(pages);
+  await a.resize(1440, 900); await delay(300);
+  await act(a, { type: 'discard', tile: 'K2.0' });
+  await sync(p, a);
+  await act(p, { type: 'draw' });
+  await act(p, { type: 'discard', tile: 'B11.0' });
+  await sync(a, p);
+  await act(a, { type: 'draw' });
+  await act(a, { type: 'open', melds: [form('R9 R10 R11'), form('K12 Y12 R12')] });
+  await act(a, { type: 'discard', tile: 'Y3.0' });
+  await sync(p, a);
+  await act(p, { type: 'draw' });
+  await act(p, { type: 'discard', tile: 'K9.0' });
+  await sync(a, p);
+  // Row: K2 (dead), B11, Y3, K9. B10 _ B12 sit at the end of shelf one.
+  await arrange(a, ['K5 _ Y7 _ R2 _ B4 _ K6 _ K1 _ B10 _ B12']);
+  const glow = await a.evaluate('[...document.querySelectorAll(".rt-discards .rt-breakable")].map(e => Number(e.dataset.index))');
+  assert.ok(glow.includes(1) && !glow.includes(0), 'breakable tiles: ' + JSON.stringify(glow));
+  await shot(a, 'actions/d-break-glow');
+  await tap(a, '.rt-discards [data-index="1"]');
+  await a.wait('document.querySelectorAll(".rt-discards .rt-coming").length === 3', 'tiles coming to the rack');
+  // The taken tiles land in free slots; slot B11 between B10 and B12 as a player would.
+  await drag(a, slot('B11.0'), '[data-slot="13"]');
+  const lay = await button(a, 'lay');
+  assert.ok(lay && !lay.disabled, 'lay after a break: ' + JSON.stringify(lay) + ' · ' + await reason(a));
+  await shot(a, 'actions/d-break-ready');
+  const reply = await press(a, 'lay', { type: 'take', index: 1, use: { meld: form('B10 B11 B12') } }, ['took', 'melded']);
+  const took = reply.events.find(e => e.type === 'took');
+  assert.deepEqual(took.tiles, ids('B11 Y3 K9'));
+  assert.deepEqual(reply.state.discard_row.map(e => e.tile), ['K2.0']);
+  assert.ok(reply.you.rack.includes('Y3.0') && reply.you.rack.includes('K9.0'));
+  // The other seat sees the moved tiles in the event, but not the rack.
+  const seen = await waitFor(() => p.messages.find(m => m.type === 'events' && m.seq === reply.seq), 'opponent frame');
+  assert.equal(seen.you.rack.includes('Y3.0'), false);
+  clean(pages);
+  await dispose(pages);
+  console.log('PASS D: break glows, a tap brings the tail, Lay sends take {index, meld}');
+}
+
+const D = [['R9 R10 R11 K12 Y12 R12 B10 B12 K2 Y3 K5 Y7 R2 B4', 'B11 K9 R3 Y8 B6 K13 R5 Y10 B2 K4 R7 Y13 B9 K11'], 'K6 Y1 K1 B1 Y4 R4', 'B5'];
 const A = [['Y2 R13 B1 B2 K4 K6 Y6 R6 B7 K8 Y4 R3 B13 Y13', 'R11 R12 Y5 R5 K5 K11 JK K13 K1 B8 B6 R2 B10 Y9'], 'K9 Y7 R4 B9 K3 Y3', 'Y1'];
 const B = [['R9 R10 R11 K12 Y12 B12 Y8 Y9 Y11 B3 B4 B5 R12 K2', 'Y10 K7 B9 R2 Y3 B6 K10 R6 Y6 B11 K4 R8 B2 K13'], 'K6 Y13 B13 R13 Y1 K1', 'Y4'];
 (async () => {
@@ -217,5 +261,6 @@ const B = [['R9 R10 R11 K12 Y12 B12 Y8 Y9 Y11 B3 B4 B5 R12 K2', 'Y10 K7 B9 R2 Y3
   if (!only || only === 'a') await deal(...A, stateA);
   if (!only || only === 'b') await deal(...B, stateB);
   if (!only || only === 'c') await usingStack(stateC);
+  if (!only || only === 'd') await deal(...D, stateD);
   console.log('PASS check-actions');
 })().catch(error => { console.error(error); process.exitCode = 1; });

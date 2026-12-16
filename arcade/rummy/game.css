@@ -148,6 +148,7 @@ body:has(#scene > .rt) :is(#site-bar, .page-head, .site-menu-float) { display: n
 .rt .rt-btn:disabled { background: #524a32; color: #d1c495; box-shadow: 0 3px #393422; }
 .rt .rt-btn:active:not(:disabled) { translate: 0 2px; box-shadow: none; }
 .rt-rack { border-radius: var(--radius); box-shadow: 0 8px 22px #000b; overflow: auto hidden; scrollbar-width: none; }
+.rt-rack.rt-tall { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--gold, #f5c542) #0000; }
 .rt-shelf {
   display: grid; height: var(--shelf); background: var(--wood) center/100% 100% no-repeat;
   grid-template-columns: repeat(var(--cols), minmax(36px, calc(var(--shelf) * .6)));
@@ -335,3 +336,8 @@ body:has(#scene > .rt) :is(#site-bar, .page-head, .site-menu-float) { display: n
 /* #27: while hovering a slot, tiles slide to where they will land. */
 .rt-rack img.rt-shift { transition: transform .12s ease-out; position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .rt-rack img.rt-shift { transition: none; } }
+/* Batch 1b: breaking the discard row. Only tiles validate.js allows glow. */
+.rt-discards button.rt-discard { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.rt-discard.rt-breakable img { outline: 2px solid #7fe3ff; outline-offset: -1px; border-radius: 5px; box-shadow: 0 0 10px #7fe3ffaa; }
+.rt-discards .rt-coming img { outline: 2px solid var(--gold); outline-offset: -1px; border-radius: 5px; filter: brightness(1.08); }
+.rt-discards .rt-coming:not(.reserved) img { opacity: .78; }
