@@ -221,9 +221,58 @@
     return { ...formation, ok: true, tiles: after, freed: joker.tile };
   }
 
+  // One-line reasons for a refused move (#22.3), read off the same checks that
+  // refuse it. They explain; they never decide.
+  const colours = { R: 'red', Y: 'yellow', B: 'blue', K: 'black' };
+  const named = tile => isJoker(tile) ? 'the joker' : colours[tile[0]] + ' ' + number(tile);
+  function explainFormation(tiles) {
+    if (!validIds(tiles)) return 'That group has a bad tile.';
+    if (validateFormation(tiles).ok || validateFormation(tiles).error === 'joker_ambiguous') return null;
+    if (tiles.length < 3) return 'A group needs 3 or more tiles.';
+    const wild = tiles.filter(isJoker).length;
+    if (tiles.length < 3 * wild) return 'Each joker needs two numbered tiles.';
+    const real = tiles.filter(tile => !isJoker(tile));
+    const ranks = new Set(real.map(number)), hues = real.map(tile => tile[0]);
+    if (ranks.size === 1 && tiles.length <= 4) {
+      const twice = hues.find((hue, i) => hues.indexOf(hue) !== i);
+      return 'A set can’t repeat a colour: two ' + colours[twice] + ' ' + number(real[0]) + 's.';
+    }
+    if (ranks.size === 1) return 'A set has at most 4 tiles.';
+    if (new Set(hues).size > 1) return 'A run is one colour, and a set is one number.';
+    return 'A run needs numbers in a row (a 1 goes below 2 or above 13).';
+  }
+  function explainAdd(formation, tile) {
+    if (!validTarget(formation, tile)) return null;
+    if (addOptions(formation, tile).length) return null;
+    const { kind, tiles } = formation;
+    const wild = tiles.filter(entry => isJoker(entry.tile)).length + Number(isJoker(tile));
+    if (tiles.length + 1 < 3 * wild) return 'Each joker needs two numbered tiles.';
+    if (kind === 'set') {
+      if (tiles.length >= 4) return 'That set is full.';
+      const rank = rankOf(tiles[0]);
+      if (number(tile) !== rank) return 'That set is all ' + rank + 's.';
+      return 'That set already has ' + colours[tile[0]] + '.';
+    }
+    const faces = tiles.map(entry => isJoker(entry.tile) ? entry.as : face(entry.tile));
+    const hue = faces[0][0];
+    if (tile[0] !== hue) return 'That run is ' + colours[hue] + '.';
+    const start = rankOf(tiles[0]), ends = [];
+    if (start > 1) ends.push(start - 1);
+    if (start + tiles.length <= 14) ends.push(start + tiles.length === 14 ? 1 : start + tiles.length);
+    if (!ends.length) return 'That run is complete.';
+    return 'That run needs ' + ends.map(n => colours[hue] + ' ' + n).join(' or ') + ', not ' + named(tile) + '.';
+  }
+  function explainOpening(result, settings = {}) {
+    if (!result || result.ok) return null;
+    if (result.error === 'opening_needs_run') return 'Your opening needs a run or a set of 1s.';
+    if (result.error === 'opening_too_low') return null; // The caller states the total.
+    return 'One of those groups isn’t valid.';
+  }
+
   const rules = {
     validateFormation, formationLayouts, formationValue, rackValue,
-    validateOpening, validateAdd, validateSwap, addOptions
+    validateOpening, validateAdd, validateSwap, addOptions,
+    explainFormation, explainAdd, explainOpening
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = rules;
   else globalThis.RummyRules = rules;
