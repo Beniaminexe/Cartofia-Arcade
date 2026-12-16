@@ -1,0 +1,320 @@
+{
+ "about": "Engine scenarios: build a state matching 'state' (and 'settings'), apply 'action', compare. RULES.md §4.3-§8.",
+ "cases": [
+  {
+   "id": "turn-first-turn-discard-only",
+   "note": "The first player's first turn: 15 tiles, only discard is legal, and that discard is dead",
+   "state": {
+    "first_turn_of_hand": true,
+    "rack_size": 15
+   },
+   "expect": {
+    "legal": [
+     "discard",
+     "resign"
+    ],
+    "discard_is_dead": true
+   }
+  },
+  {
+   "id": "turn-take-dead",
+   "note": "The dead first discard can't be taken",
+   "state": {
+    "top_discard_dead": true
+   },
+   "action": {
+    "type": "take"
+   },
+   "expect": {
+    "ok": false,
+    "error": "dead_discard"
+   }
+  },
+  {
+   "id": "turn-take-empty",
+   "note": "Nothing on the discard row",
+   "state": {
+    "discard_row": 0
+   },
+   "action": {
+    "type": "take"
+   },
+   "expect": {
+    "ok": false,
+    "error": "empty_discard"
+   }
+  },
+  {
+   "id": "turn-take-unused",
+   "note": "The use doesn't contain the taken tile",
+   "state": {
+    "opened": true,
+    "top_discard": "R8.0"
+   },
+   "action": {
+    "type": "take",
+    "use": {
+     "meld": {
+      "tiles": [
+       "Y4.0",
+       "Y5.0",
+       "Y6.0"
+      ]
+     }
+    }
+   },
+   "expect": {
+    "ok": false,
+    "error": "take_unused"
+   }
+  },
+  {
+   "id": "turn-take-into-opening-off",
+   "note": "discard_in_opening off: can't open with the taken tile",
+   "settings": {
+    "discard_in_opening": false
+   },
+   "state": {
+    "opened": false,
+    "top_discard": "R12.0"
+   },
+   "action": {
+    "type": "take",
+    "use": {
+     "open": [
+      {
+       "tiles": [
+        "R10.0",
+        "R11.0",
+        "R12.0"
+       ]
+      },
+      {
+       "tiles": [
+        "Y5.0",
+        "B5.0",
+        "K5.0"
+       ]
+      }
+     ]
+    }
+   },
+   "expect": {
+    "ok": false,
+    "error": "opening_from_discard"
+   }
+  },
+  {
+   "id": "turn-take-into-opening-on",
+   "note": "discard_in_opening on: the taken tile can be part of the opening",
+   "settings": {
+    "discard_in_opening": true
+   },
+   "state": {
+    "opened": false,
+    "top_discard": "R12.0"
+   },
+   "action": {
+    "type": "take",
+    "use": {
+     "open": [
+      {
+       "tiles": [
+        "R10.0",
+        "R11.0",
+        "R12.0"
+       ]
+      },
+      {
+       "tiles": [
+        "Y5.0",
+        "B5.0",
+        "K5.0"
+       ]
+      }
+     ]
+    }
+   },
+   "expect": {
+    "ok": true,
+    "opened": true
+   }
+  },
+  {
+   "id": "turn-take-meld-not-opened",
+   "note": "meld use before opening",
+   "state": {
+    "opened": false,
+    "top_discard": "R8.0"
+   },
+   "action": {
+    "type": "take",
+    "use": {
+     "meld": {
+      "tiles": [
+       "R6.0",
+       "R7.0",
+       "R8.0"
+      ]
+     }
+    }
+   },
+   "expect": {
+    "ok": false,
+    "error": "not_opened"
+   }
+  },
+  {
+   "id": "turn-open-first-round",
+   "note": "wait_first_round on: no opening on your first turn",
+   "settings": {
+    "wait_first_round": true
+   },
+   "state": {
+    "first_turn_for_player": true
+   },
+   "action": {
+    "type": "open"
+   },
+   "expect": {
+    "ok": false,
+    "error": "first_round"
+   }
+  },
+  {
+   "id": "turn-open-twice",
+   "note": "Already opened",
+   "state": {
+    "opened": true
+   },
+   "action": {
+    "type": "open"
+   },
+   "expect": {
+    "ok": false,
+    "error": "already_opened"
+   }
+  },
+  {
+   "id": "turn-meld-not-opened",
+   "note": "meld, add and swap need an opening",
+   "state": {
+    "opened": false
+   },
+   "action": {
+    "type": "meld"
+   },
+   "expect": {
+    "ok": false,
+    "error": "not_opened"
+   }
+  },
+  {
+   "id": "turn-opening-empties-rack",
+   "note": "An opening that would use every tile",
+   "state": {
+    "opened": false,
+    "rack_size_after": 0
+   },
+   "action": {
+    "type": "open"
+   },
+   "expect": {
+    "ok": false,
+    "error": "must_keep_tile"
+   }
+  },
+  {
+   "id": "turn-opening-turn-discard-last",
+   "note": "Opened this turn, 1 tile left: discarding it would close",
+   "state": {
+    "opened_this_turn": true,
+    "rack_size": 1
+   },
+   "action": {
+    "type": "discard"
+   },
+   "expect": {
+    "ok": false,
+    "error": "cannot_close_yet"
+   }
+  },
+  {
+   "id": "turn-opening-turn-end-turn",
+   "note": "Opened this turn, 1 tile left: end_turn keeps it",
+   "state": {
+    "opened_this_turn": true,
+    "rack_size": 1
+   },
+   "action": {
+    "type": "end_turn"
+   },
+   "expect": {
+    "ok": true,
+    "rack_size": 1
+   }
+  },
+  {
+   "id": "turn-end-turn-elsewhere",
+   "note": "end_turn in any other situation",
+   "state": {
+    "opened": true,
+    "opened_this_turn": false,
+    "rack_size": 3
+   },
+   "action": {
+    "type": "end_turn"
+   },
+   "expect": {
+    "ok": false,
+    "error": "end_turn_not_allowed"
+   }
+  },
+  {
+   "id": "turn-close-by-discard",
+   "note": "Opened earlier, discard the last tile: it is the face-down closing tile",
+   "state": {
+    "opened": true,
+    "opened_this_turn": false,
+    "rack_size": 1
+   },
+   "action": {
+    "type": "discard"
+   },
+   "expect": {
+    "ok": true,
+    "closed": true,
+    "closing_tile_on_discard_row": false
+   }
+  },
+  {
+   "id": "turn-close-by-meld",
+   "note": "Opened earlier, a meld uses the last tiles: closed, no closing tile",
+   "state": {
+    "opened": true,
+    "opened_this_turn": false,
+    "rack_size_after": 0
+   },
+   "action": {
+    "type": "meld"
+   },
+   "expect": {
+    "ok": true,
+    "closed": true,
+    "closing_tile": null
+   }
+  },
+  {
+   "id": "turn-wall-empty",
+   "note": "Wall empty at the start of a draw phase: the hand ends, nobody closed",
+   "state": {
+    "wall": 0
+   },
+   "expect": {
+    "hand_ended": true,
+    "reason": "wall_empty",
+    "closer": null
+   }
+  }
+ ]
+}

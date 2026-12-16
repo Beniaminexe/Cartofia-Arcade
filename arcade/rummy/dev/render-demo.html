@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Spud Rummy table demo</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../fonts.css?v=5665720">
+  <link rel="stylesheet" href="../game.css?v=5665720">
+  <script>window.RUMMY_BUILD = '5665720';</script>
+  <script src="../asset-url.js?v=5665720" defer></script>
+  <script src="../themes.js?v=5665720" defer></script>
+  <script src="../theme-dates.js?v=5665720" defer></script>
+  <script src="../validate.js?v=5665720" defer></script>
+  <script src="../tiles.js?v=5665720" defer></script>
+  <script src="../anim.js?v=5665720" defer></script>
+  <script src="../rack.js?v=5665720" defer></script>
+  <script src="../game-view.js?v=5665720" defer></script>
+  <script src="scenarios.js?v=5665720" defer></script>
+  <style>
+    #demo { position: fixed; z-index: 70; left: 50%; transform: translateX(-50%); bottom: 3px;
+      display: flex; gap: 3px; font: 700 12px Nunito,sans-serif; }
+    #demo > * { color: white; background: #20362d; border: 1px solid #426555; padding: 3px 8px; border-radius: 8px; font: inherit; }
+    #demo[hidden] { display: none; }
+    #sent { position: fixed; top: 12%; left: 10%; max-width: 80%; overflow-wrap: anywhere; z-index: 72; background: #1a2822; color: white; padding: 10px; border-radius: 8px; }
+  </style>
+</head>
+<body class="rummy" data-preview>
+  <div id="scene"></div>
+  <nav id="demo" aria-label="Scenarios">
+    <button id="previous" aria-label="Previous scenario">←</button>
+    <select id="scenario" aria-label="Scenario"></select>
+    <button id="next" aria-label="Next scenario">→</button>
+  </nav>
+  <output id="sent" hidden></output>
+</body>
+</html>

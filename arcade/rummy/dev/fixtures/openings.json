@@ -1,0 +1,338 @@
+{
+ "about": "validate_opening(formations, settings) -> {ok, total} or the first error. RULES.md §6.1.",
+ "cases": [
+  {
+   "id": "open-exact-45",
+   "note": "A 30-point run and a 15-point set",
+   "settings": {
+    "opening_min": 45,
+    "opening_needs_run": true
+   },
+   "formations": [
+    {
+     "tiles": [
+      "R10.0",
+      "R11.0",
+      "R12.0"
+     ]
+    },
+    {
+     "tiles": [
+      "Y5.0",
+      "B5.0",
+      "K5.0"
+     ]
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "total": 45
+   }
+  },
+  {
+   "id": "open-too-low",
+   "note": "35 points",
+   "settings": {
+    "opening_min": 45,
+    "opening_needs_run": true
+   },
+   "formations": [
+    {
+     "tiles": [
+      "R2.0",
+      "R3.0",
+      "R4.0",
+      "R5.0"
+     ]
+    },
+    {
+     "tiles": [
+      "Y5.0",
+      "B5.0",
+      "K5.0"
+     ]
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "error": "opening_too_low"
+   }
+  },
+  {
+   "id": "open-no-run",
+   "note": "60 points of sets",
+   "settings": {
+    "opening_min": 45,
+    "opening_needs_run": true
+   },
+   "formations": [
+    {
+     "tiles": [
+      "R10.0",
+      "Y10.0",
+      "B10.0"
+     ]
+    },
+    {
+     "tiles": [
+      "R11.0",
+      "Y11.0",
+      "K11.0"
+     ]
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "error": "opening_needs_run"
+   }
+  },
+  {
+   "id": "open-no-run-setting-off",
+   "note": "Same, with the run rule off",
+   "settings": {
+    "opening_min": 45,
+    "opening_needs_run": false
+   },
+   "formations": [
+    {
+     "tiles": [
+      "R10.0",
+      "Y10.0",
+      "B10.0"
+     ]
+    },
+    {
+     "tiles": [
+      "R11.0",
+      "Y11.0",
+      "K11.0"
+     ]
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "total": 60
+   }
+  },
+  {
+   "id": "open-set-of-ones",
+   "note": "A set of 1s opens without a run",
+   "settings": {
+    "opening_min": 45,
+    "opening_needs_run": true
+   },
+   "formations": [
+    {
+     "tiles": [
+      "R1.0",
+      "Y1.0",
+      "B1.0"
+     ]
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "total": 75
+   }
+  },
+  {
+   "id": "open-min-50",
+   "note": "45 points when the table plays to 50",
+   "settings": {
+    "opening_min": 50,
+    "opening_needs_run": true
+   },
+   "formations": [
+    {
+     "tiles": [
+      "R10.0",
+      "R11.0",
+      "R12.0"
+     ]
+    },
+    {
+     "tiles": [
+      "Y5.0",
+      "B5.0",
+      "K5.0"
+     ]
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "error": "opening_too_low"
+   }
+  },
+  {
+   "id": "open-joker-high-one",
+   "note": "Joker as a high 1 counts 10",
+   "settings": {
+    "opening_min": 45,
+    "opening_needs_run": true
+   },
+   "formations": [
+    {
+     "tiles": [
+      "B12.0",
+      "B13.0",
+      "JK.0"
+     ],
+     "jokers": {
+      "JK.0": "B1"
+     }
+    },
+    {
+     "tiles": [
+      "R5.0",
+      "Y5.0",
+      "K5.0"
+     ]
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "total": 45
+   }
+  },
+  {
+   "id": "open-joker-ambiguous",
+   "note": "A formation error comes before the totals",
+   "settings": {
+    "opening_min": 45,
+    "opening_needs_run": true
+   },
+   "formations": [
+    {
+     "tiles": [
+      "B12.0",
+      "B13.0",
+      "JK.0"
+     ]
+    },
+    {
+     "tiles": [
+      "R5.0",
+      "Y5.0",
+      "K5.0"
+     ]
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "error": "joker_ambiguous"
+   }
+  },
+  {
+   "id": "open-dup-tile",
+   "note": "The same tile in two formations",
+   "settings": {
+    "opening_min": 45,
+    "opening_needs_run": true
+   },
+   "formations": [
+    {
+     "tiles": [
+      "R10.0",
+      "R11.0",
+      "R12.0"
+     ]
+    },
+    {
+     "tiles": [
+      "R12.0",
+      "Y12.0",
+      "B12.0"
+     ]
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "open-bad-formation-first",
+   "note": "An invalid formation is reported before a low total",
+   "settings": {
+    "opening_min": 45,
+    "opening_needs_run": true
+   },
+   "formations": [
+    {
+     "tiles": [
+      "R10.0",
+      "R11.0",
+      "B12.0"
+     ]
+    },
+    {
+     "tiles": [
+      "Y5.0",
+      "B5.0",
+      "K5.0"
+     ]
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "open-run-rule-before-total",
+   "note": "No run and too low: the run rule is reported",
+   "settings": {
+    "opening_min": 45,
+    "opening_needs_run": true
+   },
+   "formations": [
+    {
+     "tiles": [
+      "R5.0",
+      "Y5.0",
+      "B5.0"
+     ]
+    },
+    {
+     "tiles": [
+      "R6.0",
+      "Y6.0",
+      "B6.0"
+     ]
+    }
+   ],
+   "expect": {
+    "ok": false,
+    "error": "opening_needs_run"
+   }
+  },
+  {
+   "id": "open-high-one-run",
+   "note": "A high 1 run plus 9 10 11",
+   "settings": {
+    "opening_min": 45,
+    "opening_needs_run": true
+   },
+   "formations": [
+    {
+     "tiles": [
+      "Y12.0",
+      "Y13.0",
+      "Y1.0"
+     ]
+    },
+    {
+     "tiles": [
+      "K9.0",
+      "K10.0",
+      "K11.0"
+     ]
+    }
+   ],
+   "expect": {
+    "ok": true,
+    "total": 55
+   }
+  }
+ ]
+}

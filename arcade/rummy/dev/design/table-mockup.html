@@ -1,0 +1,262 @@
+<!doctype html>
+<!-- Static design reference for the Spud Rummy table. Not game code.
+     ?phone-l = phone held sideways (844x390), ?phone = phone upright (390x844),
+     no query = desktop (1440x900). The PNGs next to this file are screenshots of it. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spud Rummy · table mockup</title>
+<style>
+@font-face { font-family: "Lilita One"; src: url("/arcade/cartopoly/fonts/LilitaOne.woff2") format("woff2"); }
+@font-face { font-family: Nunito; src: url("/arcade/cartopoly/fonts/Nunito.woff2") format("woff2"); font-weight: 200 1000; }
+:root {
+  --page: #121514; --box: #1b2420; --box-line: #3c4a42; --text: #f4f1e8; --muted: #b9c2bb; --gold: #f2b821;
+  --side: 150px; --gap: 12px; --felt-h: 48%; --form-tile: 44px; --disc-tile: 46px; --wall-tile: 30px;
+  --shelf-h: 128px; --rack-cols: 15; --rows: 2; --panel-h: 74px; --av: 46px;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--page); color: var(--text); font: 700 14px/1.25 Nunito, sans-serif; overflow: hidden; }
+.app { position: relative; display: grid; grid-template-columns: var(--side) 1fr var(--side); height: 100vh; padding: var(--gap) 0; }
+.main { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
+
+/* corner boxes */
+.corner { margin: 0 var(--gap); align-self: start; background: var(--box); border: 1px solid var(--box-line); border-radius: 14px; padding: 12px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; align-items: center; justify-items: center; }
+.corner img { width: 24px; filter: invert(95%); }
+.corner .code { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; font-size: 15px; }
+.corner .code img { width: 18px; }
+.corner .chip { grid-column: 1 / -1; font-size: 12px; color: var(--muted); background: #0f1512; border-radius: 8px; padding: 3px 8px; }
+.corner .chip b { color: var(--gold); }
+
+/* felt */
+.felt { position: relative; flex: 0 0 var(--felt-h); border-radius: 20px; overflow: hidden; padding: 10px;
+  background: radial-gradient(ellipse at 50% 30%, #2a7d52, #154e32 80%), url("../../art/tables/green-felt.svg");
+  box-shadow: inset 0 0 0 1px #2f8a5a, inset 0 0 50px #0006; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-content: start; }
+.felt::before { content: ""; position: absolute; inset: 0; background: url("../../art/felt-watermark.svg") center / 46% no-repeat; pointer-events: none; }
+.seat { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.panel { position: relative; height: var(--panel-h); display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 12px;
+  background: #142a1f; border: 1px solid #4b6e58; overflow: hidden; }
+.panel .av { flex: none; width: var(--av); height: var(--av); border-radius: 50%; background: #23463a; display: grid; place-items: center; box-shadow: inset 0 0 0 2px #ffffff22; }
+.panel .av img { width: 78%; }
+.panel .who { min-width: 0; line-height: 1.1; }
+.panel .name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel .pts { font: 400 22px "Lilita One"; color: var(--gold); }
+.panel .meta { font-size: 11px; color: var(--muted); }
+.panel.turn { background: linear-gradient(90deg, #3f8f4c, #2c6e3c); border-color: #f3e27a; box-shadow: 0 0 14px #b8f07a66; }
+.panel.turn::after { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: 63%; background: #c9f27c; }
+.ribbon { position: absolute; right: 8px; top: 6px; width: 48px; }
+.forms { display: flex; flex-wrap: wrap; gap: 6px 8px; padding: 0 2px; }
+.form { position: relative; display: flex; gap: 1px; }
+.form img { width: var(--form-tile); display: block; }
+.form.fresh { outline: 3px solid #7cf09a; outline-offset: 2px; border-radius: 7px; }
+
+/* discard strip */
+.discards { flex: none; display: flex; gap: 4px; align-items: center; padding: 8px 10px; border-radius: 14px; background: #17211c; border: 1px solid var(--box-line); }
+.discards img { width: var(--disc-tile); display: block; }
+.discards .dead { opacity: .45; filter: grayscale(.7); }
+.discards .top { position: relative; }
+.discards .top img { outline: 3px solid var(--gold); outline-offset: -1px; border-radius: 8px; }
+.discards .top span { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: var(--gold); color: #2a1a05; font-size: 10px; border-radius: 6px; padding: 0 6px; }
+
+/* status row */
+.status { flex: none; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; }
+.wall { position: relative; display: flex; align-items: flex-end; padding: 6px 10px 6px 8px; border-radius: 12px; background: #17211c; border: 1px solid var(--box-line); }
+.wall img { width: var(--wall-tile); margin-right: calc(var(--wall-tile) * -.62); filter: drop-shadow(-1px 1px 1px #0006); }
+.wall img.atu { margin: 0 0 0 4px; transform: translateY(-3px) rotate(-4deg); }
+.wall .count { position: absolute; top: -8px; left: -6px; background: #7c5bf5; color: #fff; border-radius: 9px; padding: 0 7px; font-size: 11px; }
+.msg { text-align: center; font-size: 17px; }
+.msg b { color: var(--gold); }
+.msg small { display: block; color: var(--muted); font-size: 12px; font-weight: 700; }
+.act { display: flex; gap: 8px; }
+.btn { border: 0; border-radius: 12px; padding: 12px 22px; font: 400 20px "Lilita One"; color: #2a1a05; background: var(--gold); box-shadow: 0 4px 0 #a8740b; white-space: nowrap; }
+.btn.ghost { background: #17211c; color: var(--text); border: 1px solid var(--box-line); box-shadow: none; font: 800 14px Nunito; }
+
+/* rack */
+.rack { flex: none; border-radius: 14px; overflow: hidden; box-shadow: 0 8px 22px #000b; }
+.shelf { position: relative; height: var(--shelf-h); background: url("../../art/rack-shelf.svg") 0 0 / 100% 100% no-repeat;
+  display: grid; grid-template-columns: repeat(var(--rack-cols), minmax(0, calc(var(--shelf-h) * .6))); justify-content: center; gap: 1px; padding: 0 8px; align-items: end; }
+.slot { position: relative; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(var(--shelf-h) * .115); }
+.slot img { width: 100%; height: auto; max-height: calc(var(--shelf-h) * .8); display: block; }
+.slot.sel img { transform: translateY(-6px); filter: drop-shadow(0 5px 6px #000a); }
+.slot.new::before { content: "NEW"; position: absolute; top: 2px; background: #4f7df9; color: #fff; font-size: 9px; border-radius: 5px; padding: 0 5px; z-index: 2; }
+.group-bar { position: absolute; bottom: calc(var(--shelf-h) * .115 + 1px); height: 18px; border-radius: 0 0 7px 7px; background: var(--gold); color: #2a1a05;
+  font-size: 12px; font-weight: 900; display: grid; place-items: center; z-index: 3; }
+
+/* edge tabs */
+.tab { position: absolute; width: 54px; height: 108px; display: grid; place-items: center; background: #1b2b40; border: 2px solid #3d5778; }
+.tab img { width: 26px; filter: invert(95%); }
+.tab.chat { left: 0; top: 44%; border-left: 0; border-radius: 0 60px 60px 0; }
+.tab.sort { right: 0; bottom: 6%; border-right: 0; border-radius: 60px 0 0 60px; }
+.tab .dot { position: absolute; top: 18px; right: 10px; width: 10px; height: 10px; border-radius: 50%; background: #e0508a; }
+
+/* ---------------- phone held sideways ---------------- */
+body.phone-l { --side: 64px; --gap: 6px; --felt-h: 35%; --form-tile: 22px; --disc-tile: 22px; --wall-tile: 17px; --shelf-h: 64px; --panel-h: 34px; --av: 24px; }
+body.phone-l .corner { padding: 6px; gap: 8px 4px; border-radius: 10px; margin: 0 6px; }
+body.phone-l .corner img { width: 16px; }
+body.phone-l .corner .code { font-size: 10px; } body.phone-l .corner .code img { width: 12px; }
+body.phone-l .corner .chip { font-size: 9px; padding: 1px 4px; }
+body.phone-l .felt { padding: 6px; gap: 6px; border-radius: 12px; }
+body.phone-l .panel { gap: 5px; padding: 0 6px; border-radius: 8px; }
+body.phone-l .panel .name { font-size: 9px; } body.phone-l .panel .pts { font-size: 13px; } body.phone-l .panel .meta { display: none; }
+body.phone-l .ribbon { width: 30px; top: 3px; right: 4px; }
+body.phone-l .seat { gap: 4px; } body.phone-l .forms { gap: 3px 4px; }
+body.phone-l .discards { padding: 3px 6px; border-radius: 9px; gap: 2px; }
+body.phone-l .discards .top span { font-size: 7px; top: -6px; }
+body.phone-l .status { gap: 6px; }
+body.phone-l .wall { padding: 3px 6px 3px 4px; border-radius: 8px; } body.phone-l .wall .count { font-size: 8px; padding: 0 4px; top: -6px; }
+body.phone-l .msg { font-size: 10px; } body.phone-l .msg small { font-size: 8px; }
+body.phone-l .btn { font-size: 12px; padding: 5px 10px; border-radius: 8px; box-shadow: 0 2px 0 #a8740b; }
+body.phone-l .btn.ghost { display: none; }
+body.phone-l .rack { border-radius: 9px; } body.phone-l .shelf { padding: 0 4px; }
+body.phone-l .group-bar { height: 10px; font-size: 7px; border-radius: 0 0 4px 4px; }
+body.phone-l .slot.new::before { font-size: 6px; top: 0; }
+body.phone-l .tab { width: 30px; height: 60px; } body.phone-l .tab img { width: 15px; } body.phone-l .tab .dot { width: 6px; height: 6px; top: 10px; right: 6px; }
+
+/* ---------------- phone upright ---------------- */
+body.phone { --side: 0px; --gap: 7px; --form-tile: 24px; --disc-tile: 30px; --wall-tile: 22px; --shelf-h: 62px; --rack-cols: 9; --rows: 3; --panel-h: 44px; --av: 30px; }
+body.phone .app { grid-template-columns: 1fr; padding: 8px 10px; }
+body.phone .corner.left, body.phone .corner.right { display: none; }
+body.phone .topbar { display: flex; }
+body.phone .felt { flex: 1 1 auto; grid-template-columns: 1fr 1fr; grid-auto-rows: min-content; row-gap: 12px; padding: 8px; border-radius: 14px; }
+body.phone .felt::before { background-size: 70%; }
+body.phone .panel { gap: 7px; padding: 0 8px; border-radius: 10px; }
+body.phone .panel .name { font-size: 11px; } body.phone .panel .pts { font-size: 16px; } body.phone .panel .meta { font-size: 9px; }
+body.phone .ribbon { width: 34px; top: 4px; right: 5px; }
+body.phone .seat { gap: 5px; } body.phone .forms { gap: 4px 5px; }
+body.phone .discards { padding: 5px 7px; border-radius: 10px; gap: 3px; }
+body.phone .status { gap: 8px; }
+body.phone .wall { padding: 4px 6px 4px 4px; border-radius: 9px; }
+body.phone .msg { font-size: 12px; } body.phone .msg small { font-size: 10px; }
+body.phone .btn { font-size: 15px; padding: 8px 12px; border-radius: 10px; }
+body.phone .btn.ghost { display: none; }
+body.phone .rack { border-radius: 11px; } body.phone .shelf { padding: 0 5px; }
+body.phone .group-bar { height: 12px; font-size: 8px; }
+body.phone .slot.new::before { font-size: 7px; top: 0; }
+body.phone .tab { width: 34px; height: 70px; } body.phone .tab img { width: 16px; }
+body.phone .tab.chat { top: auto; bottom: 37%; } body.phone .tab.sort { bottom: 37%; }
+body.phone .tab .dot { width: 7px; height: 7px; top: 12px; right: 6px; }
+.topbar { display: none; align-items: center; gap: 12px; padding: 8px 12px; background: var(--box); border: 1px solid var(--box-line); border-radius: 12px; }
+.topbar img { width: 20px; filter: invert(95%); }
+.topbar .code { display: flex; gap: 5px; align-items: center; font-size: 14px; margin-right: auto; }
+.topbar .code img { width: 15px; }
+.topbar .chip { font-size: 10px; color: var(--muted); background: #0f1512; border-radius: 7px; padding: 2px 6px; } .topbar .chip b { color: var(--gold); }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="corner left">
+    <img src="../../art/icons/back.svg" alt="Leave">
+    <span class="chip">Hand <b>2</b>/3</span>
+    <div class="code"><img src="../../art/icons/copy.svg" alt="">K7QP</div>
+    <span class="chip">Open at <b>45</b></span>
+  </div>
+
+  <div class="main">
+    <div class="topbar">
+      <img src="../../art/icons/back.svg" alt="Leave">
+      <div class="code"><img src="../../art/icons/copy.svg" alt="">K7QP</div>
+      <span class="chip">Open <b>45</b> · Hand <b>2</b>/3</span>
+      <img src="../../art/icons/info.svg" alt=""><img src="../../art/icons/settings.svg" alt=""><img src="../../art/icons/scores.svg" alt="">
+    </div>
+
+    <section class="felt">
+      <div class="seat">
+        <div class="panel"><span class="av"><img src="../../art/avatars/fries.svg" alt=""></span>
+          <div class="who"><div class="name">Maya</div><div class="pts">95</div><div class="meta">Σ 140 · 8 tiles</div></div>
+          <img class="ribbon" src="../../art/atu-ribbon.svg" alt="Atu"></div>
+        <div class="forms">
+          <div class="form"><img src="../../art/tiles/classic/K7.svg"><img src="../../art/tiles/classic/K8.svg"><img src="../../art/tiles/classic/K9.svg"></div>
+          <div class="form"><img src="../../art/tiles/classic/R11.svg"><img src="../../art/tiles/classic/K11.svg"><img src="../../art/tiles/classic/B11.svg"></div>
+        </div>
+      </div>
+      <div class="seat">
+        <div class="panel"><span class="av"><img src="../../art/avatars/tractor.svg" alt=""></span>
+          <div class="who"><div class="name">Rob</div><div class="pts">0</div><div class="meta">Σ −40 · 14 tiles</div></div></div>
+        <div class="forms"></div>
+      </div>
+      <div class="seat">
+        <div class="panel turn"><span class="av"><img src="../../art/avatars/sprout.svg" alt=""></span>
+          <div class="who"><div class="name">You</div><div class="pts">0</div><div class="meta">Σ 85 · 15 tiles</div></div></div>
+        <div class="forms"></div>
+      </div>
+      <div class="seat">
+        <div class="panel"><span class="av"><img src="../../art/avatars/crown.svg" alt=""></span>
+          <div class="who"><div class="name">Alex · bot</div><div class="pts">75</div><div class="meta">Σ 30 · 6 tiles</div></div></div>
+        <div class="forms">
+          <div class="form"><img src="../../art/tiles/classic/R6.svg"><img src="../../art/tiles/classic/Y6.svg"><img src="../../art/tiles/classic/K6.svg"></div>
+          <div class="form"><img src="../../art/tiles/classic/Y12.svg"><img src="../../art/tiles/classic/Y13.svg"><img src="../../art/tiles/classic/Y1.svg"></div>
+          <div class="form fresh"><img src="../../art/tiles/classic/R2.svg"><img src="../../art/tiles/classic/B2.svg"><img src="../../art/tiles/classic/K2.svg"></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="discards">
+      <img class="dead" src="../../art/tiles/classic/R4.svg" alt=""><img src="../../art/tiles/classic/B3.svg" alt=""><img src="../../art/tiles/classic/R5.svg" alt="">
+      <img src="../../art/tiles/classic/R7.svg" alt=""><img src="../../art/tiles/classic/R8.svg" alt="">
+      <div class="top"><span>Take</span><img src="../../art/tiles/classic/Y7.svg" alt=""></div>
+    </div>
+
+    <div class="status">
+      <div class="wall"><span class="count">41</span>
+        <img src="../../art/tiles/back.svg" alt=""><img src="../../art/tiles/back.svg" alt=""><img src="../../art/tiles/back.svg" alt=""><img src="../../art/tiles/back.svg" alt=""><img src="../../art/tiles/back.svg" alt=""><img src="../../art/tiles/back.svg" alt="">
+        <img class="atu" src="../../art/tiles/classic/B5.svg" alt="Atu indicator: blue 5"></div>
+      <div class="msg"><b>Your turn</b> · 38 s<small>R10 R11 R12 (30) + Y8 B8 K8 (15) = 45 with a run ✓</small></div>
+      <div class="act"><button class="btn ghost">Put back</button><button class="btn">Open 45</button></div>
+    </div>
+
+    <div class="rack" id="rack"></div>
+  </div>
+
+  <div class="corner right">
+    <img src="../../art/icons/connection.svg" alt=""><img src="../../art/icons/info.svg" alt="">
+    <img src="../../art/icons/settings.svg" alt=""><img src="../../art/icons/scores.svg" alt="">
+  </div>
+
+  <button class="tab chat"><img src="../../art/icons/chat.svg" alt="Chat"><span class="dot"></span></button>
+  <button class="tab sort"><img src="../../art/icons/sort-number.svg" alt="Sort"></button>
+</div>
+<script>
+// Static layout only: lays the same 15 tiles out as 2 x 15 (landscape) or 3 x 9 (portrait).
+const q = location.search;
+if (q.includes('phone-l')) document.body.classList.add('phone-l');
+else if (q.includes('phone')) document.body.classList.add('phone');
+const portrait = document.body.classList.contains('phone');
+const rows = portrait ? [
+  ['R10*', 'R11*', 'R12*', '', 'Y8*', 'B8*', 'K8*', '', 'JK'],
+  ['K2', 'K3', '', 'K5', '', 'Y3', '', 'B9', ''],
+  ['R13', '', 'Y11', '', 'B1!', '', '', '', ''],
+] : [
+  ['', 'R10*', 'R11*', 'R12*', '', 'Y8*', 'B8*', 'K8*', '', '', 'JK', '', 'Y3', '', ''],
+  ['K2', 'K3', '', 'K5', '', 'B9', '', 'R13', '', 'Y11', '', '', 'B1!', '', ''],
+];
+const groups = { R10: '30 · run', Y8: '15' };
+const rack = document.getElementById('rack');
+for (const row of rows) {
+  const shelf = document.createElement('div'); shelf.className = 'shelf'; rack.append(shelf);
+  for (const cell of row) {
+    const slot = document.createElement('div'); slot.className = 'slot';
+    const id = cell.replace(/[*!]/g, '');
+    if (cell.includes('*')) slot.classList.add('sel');
+    if (cell.includes('!')) slot.classList.add('new');
+    if (id) { const img = new Image(); img.src = `../../art/tiles/classic/${id}.svg`; slot.append(img); }
+    if (groups[id]) slot.dataset.group = groups[id];
+    shelf.append(slot);
+  }
+}
+window.addEventListener('load', () => {
+  for (const shelf of rack.children) {
+    for (const slot of shelf.querySelectorAll('[data-group]')) {
+      const sr = shelf.getBoundingClientRect(), r = slot.getBoundingClientRect();
+      const img = slot.querySelector('img').getBoundingClientRect();
+      const bar = document.createElement('div'); bar.className = 'group-bar'; bar.textContent = slot.dataset.group;
+      bar.style.left = (img.left - sr.left) + 'px';
+      bar.style.width = (r.width * 2 + 2 + img.width) + 'px';
+      shelf.append(bar);
+    }
+  }
+});
+</script>
+</body>
+</html>

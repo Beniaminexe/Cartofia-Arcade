@@ -1,0 +1,357 @@
+{
+ "about": "hand_points shown during a hand: table score by seat plus an announced atu after opening. RULES.md §3.",
+ "cases": [
+  {
+   "id": "live-rummy45-screenshot",
+   "note": "As the Rummy 45 app shows mid-hand: 75, and 95 for the atu holder (45 + 50)",
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R6.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "Y6.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y12.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "Y13.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "Y1.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R2.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B2.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K2.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f4",
+     "kind": "run",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "K7.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "K8.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "K9.0",
+       "as": null,
+       "by": 1
+      }
+     ]
+    },
+    {
+     "id": "f5",
+     "kind": "set",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "R11.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "K11.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B11.0",
+       "as": null,
+       "by": 1
+      }
+     ]
+    }
+   ],
+   "atu_holder": 1,
+   "atu_announced": true,
+   "players": [
+    {
+     "seat": 0,
+     "opened": true
+    },
+    {
+     "seat": 1,
+     "opened": true
+    }
+   ],
+   "expect": [
+    75,
+    95
+   ]
+  },
+  {
+   "id": "live-atu-not-announced",
+   "note": "The atu bonus shows only once it has been announced",
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R6.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "Y6.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y12.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "Y13.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "Y1.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R2.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B2.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K2.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f4",
+     "kind": "run",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "K7.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "K8.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "K9.0",
+       "as": null,
+       "by": 1
+      }
+     ]
+    },
+    {
+     "id": "f5",
+     "kind": "set",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "R11.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "K11.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B11.0",
+       "as": null,
+       "by": 1
+      }
+     ]
+    }
+   ],
+   "atu_holder": 1,
+   "atu_announced": false,
+   "players": [
+    {
+     "seat": 0,
+     "opened": true
+    },
+    {
+     "seat": 1,
+     "opened": true
+    }
+   ],
+   "expect": [
+    75,
+    45
+   ]
+  },
+  {
+   "id": "live-atu-not-opened",
+   "note": "No atu bonus before opening",
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R6.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "Y6.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y12.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "Y13.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "Y1.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R2.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B2.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K2.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    }
+   ],
+   "atu_holder": 1,
+   "atu_announced": true,
+   "players": [
+    {
+     "seat": 0,
+     "opened": true
+    },
+    {
+     "seat": 1,
+     "opened": false
+    }
+   ],
+   "expect": [
+    75,
+    0
+   ]
+  }
+ ]
+}

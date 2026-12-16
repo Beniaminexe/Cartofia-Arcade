@@ -1,0 +1,333 @@
+{
+ "about": "validate_swap(formation, tile) -> formation with the real tile in place, plus the freed joker. RULES.md §6.4.",
+ "cases": [
+  {
+   "id": "swap-run",
+   "note": "The exact face takes the joker's place",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R6"
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "R6.1",
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.1",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ],
+    "freed": "JK.0"
+   }
+  },
+  {
+   "id": "swap-run-wrong-face",
+   "note": "Not the face the joker stands for",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R6"
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "R8.0",
+   "expect": {
+    "ok": false,
+    "error": "swap_invalid"
+   }
+  },
+  {
+   "id": "swap-run-wrong-colour",
+   "note": "Right number, wrong colour",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R6"
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "B6.0",
+   "expect": {
+    "ok": false,
+    "error": "swap_invalid"
+   }
+  },
+  {
+   "id": "swap-set",
+   "note": "A missing colour replaces a set joker",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.1",
+      "as": "7"
+     }
+    ]
+   },
+   "tile": "B7.0",
+   "expect": {
+    "ok": true,
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "B7.0",
+      "as": null
+     }
+    ],
+    "freed": "JK.1"
+   }
+  },
+  {
+   "id": "swap-set-other-colour",
+   "note": "Either missing colour will do",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.1",
+      "as": "7"
+     }
+    ]
+   },
+   "tile": "K7.1",
+   "expect": {
+    "ok": true,
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "K7.1",
+      "as": null
+     }
+    ],
+    "freed": "JK.1"
+   }
+  },
+  {
+   "id": "swap-set-colour-there",
+   "note": "Colour already in the set",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.1",
+      "as": "7"
+     }
+    ]
+   },
+   "tile": "R7.1",
+   "expect": {
+    "ok": false,
+    "error": "swap_invalid"
+   }
+  },
+  {
+   "id": "swap-set-wrong-number",
+   "note": "Wrong number",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.1",
+      "as": "7"
+     }
+    ]
+   },
+   "tile": "B8.0",
+   "expect": {
+    "ok": false,
+    "error": "swap_invalid"
+   }
+  },
+  {
+   "id": "swap-set-of-four",
+   "note": "A set of 4 with a joker",
+   "formation": {
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "B7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "7"
+     }
+    ]
+   },
+   "tile": "K7.0",
+   "expect": {
+    "ok": true,
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "B7.0",
+      "as": null
+     },
+     {
+      "tile": "K7.0",
+      "as": null
+     }
+    ],
+    "freed": "JK.0"
+   }
+  },
+  {
+   "id": "swap-no-joker",
+   "note": "Nothing to swap",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "R6.1",
+   "expect": {
+    "ok": false,
+    "error": "swap_invalid"
+   }
+  },
+  {
+   "id": "swap-joker-for-joker",
+   "note": "A joker can't replace a joker",
+   "formation": {
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R6"
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   },
+   "tile": "JK.1",
+   "expect": {
+    "ok": false,
+    "error": "swap_invalid"
+   }
+  }
+ ]
+}

@@ -1,0 +1,53 @@
+{
+ "about": "The atu tile and double hands from the indicator. RULES.md §4.2.",
+ "cases": [
+  {
+   "id": "atu-plain",
+   "indicator": "R7.0",
+   "expect": {
+    "atu_tile": "R7.1",
+    "double_hand": false
+   }
+  },
+  {
+   "id": "atu-other-copy",
+   "indicator": "R7.1",
+   "expect": {
+    "atu_tile": "R7.0",
+    "double_hand": false
+   }
+  },
+  {
+   "id": "atu-one",
+   "indicator": "K1.0",
+   "expect": {
+    "atu_tile": "K1.1",
+    "double_hand": true
+   }
+  },
+  {
+   "id": "atu-joker",
+   "indicator": "JK.0",
+   "expect": {
+    "atu_tile": "JK.1",
+    "double_hand": true
+   }
+  },
+  {
+   "id": "atu-joker-other",
+   "indicator": "JK.1",
+   "expect": {
+    "atu_tile": "JK.0",
+    "double_hand": true
+   }
+  },
+  {
+   "id": "atu-thirteen",
+   "indicator": "B13.1",
+   "expect": {
+    "atu_tile": "B13.0",
+    "double_hand": false
+   }
+  }
+ ]
+}

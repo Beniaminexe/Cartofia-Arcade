@@ -1,0 +1,1334 @@
+{
+ "about": "Hand scores by seat. RULES.md §9. Formations carry 'by' marks; points go to the 'by' seat.",
+ "cases": [
+  {
+   "id": "hand-basic",
+   "note": "Seat 0 closed: 30 + 15 + its 5 on seat 1's run + 50 close. Seat 1: 15 on the table minus 30 on the rack. Seat 2 never opened.",
+   "settings": {
+    "no_meld_penalty": 100,
+    "close_bonus": 50,
+    "joker_close_doubles": true
+   },
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R10.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R11.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R12.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K5.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "run",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "B3.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B4.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B5.1",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    }
+   ],
+   "players": [
+    {
+     "seat": 0,
+     "opened": true,
+     "rack": []
+    },
+    {
+     "seat": 1,
+     "opened": true,
+     "rack": [
+      "R1.0",
+      "Y9.0"
+     ]
+    },
+    {
+     "seat": 2,
+     "opened": false,
+     "rack": [
+      "K2.0",
+      "K7.0",
+      "JK.1",
+      "Y13.0"
+     ]
+    }
+   ],
+   "closer": 0,
+   "closing_tile": "K9.1",
+   "atu_holder": null,
+   "double_hand": false,
+   "expect": [
+    100,
+    -15,
+    -100
+   ]
+  },
+  {
+   "id": "hand-atu-opened",
+   "note": "Seat 1 holds the atu and opened: +50",
+   "settings": {
+    "no_meld_penalty": 100,
+    "close_bonus": 50,
+    "joker_close_doubles": true
+   },
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R10.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R11.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R12.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K5.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "run",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "B3.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B4.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B5.1",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    }
+   ],
+   "players": [
+    {
+     "seat": 0,
+     "opened": true,
+     "rack": []
+    },
+    {
+     "seat": 1,
+     "opened": true,
+     "rack": [
+      "R1.0",
+      "Y9.0"
+     ]
+    },
+    {
+     "seat": 2,
+     "opened": false,
+     "rack": [
+      "K2.0",
+      "K7.0",
+      "JK.1",
+      "Y13.0"
+     ]
+    }
+   ],
+   "closer": 0,
+   "closing_tile": "K9.1",
+   "atu_holder": 1,
+   "double_hand": false,
+   "expect": [
+    100,
+    35,
+    -100
+   ]
+  },
+  {
+   "id": "hand-atu-not-opened",
+   "note": "Seat 2 holds the atu but never opened: no bonus",
+   "settings": {
+    "no_meld_penalty": 100,
+    "close_bonus": 50,
+    "joker_close_doubles": true
+   },
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R10.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R11.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R12.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K5.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "run",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "B3.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B4.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B5.1",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    }
+   ],
+   "players": [
+    {
+     "seat": 0,
+     "opened": true,
+     "rack": []
+    },
+    {
+     "seat": 1,
+     "opened": true,
+     "rack": [
+      "R1.0",
+      "Y9.0"
+     ]
+    },
+    {
+     "seat": 2,
+     "opened": false,
+     "rack": [
+      "K2.0",
+      "K7.0",
+      "JK.1",
+      "Y13.0"
+     ]
+    }
+   ],
+   "closer": 0,
+   "closing_tile": "K9.1",
+   "atu_holder": 2,
+   "double_hand": false,
+   "expect": [
+    100,
+    -15,
+    -100
+   ]
+  },
+  {
+   "id": "hand-joker-close",
+   "note": "Closing on a joker doubles the closer",
+   "settings": {
+    "no_meld_penalty": 100,
+    "close_bonus": 50,
+    "joker_close_doubles": true
+   },
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R10.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R11.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R12.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K5.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "run",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "B3.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B4.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B5.1",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    }
+   ],
+   "players": [
+    {
+     "seat": 0,
+     "opened": true,
+     "rack": []
+    },
+    {
+     "seat": 1,
+     "opened": true,
+     "rack": [
+      "R1.0",
+      "Y9.0"
+     ]
+    },
+    {
+     "seat": 2,
+     "opened": false,
+     "rack": [
+      "K2.0",
+      "K7.0",
+      "JK.1",
+      "Y13.0"
+     ]
+    }
+   ],
+   "closer": 0,
+   "closing_tile": "JK.0",
+   "atu_holder": null,
+   "double_hand": false,
+   "expect": [
+    200,
+    -15,
+    -100
+   ]
+  },
+  {
+   "id": "hand-double-hand",
+   "note": "Atu indicator was a 1 or a joker: everything doubles",
+   "settings": {
+    "no_meld_penalty": 100,
+    "close_bonus": 50,
+    "joker_close_doubles": true
+   },
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R10.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R11.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R12.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K5.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "run",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "B3.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B4.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B5.1",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    }
+   ],
+   "players": [
+    {
+     "seat": 0,
+     "opened": true,
+     "rack": []
+    },
+    {
+     "seat": 1,
+     "opened": true,
+     "rack": [
+      "R1.0",
+      "Y9.0"
+     ]
+    },
+    {
+     "seat": 2,
+     "opened": false,
+     "rack": [
+      "K2.0",
+      "K7.0",
+      "JK.1",
+      "Y13.0"
+     ]
+    }
+   ],
+   "closer": 0,
+   "closing_tile": "K9.1",
+   "atu_holder": null,
+   "double_hand": true,
+   "expect": [
+    200,
+    -30,
+    -200
+   ]
+  },
+  {
+   "id": "hand-double-hand-joker-close",
+   "note": "Both doublings stack for the closer",
+   "settings": {
+    "no_meld_penalty": 100,
+    "close_bonus": 50,
+    "joker_close_doubles": true
+   },
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R10.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R11.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R12.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K5.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "run",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "B3.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B4.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B5.1",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    }
+   ],
+   "players": [
+    {
+     "seat": 0,
+     "opened": true,
+     "rack": []
+    },
+    {
+     "seat": 1,
+     "opened": true,
+     "rack": [
+      "R1.0",
+      "Y9.0"
+     ]
+    },
+    {
+     "seat": 2,
+     "opened": false,
+     "rack": [
+      "K2.0",
+      "K7.0",
+      "JK.1",
+      "Y13.0"
+     ]
+    }
+   ],
+   "closer": 0,
+   "closing_tile": "JK.0",
+   "atu_holder": null,
+   "double_hand": true,
+   "expect": [
+    400,
+    -30,
+    -200
+   ]
+  },
+  {
+   "id": "hand-bigger-house-rules",
+   "note": "Close worth 100, not opening costs 200",
+   "settings": {
+    "no_meld_penalty": 200,
+    "close_bonus": 100,
+    "joker_close_doubles": true
+   },
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R10.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R11.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R12.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K5.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "run",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "B3.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B4.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B5.1",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    }
+   ],
+   "players": [
+    {
+     "seat": 0,
+     "opened": true,
+     "rack": []
+    },
+    {
+     "seat": 1,
+     "opened": true,
+     "rack": [
+      "R1.0",
+      "Y9.0"
+     ]
+    },
+    {
+     "seat": 2,
+     "opened": false,
+     "rack": [
+      "K2.0",
+      "K7.0",
+      "JK.1",
+      "Y13.0"
+     ]
+    }
+   ],
+   "closer": 0,
+   "closing_tile": "K9.1",
+   "atu_holder": null,
+   "double_hand": false,
+   "expect": [
+    150,
+    -15,
+    -200
+   ]
+  },
+  {
+   "id": "hand-joker-on-table",
+   "note": "A joker on the table is 50 for whoever put it there",
+   "settings": {
+    "no_meld_penalty": 100,
+    "close_bonus": 50,
+    "joker_close_doubles": true
+   },
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R10.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R11.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R12.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K5.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "run",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "B3.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B4.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B5.1",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f4",
+     "kind": "set",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "R9.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "Y9.1",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "JK.0",
+       "as": "9",
+       "by": 1
+      }
+     ]
+    }
+   ],
+   "players": [
+    {
+     "seat": 0,
+     "opened": true,
+     "rack": []
+    },
+    {
+     "seat": 1,
+     "opened": true,
+     "rack": [
+      "R1.0",
+      "Y9.0"
+     ]
+    },
+    {
+     "seat": 2,
+     "opened": false,
+     "rack": [
+      "K2.0",
+      "K7.0",
+      "JK.1",
+      "Y13.0"
+     ]
+    }
+   ],
+   "closer": 0,
+   "closing_tile": "K9.1",
+   "atu_holder": null,
+   "double_hand": false,
+   "expect": [
+    100,
+    45,
+    -100
+   ]
+  },
+  {
+   "id": "hand-wall-empty",
+   "note": "Nobody closed: no close bonus. Seat 0: 50 on the table, 70 left on the rack",
+   "settings": {
+    "no_meld_penalty": 100,
+    "close_bonus": 50,
+    "joker_close_doubles": true
+   },
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R10.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R11.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R12.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K5.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "run",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "B3.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B4.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B5.1",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    }
+   ],
+   "players": [
+    {
+     "seat": 0,
+     "opened": true,
+     "rack": [
+      "R13.0",
+      "Y13.0",
+      "JK.0"
+     ]
+    },
+    {
+     "seat": 1,
+     "opened": true,
+     "rack": [
+      "R1.0",
+      "Y9.0"
+     ]
+    },
+    {
+     "seat": 2,
+     "opened": false,
+     "rack": [
+      "K2.0",
+      "K7.0",
+      "JK.1",
+      "Y13.0"
+     ]
+    }
+   ],
+   "closer": null,
+   "closing_tile": null,
+   "atu_holder": null,
+   "double_hand": false,
+   "expect": [
+    -20,
+    -15,
+    -100
+   ]
+  },
+  {
+   "id": "hand-ones-on-rack",
+   "note": "1s left on a rack cost 25 each",
+   "settings": {
+    "no_meld_penalty": 100,
+    "close_bonus": 50,
+    "joker_close_doubles": true
+   },
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R10.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R11.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "R12.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B5.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K5.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "run",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "B3.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B4.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B5.1",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    }
+   ],
+   "players": [
+    {
+     "seat": 0,
+     "opened": true,
+     "rack": []
+    },
+    {
+     "seat": 1,
+     "opened": true,
+     "rack": [
+      "R1.0",
+      "Y9.0"
+     ]
+    },
+    {
+     "seat": 2,
+     "opened": false,
+     "rack": [
+      "K2.0",
+      "K7.0",
+      "JK.1",
+      "Y13.0"
+     ]
+    }
+   ],
+   "closer": 0,
+   "closing_tile": "K9.1",
+   "atu_holder": null,
+   "double_hand": false,
+   "expect": [
+    100,
+    -15,
+    -100
+   ]
+  },
+  {
+   "id": "hand-rummy45-screenshot",
+   "note": "Seat 0: 75 on the table (the 1 in 12 13 1 scores 25) minus a 5 on the rack. Seat 1 closed: 45 + atu 50 + close 50",
+   "settings": {
+    "no_meld_penalty": 100,
+    "close_bonus": 50,
+    "joker_close_doubles": true
+   },
+   "formations": [
+    {
+     "id": "f1",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R6.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "Y6.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K6.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f2",
+     "kind": "run",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "Y12.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "Y13.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "Y1.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f3",
+     "kind": "set",
+     "owner": 0,
+     "tiles": [
+      {
+       "tile": "R2.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "B2.0",
+       "as": null,
+       "by": 0
+      },
+      {
+       "tile": "K2.0",
+       "as": null,
+       "by": 0
+      }
+     ]
+    },
+    {
+     "id": "f4",
+     "kind": "run",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "K7.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "K8.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "K9.0",
+       "as": null,
+       "by": 1
+      }
+     ]
+    },
+    {
+     "id": "f5",
+     "kind": "set",
+     "owner": 1,
+     "tiles": [
+      {
+       "tile": "R11.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "K11.0",
+       "as": null,
+       "by": 1
+      },
+      {
+       "tile": "B11.0",
+       "as": null,
+       "by": 1
+      }
+     ]
+    }
+   ],
+   "players": [
+    {
+     "seat": 0,
+     "opened": true,
+     "rack": [
+      "B5.0"
+     ]
+    },
+    {
+     "seat": 1,
+     "opened": true,
+     "rack": []
+    }
+   ],
+   "closer": 1,
+   "closing_tile": "R4.1",
+   "atu_holder": 1,
+   "double_hand": false,
+   "expect": [
+    70,
+    145
+   ]
+  }
+ ]
+}

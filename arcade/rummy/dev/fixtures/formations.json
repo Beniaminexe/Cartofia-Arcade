@@ -1,0 +1,1250 @@
+{
+ "about": "validate_formation(tiles, jokers). RULES.md §1, §2. The browser validator must pass these too.",
+ "cases": [
+  {
+   "id": "fm-set-3",
+   "note": "Three of a number, stored R Y B K",
+   "tiles": [
+    "B7.1",
+    "R7.0",
+    "Y7.0"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "B7.1",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-set-4",
+   "note": "Four of a number",
+   "tiles": [
+    "K7.0",
+    "B7.0",
+    "R7.1",
+    "Y7.0"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.1",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "B7.0",
+      "as": null
+     },
+     {
+      "tile": "K7.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-set-joker",
+   "note": "A joker stands for the number",
+   "tiles": [
+    "R9.0",
+    "JK.1",
+    "K9.0"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R9.0",
+      "as": null
+     },
+     {
+      "tile": "K9.0",
+      "as": null
+     },
+     {
+      "tile": "JK.1",
+      "as": "9"
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-set-two-jokers",
+   "note": "Two jokers can never share a set",
+   "tiles": [
+    "R9.0",
+    "B9.0",
+    "JK.0",
+    "JK.1"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-set-joker-map-ok",
+   "note": "Map with the right number; colour ignored",
+   "tiles": [
+    "R7.0",
+    "Y7.0",
+    "JK.0"
+   ],
+   "jokers": {
+    "JK.0": "K7"
+   },
+   "expect": {
+    "ok": true,
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "Y7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "7"
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-set-joker-map-wrong-number",
+   "note": "Map naming another number",
+   "tiles": [
+    "R7.0",
+    "Y7.0",
+    "JK.0"
+   ],
+   "jokers": {
+    "JK.0": "K8"
+   },
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-set-five",
+   "note": "Sets stop at 4",
+   "tiles": [
+    "R7.0",
+    "Y7.0",
+    "B7.0",
+    "K7.0",
+    "JK.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-set-dup-colour",
+   "note": "Same colour twice",
+   "tiles": [
+    "R7.0",
+    "R7.1",
+    "Y7.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-set-ones",
+   "note": "A set of 1s",
+   "tiles": [
+    "Y1.0",
+    "R1.1",
+    "B1.0"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "set",
+    "tiles": [
+     {
+      "tile": "R1.1",
+      "as": null
+     },
+     {
+      "tile": "Y1.0",
+      "as": null
+     },
+     {
+      "tile": "B1.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-set-mixed",
+   "note": "Numbers differ and colours differ",
+   "tiles": [
+    "R7.0",
+    "Y7.0",
+    "B8.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-two-tiles",
+   "note": "Too short",
+   "tiles": [
+    "R7.0",
+    "Y7.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-run-3",
+   "note": "Plain run",
+   "tiles": [
+    "R5.0",
+    "R6.0",
+    "R7.1"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.1",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-run-unsorted",
+   "note": "Input order doesn't matter",
+   "tiles": [
+    "B9.0",
+    "B7.0",
+    "B8.1",
+    "B10.0"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "B7.0",
+      "as": null
+     },
+     {
+      "tile": "B8.1",
+      "as": null
+     },
+     {
+      "tile": "B9.0",
+      "as": null
+     },
+     {
+      "tile": "B10.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-run-one-low",
+   "note": "1 below a 2",
+   "tiles": [
+    "K2.0",
+    "K1.0",
+    "K3.0"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "K1.0",
+      "as": null
+     },
+     {
+      "tile": "K2.0",
+      "as": null
+     },
+     {
+      "tile": "K3.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-run-one-high",
+   "note": "1 above a 13",
+   "tiles": [
+    "Y1.0",
+    "Y12.0",
+    "Y13.1"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "Y12.0",
+      "as": null
+     },
+     {
+      "tile": "Y13.1",
+      "as": null
+     },
+     {
+      "tile": "Y1.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-run-wrap",
+   "note": "13 1 2 is never a run",
+   "tiles": [
+    "Y13.0",
+    "Y1.0",
+    "Y2.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-run-mixed-colour",
+   "note": "Colours must match",
+   "tiles": [
+    "R5.0",
+    "R6.0",
+    "B7.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-run-gap",
+   "note": "Gap with no joker",
+   "tiles": [
+    "R5.0",
+    "R6.0",
+    "R8.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-run-dup-face",
+   "note": "The same face twice",
+   "tiles": [
+    "R5.0",
+    "R5.1",
+    "R6.0",
+    "R7.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-run-full-low",
+   "note": "1 to 13",
+   "tiles": [
+    "R1.0",
+    "R2.0",
+    "R3.0",
+    "R4.0",
+    "R5.0",
+    "R6.0",
+    "R7.0",
+    "R8.0",
+    "R9.0",
+    "R10.0",
+    "R11.0",
+    "R12.0",
+    "R13.0"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R1.0",
+      "as": null
+     },
+     {
+      "tile": "R2.0",
+      "as": null
+     },
+     {
+      "tile": "R3.0",
+      "as": null
+     },
+     {
+      "tile": "R4.0",
+      "as": null
+     },
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "R8.0",
+      "as": null
+     },
+     {
+      "tile": "R9.0",
+      "as": null
+     },
+     {
+      "tile": "R10.0",
+      "as": null
+     },
+     {
+      "tile": "R11.0",
+      "as": null
+     },
+     {
+      "tile": "R12.0",
+      "as": null
+     },
+     {
+      "tile": "R13.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-run-full-either",
+   "note": "2 to 13 plus a 1: the 1 could be low or high, so it is low",
+   "tiles": [
+    "R13.0",
+    "R12.0",
+    "R11.0",
+    "R10.0",
+    "R9.0",
+    "R8.0",
+    "R7.0",
+    "R6.0",
+    "R5.0",
+    "R4.0",
+    "R3.0",
+    "R2.0",
+    "R1.0"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R1.0",
+      "as": null
+     },
+     {
+      "tile": "R2.0",
+      "as": null
+     },
+     {
+      "tile": "R3.0",
+      "as": null
+     },
+     {
+      "tile": "R4.0",
+      "as": null
+     },
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "R8.0",
+      "as": null
+     },
+     {
+      "tile": "R9.0",
+      "as": null
+     },
+     {
+      "tile": "R10.0",
+      "as": null
+     },
+     {
+      "tile": "R11.0",
+      "as": null
+     },
+     {
+      "tile": "R12.0",
+      "as": null
+     },
+     {
+      "tile": "R13.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-run-both-ones",
+   "note": "A low 1 and a high 1 in one run",
+   "tiles": [
+    "R1.0",
+    "R1.1",
+    "R2.0",
+    "R3.0",
+    "R4.0",
+    "R5.0",
+    "R6.0",
+    "R7.0",
+    "R8.0",
+    "R9.0",
+    "R10.0",
+    "R11.0",
+    "R12.0",
+    "R13.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-run-14-joker",
+   "note": "Longer than 13",
+   "tiles": [
+    "R1.0",
+    "R2.0",
+    "R3.0",
+    "R4.0",
+    "R5.0",
+    "R6.0",
+    "R7.0",
+    "R8.0",
+    "R9.0",
+    "R10.0",
+    "R11.0",
+    "R12.0",
+    "R13.0",
+    "JK.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-joker-gap",
+   "note": "Joker fills the only gap",
+   "tiles": [
+    "R5.0",
+    "R7.0",
+    "JK.0"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R6"
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-joker-end-ambiguous",
+   "note": "R5 R6 JK could be R4 or R7",
+   "tiles": [
+    "R5.0",
+    "R6.0",
+    "JK.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "joker_ambiguous"
+   }
+  },
+  {
+   "id": "fm-joker-map-high",
+   "note": "Map picks the high end",
+   "tiles": [
+    "R5.0",
+    "R6.0",
+    "JK.0"
+   ],
+   "jokers": {
+    "JK.0": "R7"
+   },
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R7"
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-joker-map-low",
+   "note": "Map picks the low end",
+   "tiles": [
+    "R5.0",
+    "R6.0",
+    "JK.0"
+   ],
+   "jokers": {
+    "JK.0": "R4"
+   },
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "JK.0",
+      "as": "R4"
+     },
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-joker-map-impossible",
+   "note": "Map names a face that can't fit",
+   "tiles": [
+    "R5.0",
+    "R6.0",
+    "JK.0"
+   ],
+   "jokers": {
+    "JK.0": "R9"
+   },
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-joker-map-wrong-colour",
+   "note": "Right number, wrong colour",
+   "tiles": [
+    "R5.0",
+    "R6.0",
+    "JK.0"
+   ],
+   "jokers": {
+    "JK.0": "B7"
+   },
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-joker-after-low-one",
+   "note": "Nothing below a 1, so the joker is 3",
+   "tiles": [
+    "Y1.0",
+    "Y2.0",
+    "JK.1"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "Y1.0",
+      "as": null
+     },
+     {
+      "tile": "Y2.0",
+      "as": null
+     },
+     {
+      "tile": "JK.1",
+      "as": "Y3"
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-joker-12-13",
+   "note": "B12 B13 JK: the joker could be B11 or a high 1",
+   "tiles": [
+    "B12.0",
+    "B13.0",
+    "JK.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "joker_ambiguous"
+   }
+  },
+  {
+   "id": "fm-joker-12-13-map-one",
+   "note": "Joker as a high 1",
+   "tiles": [
+    "B12.0",
+    "B13.0",
+    "JK.0"
+   ],
+   "jokers": {
+    "JK.0": "B1"
+   },
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "B12.0",
+      "as": null
+     },
+     {
+      "tile": "B13.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "B1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-joker-13-1",
+   "note": "K13 K1 JK: only K12 fits",
+   "tiles": [
+    "K13.0",
+    "K1.0",
+    "JK.0"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "JK.0",
+      "as": "K12"
+     },
+     {
+      "tile": "K13.0",
+      "as": null
+     },
+     {
+      "tile": "K1.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-joker-ratio-4",
+   "note": "4 tiles, 2 jokers: not enough numbered tiles",
+   "tiles": [
+    "R3.0",
+    "R6.0",
+    "JK.0",
+    "JK.1"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-joker-4-tiles-ambiguous",
+   "note": "4 tiles, 1 joker is fine but this one is open at both ends",
+   "tiles": [
+    "R5.0",
+    "R6.0",
+    "R7.0",
+    "JK.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "joker_ambiguous"
+   }
+  },
+  {
+   "id": "fm-joker-4-tiles-map",
+   "note": "Same with a map",
+   "tiles": [
+    "R5.0",
+    "R6.0",
+    "R7.0",
+    "JK.0"
+   ],
+   "jokers": {
+    "JK.0": "R8"
+   },
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R8"
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-two-jokers-six",
+   "note": "6 tiles, 2 jokers in the gaps; JK.0 takes the lower gap",
+   "tiles": [
+    "R3.0",
+    "R4.0",
+    "R7.0",
+    "R8.0",
+    "JK.1",
+    "JK.0"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R3.0",
+      "as": null
+     },
+     {
+      "tile": "R4.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R5"
+     },
+     {
+      "tile": "JK.1",
+      "as": "R6"
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "R8.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-two-jokers-six-map",
+   "note": "A map beats ID order",
+   "tiles": [
+    "R3.0",
+    "R4.0",
+    "R7.0",
+    "R8.0",
+    "JK.1",
+    "JK.0"
+   ],
+   "jokers": {
+    "JK.0": "R6",
+    "JK.1": "R5"
+   },
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R3.0",
+      "as": null
+     },
+     {
+      "tile": "R4.0",
+      "as": null
+     },
+     {
+      "tile": "JK.1",
+      "as": "R5"
+     },
+     {
+      "tile": "JK.0",
+      "as": "R6"
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "R8.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-one-numbered-two-jokers",
+   "note": "Never a formation",
+   "tiles": [
+    "R5.0",
+    "JK.0",
+    "JK.1"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_formation"
+   }
+  },
+  {
+   "id": "fm-joker-13-long",
+   "note": "1, 3 to 13 and a joker: the joker is 2 either way, and the 1 stays low",
+   "tiles": [
+    "R1.0",
+    "R3.0",
+    "R4.0",
+    "R5.0",
+    "R6.0",
+    "R7.0",
+    "R8.0",
+    "R9.0",
+    "R10.0",
+    "R11.0",
+    "R12.0",
+    "R13.0",
+    "JK.0"
+   ],
+   "expect": {
+    "ok": true,
+    "kind": "run",
+    "tiles": [
+     {
+      "tile": "R1.0",
+      "as": null
+     },
+     {
+      "tile": "JK.0",
+      "as": "R2"
+     },
+     {
+      "tile": "R3.0",
+      "as": null
+     },
+     {
+      "tile": "R4.0",
+      "as": null
+     },
+     {
+      "tile": "R5.0",
+      "as": null
+     },
+     {
+      "tile": "R6.0",
+      "as": null
+     },
+     {
+      "tile": "R7.0",
+      "as": null
+     },
+     {
+      "tile": "R8.0",
+      "as": null
+     },
+     {
+      "tile": "R9.0",
+      "as": null
+     },
+     {
+      "tile": "R10.0",
+      "as": null
+     },
+     {
+      "tile": "R11.0",
+      "as": null
+     },
+     {
+      "tile": "R12.0",
+      "as": null
+     },
+     {
+      "tile": "R13.0",
+      "as": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "fm-bad-colour",
+   "note": "Colours are R Y B K",
+   "tiles": [
+    "G7.0",
+    "R7.0",
+    "Y7.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "fm-bad-lower",
+   "note": "Upper case only",
+   "tiles": [
+    "r7.0",
+    "Y7.0",
+    "B7.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "fm-bad-14",
+   "note": "Numbers stop at 13",
+   "tiles": [
+    "R14.0",
+    "Y14.0",
+    "B14.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "fm-bad-zero",
+   "note": "No zero",
+   "tiles": [
+    "R0.0",
+    "Y0.0",
+    "B0.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "fm-bad-copy",
+   "note": "Copies are 0 and 1",
+   "tiles": [
+    "R7.2",
+    "Y7.0",
+    "B7.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "fm-bad-leading-zero",
+   "note": "No leading zero",
+   "tiles": [
+    "R07.0",
+    "Y7.0",
+    "B7.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "fm-bad-joker-id",
+   "note": "Joker needs its copy",
+   "tiles": [
+    "R7.0",
+    "Y7.0",
+    "JK"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "fm-dup-id",
+   "note": "Same tile twice",
+   "tiles": [
+    "R7.0",
+    "R7.0",
+    "Y7.0"
+   ],
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "fm-empty",
+   "note": "No tiles",
+   "tiles": [],
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "fm-map-extra-key",
+   "note": "Map names a tile not in the formation",
+   "tiles": [
+    "R5.0",
+    "R6.0",
+    "JK.0"
+   ],
+   "jokers": {
+    "JK.0": "R7",
+    "JK.1": "R4"
+   },
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "fm-map-missing-key",
+   "note": "Map must name every joker",
+   "tiles": [
+    "R3.0",
+    "R4.0",
+    "R7.0",
+    "R8.0",
+    "JK.0",
+    "JK.1"
+   ],
+   "jokers": {
+    "JK.0": "R5"
+   },
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "fm-map-bad-face",
+   "note": "Map values are faces like R7",
+   "tiles": [
+    "R5.0",
+    "R6.0",
+    "JK.0"
+   ],
+   "jokers": {
+    "JK.0": "R14"
+   },
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  },
+  {
+   "id": "fm-map-no-jokers",
+   "note": "A map with no joker",
+   "tiles": [
+    "R5.0",
+    "R6.0",
+    "R7.0"
+   ],
+   "jokers": {
+    "JK.0": "R8"
+   },
+   "expect": {
+    "ok": false,
+    "error": "bad_request"
+   }
+  }
+ ]
+}

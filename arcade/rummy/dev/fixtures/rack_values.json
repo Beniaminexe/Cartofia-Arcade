@@ -1,0 +1,35 @@
+{
+ "about": "Points for a tile left on a rack at the end of a hand. RULES.md §3.",
+ "cases": [
+  {
+   "id": "rack-R1.0",
+   "tile": "R1.0",
+   "expect": 25
+  },
+  {
+   "id": "rack-K9.1",
+   "tile": "K9.1",
+   "expect": 5
+  },
+  {
+   "id": "rack-B2.0",
+   "tile": "B2.0",
+   "expect": 5
+  },
+  {
+   "id": "rack-B10.0",
+   "tile": "B10.0",
+   "expect": 10
+  },
+  {
+   "id": "rack-Y13.1",
+   "tile": "Y13.1",
+   "expect": 10
+  },
+  {
+   "id": "rack-JK.0",
+   "tile": "JK.0",
+   "expect": 50
+  }
+ ]
+}
