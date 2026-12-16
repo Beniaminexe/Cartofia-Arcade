@@ -187,8 +187,32 @@ const RummyRack = (() => {
       drag.hover = el;
       drag.targets?.hover?.(el);
     }
+    // A grown rack (#23) shows two or three shelves at a time and scrolls: holding a tile near
+    // its top or bottom edge scrolls it, so any slot can be reached in one drag.
+    function edge() {
+      if (!drag?.ghost || !drag.at) return;
+      const rack = root.querySelector('.rt-rack.rt-tall');
+      let step = 0;
+      if (rack) {
+        const r = rack.getBoundingClientRect(), { x, y } = drag.at, band = 30;
+        if (x >= r.left && x <= r.right) {
+          if (y < r.top + band && y > r.top - 2 * band) step = -Math.ceil((r.top + band - y) / 6);
+          else if (y > r.bottom - band && y < r.bottom + 2 * band) step = Math.ceil((y - r.bottom + band) / 6);
+        }
+        if (step) {
+          const before = rack.scrollTop;
+          rack.scrollTop += Math.max(-14, Math.min(14, step));
+          if (rack.scrollTop !== before) {
+            const over = document.elementFromPoint(x, y)?.closest('.rt-glow');
+            hover(over?.matches('.rt-slot') ? over : null);
+          } else step = 0;
+        }
+      }
+      drag.frame = step ? requestAnimationFrame(edge) : 0;
+    }
     function clear() {
       if (!drag) return;
+      if (drag.frame) cancelAnimationFrame(drag.frame);
       hover(null);
       drag.targets?.forEach((_, el) => el.classList.remove('rt-glow'));
       drag.ghost?.remove();
@@ -226,8 +250,10 @@ const RummyRack = (() => {
       }
       drag.ghost.style.left = e.clientX + 'px';
       drag.ghost.style.top = e.clientY + 'px';
+      drag.at = { x: e.clientX, y: e.clientY };
       const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.rt-glow');
       hover(over?.matches('.rt-slot') ? over : null);
+      if (!drag.frame) edge();
     });
     root.addEventListener('pointerup', e => {
       if (!drag || drag.pointer !== e.pointerId) return;

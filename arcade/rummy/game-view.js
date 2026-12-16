@@ -594,19 +594,37 @@ window.RummyView = (() => {
       history.scrollLeft += delta * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? history.clientWidth : 1);
       review();
     }, { passive: false });
+    // Mouse drag-to-scroll. Capture only once the pointer has moved: capturing on press sends
+    // the click to the row, so a glowing tile in a scrolled row could never be tapped (1b, OUTBOX 47).
+    let scrolled = false;
     row.addEventListener('pointerdown', e => {
       if (!end() || !e.isPrimary || e.button !== 0 || e.target.closest('[data-drag]')) return;
       manual = true;
+      scrolled = false;
       if (e.pointerType === 'touch') return; // Native horizontal swipe and momentum.
-      drag = { pointer: e.pointerId, x: e.clientX, left: history.scrollLeft };
-      row.setPointerCapture(e.pointerId);
+      drag = { pointer: e.pointerId, x: e.clientX, left: history.scrollLeft, moved: false };
     });
     row.addEventListener('pointermove', e => {
       if (drag?.pointer !== e.pointerId) return;
+      if (!drag.moved) {
+        if (Math.abs(e.clientX - drag.x) < 5) return;
+        drag.moved = scrolled = true;
+        row.setPointerCapture(e.pointerId);
+      }
       history.scrollLeft = drag.left + drag.x - e.clientX;
       review();
     });
-    row.addEventListener('lostpointercapture', () => { drag = null; });
+    const release = e => { if (drag?.pointer === e.pointerId) drag = null; };
+    row.addEventListener('pointerup', release);
+    row.addEventListener('pointercancel', release);
+    row.addEventListener('lostpointercapture', release);
+    // A drag that scrolled the strip is not a tap on the tile it started on.
+    row.addEventListener('click', e => {
+      if (!scrolled) return;
+      scrolled = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
   }
   function wall() {
     const el = button('', can('draw') && !pending ? () => draw() : null, 'rt-wall');
