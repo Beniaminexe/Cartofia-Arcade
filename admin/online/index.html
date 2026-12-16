@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0d0a1c">
+  <title>Who's online · Cartofia</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Cartofia">
+  <link rel="stylesheet" href="/assets/site.css?v=8">
+  <link rel="stylesheet" href="/assets/notifications.css?v=7">
+  <style>button.nav-avatar { appearance: none; -webkit-appearance: none; font: inherit; cursor: pointer; }</style>
+  <link rel="stylesheet" href="/arcade/rummy/fonts.css">
+  <link rel="stylesheet" href="./online.css">
+  <script defer src="/assets/site.js?v=11"></script>
+  <script defer src="./online.js"></script>
+</head>
+<body>
+  <header class="nav" id="nav">
+    <a class="nav-brand" href="/">
+      <svg viewBox="0 0 24 24" fill="none" width="22" height="22" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1.5" fill="currentColor" opacity="0.55"/>
+        <rect x="14" y="3" width="7" height="7" rx="1.5" fill="currentColor"/>
+        <rect x="3" y="14" width="7" height="7" rx="1.5" fill="currentColor"/>
+        <rect x="14" y="14" width="7" height="7" rx="1.5" fill="currentColor" opacity="0.55"/>
+      </svg>
+      Cartofia
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="/">Home</a>
+      <a href="/arcade/">Arcade</a>
+      <a href="/minecraft/">Minecraft</a>
+      <a href="/forum/">Forum</a>
+      <a href="/#tab-messages" class="has-soon">Messages<span class="nav-soon-pill">soon</span></a>
+    </nav>
+    <div class="nav-right">
+      <div class="account-menu" data-account-menu>
+        <button class="nav-avatar" type="button" aria-haspopup="menu" aria-expanded="false" data-account-toggle>CA</button>
+        <div class="account-dropdown hidden" data-account-dropdown role="menu">
+          <a class="account-item" href="/account/" role="menuitem">Open Account</a>
+        </div>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <div id="message" role="status">Checking access…</div>
+    <div id="dashboard" hidden>
+      <div class="dash-head">
+        <span class="admin">Admin</span>
+        <span class="live">Live</span>
+      </div>
+      <div class="intro">
+        <div>
+          <h1>Who’s online</h1>
+          <p>Visitors seen in the last 3 minutes</p>
+        </div>
+        <div class="update">
+          <span id="updated"></span>
+          <button id="refresh" aria-label="Refresh now" title="Refresh now">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-.6 6M20 4v6h-6"/></svg>
+          </button>
+        </div>
+      </div>
+      <dl class="totals">
+        <div>
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Online</dt>
+          <dd id="total"></dd>
+        </div>
+        <div>
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3.5"/><path d="M2 20v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1m-1-10 2 2 5-5"/></svg>Signed in</dt>
+          <dd id="signed_in"></dd>
+        </div>
+        <div>
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V11a8 8 0 1 1 16 0v10l-4-3-4 3-4-3zM9 10v2m6-2v2"/></svg>Guests</dt>
+          <dd id="guests"></dd>
+        </div>
+      </dl>
+      <div class="columns">
+        <section>
+          <h2>People</h2>
+          <table>
+            <thead><tr><th>Name</th><th>Page</th><th>Last seen</th><th>Online for</th></tr></thead>
+            <tbody id="people"></tbody>
+          </table>
+        </section>
+        <section>
+          <h2>Live rooms</h2>
+          <div id="games"></div>
+        </section>
+      </div>
+      <footer>Updates every 10 seconds while this tab is visible.</footer>
+    </div>
+  </main>
+</body>
+</html>
