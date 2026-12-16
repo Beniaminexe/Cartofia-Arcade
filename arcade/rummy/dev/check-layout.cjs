@@ -146,18 +146,90 @@ async function socialInteractions(page) {
   assert.ok(await run('document.querySelector(".rt-chat") && !document.querySelector("[data-social-target], .rt-emotes")'));
 }
 
-async function drag(page, from, to) {
+async function drag(page, from, to, offsetX = 0) {
   const point = selector => page.evaluate(`(() => {
     const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
     return { x: r.x + r.width/2, y: r.y + r.height/2 };
   })()`);
   const start = await point(from), end = await point(to);
+  end.x += offsetX;
   const mouse = (type, at, buttons) => page.call('Input.dispatchMouseEvent',
     { type, ...at, button: 'left', buttons, clickCount: 1 });
   await mouse('mousePressed', start, 1);
   await mouse('mouseMoved', { x: start.x + 9, y: start.y }, 1);
   await mouse('mouseMoved', end, 1);
   await mouse('mouseReleased', end, 0);
+}
+
+async function longDiscards(page, width) {
+  const run = page.evaluate;
+  const read = expr => run('((h) => ' + expr + ')(document.querySelector(".rt-history"))');
+  const checkTop = async () => {
+    assert.ok(await run(`(() => {
+      const row = document.querySelector('.rt-discards');
+      const box = row.getBoundingClientRect();
+      const last = row.lastElementChild;
+      const r = last.getBoundingClientRect();
+      const img = last.querySelector('img').getBoundingClientRect();
+      const first = row.querySelector('img').getBoundingClientRect();
+      return row.querySelectorAll('img').length >= 30 && r.left >= box.left && r.right <= box.right &&
+        r.top >= box.top && r.bottom <= box.bottom && img.width >= 22 && first.width === img.width &&
+        row.querySelector('.rt-history').getBoundingClientRect().right <= r.left &&
+        last.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    })()`), 'Newest discard must be fully visible and reachable at ' + width);
+  };
+  const append = tiles => run(`(async () => {
+    const {view} = RummyDemo.scenario('long-discards');
+    const additions = ${JSON.stringify(tiles)};
+    for (const id of additions) view.state.discard_row.push({ tile: id, by: 1, dead: false });
+    view.seq += additions.length;
+    await RummyView.render(view, [{ type: 'discarded', tile: additions.at(-1), seat: 1 }]);
+  })()`);
+  await checkTop();
+  const end = await read('h.scrollWidth - h.clientWidth');
+  assert.ok(end > 100 && await read('h.matches("[data-left]:not([data-right])")'));
+  const wheel = (deltaX, deltaY) => read(`h.dispatchEvent(new WheelEvent('wheel', {
+    deltaX: ${deltaX}, deltaY: ${deltaY}, bubbles: true, cancelable: true
+  }))`);
+  await wheel(0, -60);
+  await page.wait('document.querySelector(".rt-history[data-left][data-right]")');
+  assert.equal(await read('h.scrollLeft'), end - 60);
+  await wheel(-end, 0);
+  await page.wait('document.querySelector(".rt-history[data-right]:not([data-left])")');
+  await drag(page, '.rt-history', '.rt-history', -65);
+  const left = await read('h.scrollLeft');
+  assert.ok(left > 0 && left < end, 'Dragging discard history should scroll it');
+  await checkTop();
+  if (validator) {
+    await drag(page, '.rt-take', '[data-slot="1"]');
+    assert.equal(await run('document.querySelector(\'[data-slot="1"] img\')?.dataset.tile'), 'K10.0');
+    await page.click('.rt-actions .secondary');
+    assert.equal(await read('h.scrollLeft'), left);
+    await drag(page, '.rt-take', '[data-form="f1"]');
+    assert.deepEqual(await run('RummyDemo.intents.pop()'), {type:'take', tile:'K10.0', use:{add:{meld:'f1'}}});
+  }
+  await append(['R9.1']);
+  assert.equal(await read('h.scrollLeft'), left, 'New discards should respect recent manual scrolling');
+  await checkTop();
+  if (width === 1440) {
+    await run('new Promise(resolve => setTimeout(resolve, 4100))');
+    await append(['R9.1','K4.1']);
+    await page.wait('document.querySelector(".rt-history[data-left]:not([data-right])")');
+    await checkTop();
+  } else {
+    const { x, y } = await read('h.getBoundingClientRect().toJSON()');
+    await page.call('Emulation.setTouchEmulationEnabled', { enabled: true });
+    const swipe = (type, dx) => page.call('Input.dispatchTouchEvent', {
+      type, touchPoints: dx == null ? [] : [{ x: x + dx, y: y + 18 }],
+    });
+    await swipe('touchStart', 50);
+    await swipe('touchMove', 95);
+    await swipe('touchMove', 175);
+    await swipe('touchEnd');
+    await page.wait('document.querySelector(".rt-history[data-right]:not([data-left])")');
+    await page.call('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await checkTop();
+  }
 }
 
 async function interactions(page) {
@@ -291,6 +363,7 @@ async function main() {
           }
           writeFileSync(join(shots, file + '.png'), Buffer.from(await page.screenshot(), 'base64'));
           count++;
+          if (key === 'long-discards') await longDiscards(page, width);
           if (key === 'social') await socialInteractions(page);
           if (event) await page.evaluate('window.complete');
         }

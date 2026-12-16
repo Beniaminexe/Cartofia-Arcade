@@ -6,6 +6,8 @@ window.RummyView = (() => {
   let view, state, me, layout, root, timer, cancelDrag, newTile, preferred;
   let emit = () => {}, queue = Promise.resolve();
   let selected = [], staged = [], pending, groups, single, chooser, coach = -1;
+  let reviewUntil = 0, historyWidth;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const player = i => view.seats?.[i] || state.players[i];
   const name = i => i === view.you_seat ? 'You' : player(i)?.name || 'Player ' + (i + 1);
   const can = type => !!rules() && view.you?.legal_actions?.some(action => action.type === type);
@@ -179,6 +181,9 @@ window.RummyView = (() => {
       if (jokers) body.jokers = jokers;
       use('add', body);
     };
+    return addAction(formation, id, add);
+  }
+  function addAction(formation, id, add) {
     const result = rules().validateAdd(formation, id);
     if (result.ok) return () => add();
     if (result.error === 'joker_ambiguous') {
@@ -216,6 +221,17 @@ window.RummyView = (() => {
     const kind = source.dataset.drag;
     if (kind === 'wall' || kind === 'take') {
       slots(kind === 'wall' ? draw : take);
+      if (kind === 'take' && me.opened && can('take')) {
+        const tile = top().tile;
+        for (const [el, formation] of actions.forms) {
+          const add = addAction(formation, tile, jokers => {
+            const body = { meld: formation.id };
+            if (jokers) body.jokers = jokers;
+            send({ type: 'take', tile, use: { add: body } });
+          });
+          if (add) out.set(el, add);
+        }
+      }
     } else if (kind === 'staged') {
       out.set(find('.rt-rack'), () => unstage(Number(source.dataset.stage)));
     } else {
@@ -373,6 +389,9 @@ window.RummyView = (() => {
   function discards() {
     const row = box('rt-discards');
     row.setAttribute('aria-label', 'Discard row');
+    // Keep the top discard outside the scrollport so it is always a drag source.
+    const history = box('rt-history');
+    row.append(history);
     for (const entry of state.discard_row) {
       const takeable = entry === top() && can('take') && !pending && !entry.dead;
       const el = takeable ? button('', () => take(), 'rt-take') : span('', 'rt-discard');
@@ -381,9 +400,67 @@ window.RummyView = (() => {
       if (entry.dead) el.classList.add('dead');
       if (takeable) { el.dataset.drag = 'take'; el.append(span('Take')); }
       if (entry.tile === held()) el.classList.add('reserved');
-      row.append(el);
+      (entry === top() ? row : history).append(el);
     }
     return row;
+  }
+  function discardEdges(history) {
+    const end = history.scrollWidth - history.clientWidth;
+    history.toggleAttribute('data-left', history.scrollLeft > 1);
+    history.toggleAttribute('data-right', history.scrollLeft < end - 1);
+  }
+  const discardResize = new ResizeObserver(([{ target }]) => {
+    if (!target.isConnected || target.clientWidth === historyWidth) return;
+    historyWidth = target.clientWidth;
+    if (!reviewUntil) target.scrollLeft = target.scrollWidth;
+    discardEdges(target);
+  });
+  function scrollDiscards(previous, landed) {
+    const history = find('.rt-history');
+    const row = history.parentElement;
+    const end = () => history.scrollWidth - history.clientWidth;
+    historyWidth = history.clientWidth;
+    if (previous == null || !end() || (landed && performance.now() >= reviewUntil)) reviewUntil = 0;
+    history.scrollLeft = previous ?? end();
+    if (!reviewUntil) {
+      history.scrollTo({ left: end(), behavior: landed && !reduced.matches ? 'smooth' : 'instant' });
+    }
+    discardEdges(history);
+    discardResize.disconnect();
+    discardResize.observe(history);
+
+    let manual = false, drag;
+    function review() {
+      manual = true;
+      reviewUntil = history.scrollLeft < end() - 1 ? performance.now() + 4000 : 0;
+    }
+    history.addEventListener('scroll', () => {
+      if (!history.isConnected) return;
+      if (manual) review();
+      discardEdges(history);
+    });
+    history.addEventListener('keydown', () => { manual = true; });
+    row.addEventListener('wheel', e => {
+      if (e.ctrlKey || !end()) return;
+      const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (!delta) return;
+      e.preventDefault();
+      history.scrollLeft += delta * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? history.clientWidth : 1);
+      review();
+    }, { passive: false });
+    row.addEventListener('pointerdown', e => {
+      if (!end() || !e.isPrimary || e.button !== 0 || e.target.closest('[data-drag]')) return;
+      manual = true;
+      if (e.pointerType === 'touch') return; // Native horizontal swipe and momentum.
+      drag = { pointer: e.pointerId, x: e.clientX, left: history.scrollLeft };
+      row.setPointerCapture(e.pointerId);
+    });
+    row.addEventListener('pointermove', e => {
+      if (drag?.pointer !== e.pointerId) return;
+      history.scrollLeft = drag.left + drag.x - e.clientX;
+      review();
+    });
+    row.addEventListener('lostpointercapture', () => { drag = null; });
   }
   function wall() {
     const el = button('', can('draw') && !pending ? () => draw() : null, 'rt-wall');
@@ -480,8 +557,9 @@ window.RummyView = (() => {
     }
     return tabs;
   }
-  function paint() {
+  function paint(landed = false) {
     cancelDrag?.();
+    const previous = find('.rt-history')?.scrollLeft;
     const surface = box('rt-board');
     const rack = box('rt-rack');
     groups = layout.groups(staged, me?.opened);
@@ -512,8 +590,7 @@ window.RummyView = (() => {
     const old = find('.rt-table');
     if (old) old.replaceWith(table);
     else root.prepend(table);
-    const strip = find('.rt-discards');
-    strip.scrollLeft = strip.scrollWidth;
+    scrollDiscards(previous, landed);
     clock();
     if (coach >= 0) showCoach();
   }
@@ -713,6 +790,8 @@ window.RummyView = (() => {
     await RummyTiles.ready;
     const before = RummyAnim.capture(root);
     const changed = !root?.isConnected || view?.match_id !== next.match_id || state?.hand !== next.state.hand;
+    const landed = !changed && (events.some(e => e.type === 'discarded') ||
+      next.state.discard_row.length > state.discard_row.length);
     const stale = changed || next.seq !== view?.seq || next.state.turn !== state?.turn || next.state.phase !== state?.phase;
     view = next;
     state = view.state;
@@ -733,7 +812,7 @@ window.RummyView = (() => {
       preferred = null;
       newTile = events.find(e => e.type === 'drew' && e.seat === view.you_seat)?.tile;
     }
-    paint();
+    paint(landed);
     clearInterval(timer);
     timer = setInterval(clock, 250);
     await RummyAnim.play(root, view, events, before);

@@ -2,7 +2,7 @@
 // There is no engine here. Emitted intents are displayed for inspection.
 window.RummyDemo = (() => {
   const names = ['first-discard','draw','opening','taken','joker','swap','opponent','atu','double',
-    'summary','close','podium','two-seats','six-seats','groups','close-tile','end-turn','lay','social'];
+    'summary','close','podium','two-seats','six-seats','groups','close-tile','end-turn','lay','long-discards','social'];
   const seats = ['Maya','Rob','Stefan','Alex','Cleo','Lou'].map((name, i) => ({
     name, seat: i, avatar: ['fries','tractor','sprout','crown','sack','wedge'][i], kind: i === 3 ? 'bot' : 'human',
   }));
@@ -37,10 +37,23 @@ window.RummyDemo = (() => {
     const small = RummyRack.portrait.matches;
     if (small) positions = [0,1,2,4,5,6,8,14,9,10,12,16,18,20,22];
     const mine = players[my];
-    if (['draw','taken','opponent','atu','double'].includes(key)) {
+    if (['draw','taken','opponent','atu','double','long-discards'].includes(key)) {
       state.phase = 'draw';
       rack.pop();
       actions = ['draw','take','resign'];
+    }
+    if (key === 'long-discards') {
+      mine.opened = true;
+      mine.hand_points = 45;
+      state.formations.push(...opening());
+      rack = rack.slice(6);
+      positions = positions.slice(6);
+      state.discard_row = ids('R4 B3 R5 R7 R8 Y7 K12 B6 Y9 K1 B4 Y4 R1 B10 K4 Y10 R9 B7 ' +
+        'Y2 K13 B12 Y5 R3 B13 K3.1 B9.1 R13.1 Y4.1 K7.1 B1 Y10.1 R6.1 K12.1 B3.1 Y7.1 K10')
+        .map((tile, i) => ({ tile, by: (i + my) % count, dead: i === 0 }));
+      state.turn = state.discard_row.length + 1;
+      state.first_player = my;
+      state.wall_count = 14;
     }
     if (['first-discard','double','atu'].includes(key)) {
       state.first_round = true;
