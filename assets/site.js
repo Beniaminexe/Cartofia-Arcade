@@ -273,6 +273,7 @@
               username: meData.user.username || meData.user.user_id || "",
               email:    meData.user.email || "",
               groups:   meData.user.groups || [],
+              is_admin: meData.user.is_admin === true,
             },
           };
         }
@@ -471,6 +472,7 @@
         try { localStorage.removeItem("cartofia_theme"); } catch (_) {}
         document.cookie = "access_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict; Secure";
         renderAccountDropdown(menu, { authenticated: false });
+        document.querySelectorAll(".nav-admin").forEach(function (link) { link.remove(); });
         setExpanded(button, dropdown, false);
         window.location.href = "/api/auth/logout";
       }
@@ -618,12 +620,34 @@
     });
   }
 
+  /* Admins get an Admin item, last in the top nav and the phone menu. The
+     server's /api/auth/me decides with the same check that locks
+     /api/admin/online; everyone else never gets the element at all. The
+     item is only a signpost: the page and its API keep their own lock. */
+  function addAdminLink(session) {
+    if (!session || !session.authenticated || !session.user || session.user.is_admin !== true) return;
+    const links = document.querySelector('header.nav .nav-links, .site-menu .nav-links, .nav-links');
+    if (!links || links.querySelector('.nav-admin')) return;
+    const admin = document.createElement('a');
+    admin.className = 'nav-admin';
+    admin.href = '/admin/online/';
+    admin.textContent = 'Admin';
+    if (location.pathname.startsWith('/admin/')) {
+      admin.classList.add('active');
+      admin.setAttribute('aria-current', 'page');
+      const current = document.querySelector('.site-menu-current');
+      if (current) current.textContent = 'Admin';
+    }
+    links.append(admin);
+  }
+
   function init() {
     initApp();
     renderSharedHeader();
     const menus = document.querySelectorAll("[data-account-menu]");
     menus.forEach(initAccountMenu);
     initMobileNav();
+    fetchSessionBundle().then(addAdminLink);
   }
 
   window.cartofiaSite = { openMenu: (opener) => openSiteMenu?.(opener) };
