@@ -258,7 +258,7 @@
 #cp-stats dd { margin: 0; font: 800 24px/1.25 var(--font-display); letter-spacing: -.03em; }
 #cp-stats dt { color: var(--dim); font-size: 13px; }
 #cp-stats dl div:nth-child(n+4) dd { font-size: 19px; color: var(--gold); }
-#cp-stats .cp-message::before { content: ""; width: 70px; height: 86px; background: url("art/pawns-v3/crew/sack.svg?v=baf0a56") center / contain no-repeat; }
+#cp-stats .cp-message::before { content: ""; width: 70px; height: 86px; background: url("art/pawns-v3/crew/sack.svg?v=d531c2f") center / contain no-repeat; }
 #leaderboard { --band: var(--gold); }
 .cp-tabs { display: flex; gap: 4px; margin: 10px 14px 0; }
 .cp-tabs + .cp-tabs { margin-top: 4px; border-bottom: 1px solid var(--edge); }
