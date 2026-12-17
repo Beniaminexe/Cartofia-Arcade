@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#100d20">
+  <title>Admin · Cartofia</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-title" content="Cartofia">
+  <link rel="stylesheet" href="/arcade/rummy/fonts.css">
+  <link rel="stylesheet" href="./dashboard.css">
+  <script defer src="/assets/site.js?v=13"></script>
+  <script defer src="./dashboard.js"></script>
+</head>
+<body>
+  <div id="gate" role="status">Checking access…</div>
+  <div id="dashboard" hidden>
+    <button id="shade" aria-label="Close menu" tabindex="-1"></button>
+    <aside id="side">
+      <div class="brand"><svg width="27" height="27" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <rect x="2" y="2" width="9" height="9" rx="2" opacity=".6"/><rect x="13" y="2" width="9" height="9" rx="2"/>
+        <rect x="2" y="13" width="9" height="9" rx="2"/><rect x="13" y="13" width="9" height="9" rx="2" opacity=".6"/>
+      </svg><span>Cartofia</span><button type="button" id="close-menu" aria-label="Close navigation">×</button></div>
+      <nav aria-label="Admin sections"></nav>
+      <div class="bottom"><a href="/" title="Back to site" id="back">Back to site</a><div id="identity"></div></div>
+    </aside>
+    <main>
+      <header>
+        <button id="menu" aria-label="Toggle navigation" aria-controls="side"></button>
+        <span class="crumb">Admin</span><span id="section"></span>
+        <span id="updated" role="status"></span>
+        <button id="refresh" aria-label="Refresh dashboard" title="Refresh"></button>
+      </header>
+      <article>
+        <div class="heading"><h1 tabindex="-1"></h1><div id="actions"></div></div>
+        <div id="feedback" role="status" hidden></div>
+        <div id="content"></div>
+      </article>
+    </main>
+    <dialog aria-labelledby="dialogTitle"><div class="row"><h2 id="dialogTitle"></h2><button id="close" aria-label="Close">×</button></div><div id="detail"></div></dialog>
+  </div>
+</body>
+</html>

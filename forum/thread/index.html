@@ -125,7 +125,7 @@
   </footer>
 
   <script src="/assets/theme.js?v=3"></script>
-  <script src="/assets/site.js?v=12"></script>
+  <script src="/assets/site.js?v=13"></script>
   <script src="/assets/notifications.js?v=4" defer></script>
   <script src="/forum/forum-md.js?v=1"></script>
   <script>
@@ -143,7 +143,7 @@
     const params = new URLSearchParams(location.search);
     const threadId = parseInt(params.get('id') || '0', 10);
 
-    let currentUser = null;         // { sub, groups: [...] }
+    let currentUser = null;         // { sub, canModerateForum }
     let currentThread = null;
     let lastPostId = 0;             // for pagination
     let categories = [];
@@ -163,9 +163,7 @@
       catch (_) { return null; }
     }
     function isAdmin() {
-      if (!currentUser) return false;
-      const groups = currentUser.groups || [];
-      return groups.includes('forum_admin') || groups.includes('authentik Admins');
+      return currentUser?.canModerateForum === true;
     }
     function canEdit(authorId) {
       return currentUser && (currentUser.sub === authorId || isAdmin());
@@ -575,7 +573,7 @@
         const d = await r.json();
         currentUser = {
           sub: (d.profile && d.profile.user_id) || null,
-          groups: d.groups || []
+          canModerateForum: d.can_moderate_forum
         };
       } catch (_) {}
     }

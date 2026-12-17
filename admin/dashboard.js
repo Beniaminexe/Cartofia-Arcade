@@ -1,0 +1,605 @@
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const paths = {
+    overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+    visitors:'M2 12h5l3-9 4 18 3-9h5',
+    users:'M3 21v-2a6 6 0 0 1 12 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4a4 4 0 0 1 0 7m1 3q4 1 4 6',
+    games:'M7 6h10q3 0 4 6l1 5q0 5-5 1l-2-2H9l-2 2q-5 4-5-1l1-5q1-6 4-6z M6 11h4m-2-2v4m7-1h.1m2-2h.1',
+    forum:'M3 4h18v13H9l-6 4z M8 9h8M8 13h5',
+    archive:'M3 4h18v5H3z M5 9v11h14V9 M10 13h4',
+    minecraft:'M12 2 2 7v10l10 5 10-5V7z M2 7l10 5 10-5M12 12v10',
+    settings:'M3 6h8m4 0h6M3 12h3m4 0h11M3 18h11m4 0h3 M11 4h4v4h-4zM6 10h4v4H6zM14 16h4v4h-4z',
+    audit:'M3 11a9 9 0 1 1 2 7M3 5v6h5m4-4v6l4 2',
+    back:'M10 5l-7 7 7 7M3 12h18', refresh:'M21 11a9 9 0 1 0-2 7M21 4v7h-7',
+    menu:'M3 5h18M3 12h18M3 19h18',
+  };
+  const sections = {overview:'Overview',visitors:'Visitors',users:'Users',games:'Games',forum:'Forum',
+    archive:'Archive',minecraft:'Minecraft',settings:'Site settings',audit:'Audit log'};
+  let auth, section, epoch = 0, timer, pending = false, busy = false;
+  const compact = matchMedia('(max-width:900px)');
+  const root = $('content');
+  function el(tag, cls, ...children) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    node.append(...children.filter(x => x !== undefined && x !== null && x !== false));
+    return node;
+  }
+  const div = (cls,...kids) => el('div',cls,...kids);
+  const small = text => el('small','',text);
+  const strong = text => el('strong','',text);
+  const empty = text => div('empty',text);
+  const chip = (text,warn=false) => el('span',warn?'chip warn':'chip',text);
+  const line = (...kids) => div('line',...kids);
+  const label = (text,field) => el('label','',text,field);
+  const nice = s => String(s ?? 'Unknown').replaceAll('_',' ').replace(/^./,x=>x.toUpperCase());
+  const count = n => Number(n).toLocaleString('en-GB');
+  const date = t => t ? new Date(t.replace(' ','T') + (/^[\d-]+[ T][\d:.]+$/.test(t)?'Z':'')).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}) : 'Never';
+  const duration = n => n == null ? 'Unrecorded' : n<60 ? Math.floor(n)+'s' : n<3600 ? Math.floor(n/60)+'m' : Math.floor(n/3600)+'h '+Math.floor(n/60%60)+'m';
+  function size(bytes) {
+    const i = Math.min(4,Math.floor(Math.log(Math.max(bytes,1))/Math.log(1024)));
+    return +(bytes/1024**i).toFixed(1)+' '+['B','KB','MB','GB','TB'][i];
+  }
+  function icon(key) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    node.setAttribute('viewBox','0 0 24 24');
+    node.setAttribute('aria-hidden','true');
+    node.innerHTML = '<path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="'+paths[key]+'"/>';
+    return node;
+  }
+  function link(title,url,cls='') {
+    const a = el('a',cls,title);
+    a.href = url;
+    return a;
+  }
+  function btn(text,fn,cls='') {
+    const b = el('button',cls,text);
+    b.type = 'button';
+    b.onclick = () => run(fn);
+    return b;
+  }
+  function select(options, value, name) {
+    const box = el('select');
+    box.setAttribute('aria-label',name);
+    for (const [id,title] of Object.entries(options)) box.add(new Option(title,id));
+    box.value = value;
+    return box;
+  }
+  function input(placeholder) {
+    const field = el('input');
+    field.placeholder = placeholder;
+    field.setAttribute('aria-label',placeholder);
+    return field;
+  }
+  function panel(title,body,action) {
+    return div('panel',div('title',el('h2','',title),action),body);
+  }
+  function metric(title,value,caption,key) {
+    return div('metric',div('row',title,icon(key)),strong(value),small(caption));
+  }
+  function person(name,sub,slug) {
+    const title = name || slug || 'Player';
+    return div('person',el('span','avatar',Array.from(title)[0]?.toUpperCase()),
+      div('',slug?link(title,'/u/'+encodeURIComponent(slug)):strong(title),small(sub)));
+  }
+  function gameName(slug) {
+    const img = el('img','art');
+    img.alt = '';
+    img.src = '/assets/games/'+slug+(slug==='cartopoly'?'.webp':'.svg');
+    return div('person',img,auth.catalog[slug]||nice(slug));
+  }
+  function feedback(text='',error=false) {
+    $('feedback').hidden = !text;
+    $('feedback').className = error?'error':'';
+    $('feedback').textContent = text;
+  }
+  function clear(message,signin=false) {
+    redraw = null;
+    for (const key of Object.keys(queries)) delete queries[key];
+    ++epoch;
+    setMenu(false);
+    clearInterval(timer);
+    auth = null;
+    consoleHistory.main.length = consoleHistory.public.length = 0;
+    $('dashboard').hidden = true;
+    $('gate').hidden = false;
+    $('gate').replaceChildren(message,signin?link('Sign in','/account/#login'):btn('Retry',start));
+    $('dashboard').querySelector('nav').replaceChildren();
+    for (const id of ['content','identity','detail','feedback','actions']) $(id).replaceChildren();
+    $('dashboard').querySelector('dialog').close();
+  }
+  async function api(path,method='GET',body) {
+    const res = await fetch(path.startsWith('/') ? path : '/api/admin/'+path,{
+      cache:'no-store',method,signal:AbortSignal.timeout(method==='GET'?15000:215000),
+      headers:body ? {'Content-Type':'application/json','X-Cartofia-Admin':'1'} : {},
+      body:body ? JSON.stringify(body) : undefined,
+    });
+    if (res.status === 401 || (res.status === 403 && !body)) {
+      clear(res.status === 401?'Sign in to open Admin.':'Admins only.',res.status===401);
+      throw Error('Access changed.');
+    }
+    const data = await res.json();
+    if (!res.ok || data.ok === false) throw Error(data.error || data.msg || 'Request failed.');
+    return data;
+  }
+  async function run(fn) {
+    try { await fn(); } catch (e) {
+      if (auth) {
+        if (root.firstChild?.textContent==='Loading…') root.replaceChildren(btn('Retry',show));
+        feedback(e.message || 'Connection lost. Refresh to check the result.',true);
+        if (document.querySelector('dialog').open) $('detail').prepend(div('warning',e.message));
+      }
+    }
+  }
+  function dialog(title,...items) {
+    $('dialogTitle').textContent = title;
+    $('detail').replaceChildren(...items);
+    document.querySelector('dialog').showModal();
+  }
+  function confirmAction(title,description,fn,required='') {
+    const field = input('Enter '+required);
+    const yes = btn(title,async () => {
+      if (busy || (required && field.value !== required)) return;
+      busy = true;
+      const version = epoch;
+      document.querySelector('dialog').close();
+      feedback('Working…');
+      try {
+        const result = await fn();
+        if (version !== epoch) return;
+        await show();
+        feedback(result || 'Changes saved.');
+      } finally { busy = false; }
+    },'primary');
+    if (required) {
+      yes.disabled = true;
+      field.oninput = () => { yes.disabled = field.value !== required; };
+    }
+    dialog(title,el('p','',description),...(required?[label('Type '+required+' to confirm',field)]:[]),
+      div('actions',btn('Cancel',()=>document.querySelector('dialog').close()),yes));
+  }
+  function setMenu(open) {
+    document.body.classList.toggle('open',open);
+    document.querySelector('main').inert = compact.matches && open;
+    if (open) document.querySelector('nav [aria-current]')?.focus();
+    $('menu').setAttribute('aria-expanded',String(compact.matches?open:!document.body.classList.contains('collapsed')));
+  }
+  function sidebar() {
+    const nav = document.querySelector('nav');
+    nav.replaceChildren();
+    for (const [key,name] of Object.entries(sections)) {
+      if (key === 'forum' && !auth.rights.forum) continue;
+      if (key==='overview') nav.append(small('Dashboard'));
+      if (key==='games') nav.append(small('Manage'));
+      if (key==='settings') nav.append(small('System'));
+      const a = link(el('span','',name),'#'+key);
+      a.title = name;
+      a.setAttribute('aria-label',name);
+      a.prepend(icon(key));
+      a.onclick = () => setMenu(false);
+      nav.append(a);
+    }
+    $('identity').replaceChildren(el('span','avatar',auth.name.charAt(0).toUpperCase()),
+      div('',strong(auth.name),small(auth.rights.owner?'Owner':'Site admin')));
+    $('back').replaceChildren(icon('back'),el('span','','Back to site'));
+    setMenu(false);
+  }
+  function roomList(data) {
+    const cards = [];
+    for (const [slug,game] of Object.entries(data.games)) for (const room of game.rooms) {
+      cards.push(div('line',gameName(slug),div('',strong(room.code || 'Match'),
+        small([room.preset,room.state,room.spectators+' watching'].filter(Boolean).join(' · '))),
+        div('',...room.seats.map(s=>small(s.name+(s.kind==='bot'?' · bot':!s.connected?' · disconnected':''))))));
+    }
+    return div('',...cards.length?cards:[empty('No live rooms right now.')]);
+  }
+  function visitors(data,q='',kind='all',limit=Infinity) {
+    const rows = data.visitors.filter(v=>(kind==='all'||v.kind===kind) &&
+      [v.display_name,v.username,...v.pages].join(' ').toLowerCase().includes(q.toLowerCase()));
+    return div('',...rows.length ? rows.slice(0,limit).map(v=>line(
+      person(v.display_name,v.pages.join(' · '),v.username && v.profile_url?v.username:null),
+      div('',chip(duration((data.generated_at-v.first_seen_ms)/1000)+' online'),
+        small('Seen '+duration(Math.max(0,(data.generated_at-v.last_seen_ms)/1000))+' ago')))) : [empty('No matching visitors.')]);
+  }
+  function chart(games) {
+    const maximum = Math.max(1,...games.map(x=>x.plays));
+    return div('',...games.length?games.map(game=>{
+      const bar = el('span');
+      bar.style.width = (100*game.plays/maximum)+'%';
+      return div('bar',gameName(game.game),div('track',bar),el('b','',count(game.plays)));
+    }):[empty('Recorded games will appear here.')]);
+  }
+  function historyChart(data) {
+    const peak = Math.max(1,...data.map(x=>x.peak));
+    const graph = div('hist');
+    graph.setAttribute('aria-label', 'Hourly visitor peaks over the past day');
+    const end = Math.floor(Date.now()/3600000);
+    for (let hour=end-23;hour<=end;hour++) {
+      const value = data.find(x=>x.hour===hour)?.peak;
+      const bar = el('i');
+      bar.style.height = ((value||0)*100/peak)+'%';
+      const mark = el('span','',bar);
+      mark.title = new Date(hour*3600000).getHours()+':00 · '+(value??'No sample');
+      mark.setAttribute('aria-label', mark.title);
+      graph.append(mark);
+    }
+    return div('',graph,div('row',small('23h ago'),small('Hourly peaks'),small('Now')));
+  }
+  function activity(items) {
+    return div('',...items.length?items.map(item=>line(div('',strong(item.display_name || 'Player'),
+      small(nice(item.event_type))),small(date(item.created_at)))):[empty('No recent activity.')]);
+  }
+  function auditEntry(r) {
+    return line(div('',strong(nice(r.action)+' · '+r.target),small(r.actor+' · '+date(r.created_at))),
+      chip(nice(r.outcome),r.outcome!=='success'));
+  }
+  const status = mc => mc.running==null?'Unknown':mc.running?'Running':'Stopped';
+  function overview(d,online,mc) {
+    const rooms = Object.values(online.games).reduce((n,g)=>n+g.rooms.length,0);
+    const plays = d.games.reduce((n,g)=>n+g.plays,0);
+    const seconds = d.games.reduce((n,g)=>n+(g.seconds||0),0);
+    $('actions').replaceChildren(d.maintenance?chip('Maintenance notice on',true):chip('Live overview'));
+    root.replaceChildren(div('metrics',
+      metric('Online now',count(online.total),online.signed_in+' signed in · '+online.guests+' guests','visitors'),
+      metric('Users',count(d.users),'Registered profiles','users'),
+      metric('Games played',count(plays),duration(seconds)+' recorded','games'),
+      metric('Live rooms',count(rooms),'Across four games','minecraft')),
+      div('columns',div('stack',
+        panel('Who’s online',visitors(online,'','all',5),link('View all →','#visitors')),
+        panel('Most played',chart(d.games.slice(0,5)),link('View games →','#games')),
+        panel('Recent activity',activity(d.activity))),
+        div('stack',
+          panel('Visitors · 24 hours',historyChart(d.history),chip('Peak '+Math.max(0,...d.history.map(x=>x.peak)))),
+          panel('Services',div('',
+            line(link('Minecraft','#minecraft'),chip(status(mc),!mc.running)),
+            line(link('Archive','#archive'),strong(size(d.storage.bytes)+' · '+d.storage.files+' files')))),
+          panel('Admin activity',div('',...d.recent.length?d.recent.map(auditEntry):[empty('No actions recorded.')]),link('Audit log →','#audit')))));
+  }
+  let redraw;
+  function visitorView(data) {
+    const q = input('Search name or page');
+    const kind = select({all:'Everyone',user:'Signed in',guest:'Guests'},'all','Visitor type');
+    const list = div(''), rooms = div(''), totals = div('metrics');
+    let latest = data;
+    const filter = () => list.replaceChildren(visitors(latest,q.value,kind.value));
+    q.oninput = kind.onchange = filter;
+    redraw = fresh => {
+      latest = fresh;
+      totals.replaceChildren(metric('Online',fresh.total,'Last three minutes','visitors'),
+        metric('Signed in',fresh.signed_in,'Unique accounts','users'),
+        metric('Guests',fresh.guests,'Anonymous visitors','users'),
+        metric('Live rooms',Object.values(fresh.games).reduce((n,g)=>n+g.rooms.length,0),'Matches and lobbies','games'));
+      filter();
+      rooms.replaceChildren(roomList(fresh));
+    };
+    root.replaceChildren(totals,div('columns',panel('People',div('',div('toolbar',q,kind),list)),panel('Live rooms',rooms)));
+    redraw(data);
+  }
+
+  async function inspect(key) {
+    const v = epoch;
+    const data = await api('users/'+encodeURIComponent(key));
+    if (v!==epoch) return;
+    const revoke = btn('Revoke sessions',()=>confirmAction('Revoke sessions',
+      'Sign @'+key+' out of all Cartofia browser sessions? They can sign in again.',async()=>{
+        const result = await api('users/'+encodeURIComponent(key)+'/revoke','POST',{});
+        return result.revoked+' sessions revoked.';
+      }),'danger');
+    const actions = div('actions',link('View profile','/u/'+encodeURIComponent(key),'button'),!data.protected && data.sessions>0 && revoke);
+    dialog(data.name||key,small('@'+key+' · Joined '+date(data.joined)+' · '+data.sessions+' active sessions'),
+      el('p','copy',data.bio||''),actions,
+      panel('Games',div('',...data.games.length?data.games.map(x=>line(gameName(x.game),x.plays+' plays · '+x.wins+' wins'+(x.score!=null?' · Best '+x.score:''))):[empty('No games recorded.')])),
+      panel('Achievements · '+data.achievements.length,div('',...data.achievements.map(a=>line(nice(a.achievement_id),small(date(a.unlocked_at)))))),
+      panel('Recent activity',activity(data.activity)));
+  }
+  function moderation(item,field,on,off) {
+    const verb = item[field]?off:on;
+    const file = item.kind==='file';
+    const path = (file?'archive/':'forum/'+item.kind+'/')+item.id;
+    return btn(verb,()=>confirmAction(verb+' '+item.kind,
+      verb+' “'+(item.name||item.title)+'” ('+item.kind+' #'+item.id+')?',
+      async()=>{await api(path,'PATCH',{field,value:!item[field]});}),verb==='Hide'?'danger':'');
+  }
+  function entry(key,r) {
+    if (key==='audit') return auditEntry(r);
+    if (key==='users') return line(person(r.display_name,'@'+r.username+' · '+r.visibility),
+      small(r.sessions+' active sessions'),small('Joined '+date(r.created_at)),btn('Inspect',()=>inspect(r.username)));
+    if (key==='archive') return line(div('',strong(r.name),small(r.uploaded_by+' · '+size(r.size_bytes)+' · '+date(r.uploaded_at))),
+      div('actions',chip(r.hidden?'Hidden':'Visible',r.hidden),moderation({...r,kind:'file'},'hidden','Hide','Restore')));
+    return line(div('',div('actions',strong(r.title),chip(nice(r.kind)),!!r.hidden && chip('Hidden',true),
+      !!r.locked && chip('Locked',true),!!r.pinned && chip('Pinned')),
+      small((r.display_name||'Player')+' · '+date(r.created_at)),el('p','copy',r.body)),
+      div('actions',r.kind==='thread' && moderation(r,'locked','Lock','Unlock'),
+        r.kind==='thread' && moderation(r,'pinned','Pin','Unpin'),moderation(r,'hidden','Hide','Restore')));
+  }
+  const queries = {};
+  async function directory(key) {
+    const state = queries[key] ||= {q:'',offset:0};
+    const v = epoch;
+    const q = input({audit:'Search actor, action, date or outcome',users:'Search username or display name',
+      archive:'Search file or uploader',forum:'Search titles, replies or authors'}[key]);
+    q.value = state.q;
+    const form = el('form','toolbar',q,el('button','primary','Search'));
+    const list = div(''), pages = div('line');
+    let serial = 0;
+    async function load(offset) {
+      const token = ++serial;
+      const data = await api(key+'?'+new URLSearchParams({q:state.q,offset}));
+      if (v!==epoch || token!==serial) return;
+      state.offset = offset;
+      list.replaceChildren(...data.items.length?data.items.map(r=>entry(key,r)):[empty('No matching records.')]);
+      pages.replaceChildren(small('Page '+(offset/25+1)),div('actions',offset>0 && btn('Previous',()=>load(offset-25)),
+        data.more && btn('Next',()=>load(offset+25))));
+    }
+    form.onsubmit = e => {e.preventDefault(); state.q=q.value; run(()=>load(0));};
+    root.replaceChildren(form,div('panel',list,pages));
+    await load(state.offset);
+  }
+  let selectedGame = 'chess';
+  async function games() {
+    const v = epoch;
+    const game = select(auth.catalog,selectedGame,'Game');
+    game.onchange = () => {selectedGame=game.value; run(show);};
+    $('actions').replaceChildren(game);
+    const [data,online] = await Promise.all([api('games?game='+selectedGame),api('online')]);
+    if (v!==epoch) return;
+    const rooms = div('');
+    redraw = fresh => rooms.replaceChildren(roomList(fresh));
+    redraw(online);
+    const title = auth.catalog[selectedGame];
+    root.replaceChildren(div('columns',div('stack',
+      panel('Popularity · player games',chart(data.totals)),
+      panel('Playtime',div('',...data.totals.length?data.totals.map(x=>line(gameName(x.game),duration(x.seconds))):[empty('No playtime recorded.')])),
+      panel('All live rooms',rooms)),
+      div('stack',panel(title+' · Leaders',div('',...data.leaders.length?data.leaders.map((r,i)=>line(
+        person(r.display_name,'#'+(i+1)+' · '+r.plays+' played',r.username),chip(r.wins+' wins'+(r.score==null?'':' · '+r.score+' best')))):[empty('No ranked players yet.')])),
+      panel(title+' · Latest results',div('',...data.results.length?data.results.map(r=>line(
+        div('',strong(r.display_name||title),small(date(r.created_at)+' · '+duration(r.duration_seconds))),
+        chip(nice(r.result)+(r.score==null?'':' · '+r.score)))):[empty('No results recorded.')])))));
+  }
+  function settings(data) {
+    const announcement = el('textarea'), warning = el('textarea'), enabled = el('input');
+    announcement.maxLength=warning.maxLength=240;
+    announcement.value=data.announcement;
+    warning.value=data.warning;
+    enabled.type='checkbox';
+    enabled.checked=data.maintenance;
+    const slots = data.featured.map((s,i)=>select(auth.catalog,s,'Game '+(i+1)));
+    const preview = div('stack');
+    const value = () => ({revision:data.revision,announcement:announcement.value.trim(),maintenance:enabled.checked,
+      warning:warning.value.trim(),featured:slots.map(s=>s.value)});
+    function update() {
+      const state=value();
+      preview.replaceChildren(div('stack',state.maintenance&&div('warning','Maintenance · '+state.warning),
+        state.announcement&&div('notice',state.announcement),
+        !state.maintenance&&!state.announcement&&small('No notices will be shown.')),
+        el('h3','','Homepage games'),div('tiles',...state.featured.map(gameName)));
+    }
+    for (const field of [announcement,enabled,warning,...slots]) field.oninput=update;
+    update();
+    const save = btn('Publish changes',()=>{
+      const state=value();
+      if (new Set(state.featured).size!==6) throw Error('Select six different games.');
+      if (state.maintenance&&!state.warning) throw Error('Add a warning message.');
+      confirmAction('Publish changes','Update notices and featured games for everyone?',async()=>{
+        await api('settings','PUT',state);
+        return 'Published. Open pages update within a minute.';
+      });
+    },'primary');
+    root.replaceChildren(div('columns',div('stack',
+      panel('Site notices',div('stack',label('Announcement',announcement),small('Clear the announcement to remove it.'),
+        el('label','actions',enabled,'Show maintenance warning'),label('Warning text',warning),
+        small('Everyone can keep using the site and playing games.'))),
+      panel('Featured games',div('tiles',...slots.map((s,i)=>label('Position '+(i+1),s))))),
+      div('stack',panel('Preview',preview),div('actions',save,btn('Reset edits',()=>settings(data))))));
+  }
+  const consoleHistory={main:[],public:[]};
+  function terminal() {
+    const target=select({main:'Main',public:'Public'},'main','World');
+    const command=input('Enter a command');
+    const out=el('pre');
+    const render=()=>{out.textContent=consoleHistory[target.value].join('\n\n')||'Command output will appear here.';out.scrollTop=out.scrollHeight;};
+    target.onchange=render;
+    render();
+    const send=el('button','primary','Run');
+    const form=el('form','toolbar',target,command,send);
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const world=target.value, text=command.value.trim(), v=epoch;
+      if (!text||send.disabled) return;
+      send.disabled=true;
+      run(async()=>{
+        try {
+          const reply=await api('minecraft/console','POST',{world,command:text});
+          if (epoch!==v) return;
+          consoleHistory[world].push('> '+text+'\n'+(reply.output||'Command completed.'));
+          if (consoleHistory[world].length>50) consoleHistory[world].shift();
+          command.value='';
+          render();
+        } finally {send.disabled=false;}
+      });
+    };
+    return panel('Owner console',div('',form,out),chip('Owner only'));
+  }
+  async function waitForStop(data) {
+    const url=data.status_url;
+    if (!/^\/api\/(minecraft|admin\/minecraft\/worlds\/\d+)\/stop\/[a-f0-9]{32}$/.test(url)) throw Error('Unknown stop job.');
+    for (let n=0;n<100;n++) {
+      const job=data.job;
+      if (job.state==='completed'&&job.save_verified&&job.exited) return 'World saved and stopped.';
+      if (job.state==='already_stopped'&&job.exited) return 'World was already stopped.';
+      if (job.state==='failed') throw Error(job.error||'Could not verify the stop.');
+      feedback(job.state==='stopping'?'Save verified. Stopping…':'Saving the world…');
+      await new Promise(done=>setTimeout(done,2000));
+      if (!auth) return;
+      data=await api(url);
+    }
+    throw Error('Stop still unconfirmed. Check server status before retrying.');
+  }
+  function control(action,world) {
+    const target=world?.slug||'main';
+    const path=world?'worlds/'+world.id:'main';
+    const destroy=action==='delete';
+    return btn(nice(action),()=>confirmAction(nice(action)+' world',
+      nice(action)+' '+target+(world?' for @'+(world.owner||'unknown'):'')+'?'+(destroy?' This permanently removes the world.':''),
+      async()=>{
+        const data=await api('minecraft/'+path+'/'+action,'POST',destroy?{confirm:target}:{});
+        return action==='stop'?waitForStop(data):nice(action)+' confirmed for '+target+'.';
+      },destroy?target:''),destroy?'danger':'');
+  }
+  function minecraft(mc,data) {
+    const main=div(''), personal=div('');
+    function update(info,d) {
+      main.replaceChildren(line(div('',strong('Main world'),small('Version '+(info.version||'unknown'))),
+        chip(status(info),!info.running),d&&div('actions',info.running!==true&&control('start'),info.running!==false&&control('stop'))),
+        small(Array.isArray(info.players)?'Players · '+(info.players.join(', ')||'None'):'Players · '+(info.players??'Unknown')));
+      if (!d) return;
+      personal.replaceChildren(...(d.unavailable?[div('warning','Controller unavailable. Live states could not be verified.')]:[]),
+        ...d.worlds.length?d.worlds.map(w=>line(div('',strong(w.slug),small('@'+(w.owner||'unknown')+' · '+(w.address||w.state)),
+          small('Created '+date(w.created_at)+' · Last active '+date(w.last_active_at))),
+          chip(w.state==='ready'?status(w):nice(w.state),!w.running),div('actions',
+            w.state==='ready'&&w.running!==true&&control('start',w),w.state==='ready'&&w.running!==false&&control('stop',w),
+            w.state==='pending'&&w.owner&&createButton(w.owner,'Retry creation'),
+            w.deletable&&w.state!=='pending'&&w.running!==true&&control('delete',w)))):[empty('No personal worlds.')]);
+    }
+    function createButton(name,title) {
+      return btn(title,async()=>{
+        const key=typeof name==='string'?name:name.value.trim().replace(/^@/,'');
+        if (!key) throw Error('Enter an existing username.');
+        const v=epoch;
+        const user=await api('users/'+encodeURIComponent(key));
+        if (v!==epoch) return;
+        confirmAction('Create world','Create and start a personal world for '+user.name+' (@'+key+')?',async()=>{
+          const result=await api('minecraft/create/'+encodeURIComponent(key),'POST',{});
+          return 'Created '+result.server.slug+(result.start_error?' · '+result.start_error:'.');
+        });
+      },'primary');
+    }
+    const user=input('Cartofia username');
+    redraw=update;
+    update(mc,data);
+    root.replaceChildren(panel('Minecraft server',main));
+    if (data) root.append(panel('Personal worlds',div('',data.creation?div('toolbar',user,createButton(user,'Create world')):
+      small('World creation is paused by server configuration.'),personal)));
+    else root.append(small('Minecraft controls require the Minecraft admin role.'));
+    if (auth.rights.owner) root.append(terminal());
+  }
+  const mcInfo=()=>api('/api/minecraft/info');
+  const worlds=()=>auth.rights.minecraft?api('minecraft'):null;
+  async function show() {
+    if (!auth) return;
+    const v=++epoch;
+    $('updated').textContent='Updating…';
+    $('updated').className='';
+    const requested=location.hash.slice(1);
+    section=Object.hasOwn(sections,requested) && (requested!=='forum'||auth.rights.forum)?requested:'overview';
+    for (const a of document.querySelectorAll('nav a')) {
+      if (a.hash==='#'+section) a.setAttribute('aria-current','page');
+      else a.removeAttribute('aria-current');
+    }
+    document.querySelector('dialog').close();
+    $('detail').replaceChildren();
+    $('section').textContent=document.querySelector('h1').textContent=sections[section];
+    document.title=sections[section]+' · Cartofia Admin';
+    $('actions').replaceChildren();
+    root.replaceChildren(empty('Loading…'));
+    feedback();
+    redraw=null;
+    window.scrollTo(0,0);
+    if (['users','forum','archive','audit'].includes(section)) await directory(section);
+    else if (section==='games') await games();
+    else if (section==='overview') {
+      const result=await Promise.all([api('overview'),api('online'),mcInfo()]);
+      if (v===epoch) overview(...result);
+    } else if (section==='minecraft') {
+      const result=await Promise.all([mcInfo(),worlds()]);
+      if (v===epoch) minecraft(...result);
+    } else {
+      const data=await api(section==='visitors'?'online':'settings');
+      if (v===epoch) (section==='visitors'?visitorView:settings)(data);
+    }
+    if (v===epoch) updated();
+  }
+  function updated() {
+    $('updated').className='live';
+    $('updated').textContent='Updated '+new Date().toLocaleTimeString('en-GB');
+  }
+  async function poll() {
+    if (document.hidden||!auth||pending) return;
+    pending=true;
+    const v=epoch;
+    try {
+      const next=await api('access');
+      if (v!==epoch) return;
+      if (next.name!==auth.name||JSON.stringify(next.rights)!==JSON.stringify(auth.rights)) {
+        clear('Your access has changed.');
+        return;
+      }
+      if (section==='overview') {
+        const data=await Promise.all([api('overview'),api('online'),mcInfo()]);
+        if (v===epoch) overview(...data);
+      } else if (section==='visitors'||section==='games') {
+        const online=await api('online');
+        if (v===epoch) redraw?.(online);
+      } else if (section==='minecraft') {
+        const data=await Promise.all([mcInfo(),worlds()]);
+        if (v===epoch) redraw?.(...data);
+      } else return;
+      if (v===epoch) updated();
+    } catch {
+      if (v===epoch) { $('updated').textContent='Update failed'; $('updated').className=''; }
+    } finally {pending=false;}
+  }
+  async function start() {
+    const v=++epoch;
+    try {
+      const access=await api('access');
+      if (v!==epoch) return;
+      auth=access;
+      sidebar();
+      $('dashboard').style.visibility='';
+      $('dashboard').hidden=false;
+      $('gate').hidden=true;
+      clearInterval(timer);
+      timer=setInterval(poll,10000);
+      await run(show);
+    } catch { if (v===epoch) clear('Unable to connect to Cartofia.'); }
+  }
+  $('refresh').append(icon('refresh'));
+  $('menu').append(icon('menu'));
+  $('refresh').onclick=()=>run(show);
+  $('menu').onclick=()=>{
+    if (!compact.matches) document.body.classList.toggle('collapsed');
+    setMenu(compact.matches&&!document.body.classList.contains('open'));
+  };
+  $('shade').onclick=()=>setMenu(false);
+  $('close').onclick=()=>document.querySelector('dialog').close();
+  $('close-menu').onclick=()=>{setMenu(false);$('menu').focus();};
+  document.addEventListener('keydown',e=>{if (e.key==='Escape') setMenu(false);});
+  compact.addEventListener('change',()=>setMenu(false));
+  window.addEventListener('hashchange',()=>run(show));
+  // Hide the previous account's data until the cookie has been checked again.
+  document.addEventListener('visibilitychange',async()=>{
+    if (!auth) return;
+    if (document.hidden) {
+      $('dashboard').style.visibility='hidden';
+      document.querySelector('dialog').close();
+      $('detail').replaceChildren();
+      return;
+    }
+    const previous=auth;
+    try {
+      const fresh=await api('access');
+      if (previous!==auth) return;
+      if (fresh.name!==auth.name || JSON.stringify(fresh.rights)!==JSON.stringify(auth.rights)) {
+        clear('Your access has changed.');
+        return;
+      }
+      $('dashboard').style.visibility='';
+      poll();
+    } catch { if (previous===auth) clear('Unable to verify access.'); }
+  });
+  window.addEventListener('pagehide',()=>clear('Checking access…'));
+  window.addEventListener('pageshow',e=>{if(e.persisted) start();});
+  start();
+})();

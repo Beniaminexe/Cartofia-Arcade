@@ -1,0 +1,67 @@
+"""Loopback-only, disposable dashboard fixture. No production credentials or controller."""
+from pathlib import Path
+import sys
+import os
+import time
+import sqlite3
+import json
+from datetime import datetime, timezone, timedelta
+from tempfile import TemporaryDirectory
+from werkzeug.serving import make_server
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"arcade/rummy/dev"))
+with TemporaryDirectory() as tmp:
+    os.environ.update(RUMMY_DEV_DATA_DIR=tmp, MC_WORLD_MUTATIONS="1")
+    import serve
+    dispatch = serve.make_app()
+    import api_server as api
+    import admin_identity
+    from admin_online import Visit
+    from profile_routes import _ensure_profile
+    from auth_routes import _write_session, _session_row_from_tokens
+    admin_identity.OWNER_FILE = Path(tmp)/"owner"
+    admin_identity.OWNER_FILE.write_text("rummy-dev:stefan")
+    now = time.time()
+    def stamp(minutes):
+        return (datetime.now(timezone.utc)-timedelta(minutes=minutes)).isoformat()
+    people = ["Stefan", "Mira", "Andrei", "Alex", "Ioana", "Luca", "Sofia", "David", "Elena", "Noah"]
+    pages = ["/admin/", "/arcade/rummy/", "/minecraft/", "/arcade/chess/", "/forum/", "/arcade/ludo/"]
+    with sqlite3.connect(Path(tmp)/"profiles.db") as db:
+        db.row_factory=sqlite3.Row
+        for i,name in enumerate(people):
+            uid = "rummy-dev:"+name.lower()
+            claims = dict(sub=uid, preferred_username=name.lower(),name=name,groups=["member"])
+            _ensure_profile(db,uid,claims)
+            _write_session(db,_session_row_from_tokens({"expires_in":3600}, claims),"sandbox","127.0.0.1")
+            db.execute("UPDATE profiles SET created_at=? WHERE user_id=?", (stamp(1440*(i+1)),uid))
+            for game,n in zip(["chess","snake","blackjack","zuma","mahjong","brick-blitz"],[32,26,20,14,7,6]):
+                db.execute("INSERT INTO arcade_player_stats(user_id,game,games_played,wins,total_playtime_seconds) VALUES(?,?,?,?,?)",(uid,game,n-i//2,(n-i)//2 if game in ('chess','blackjack') else 0,230*n))
+            db.execute("INSERT INTO activity_log(user_id,event_type,metadata_json,created_at) VALUES(?,?,?,?)",(uid,["played_game","created_thread","unlocked_achievement"][i%3],"{}",stamp(70-i*6)))
+            if i < len(pages):
+                api._online_visitors[name] = Visit(uid if i<4 else None,now-345-i*345,now-8*i,pages[i],{pages[i]:now-i*8})
+        for i,n in enumerate([4,3,5,3,2,1,3,1,3,5,6,9,7,10,8,11,7,4,6,4,6,8,10,6]):
+            db.execute("INSERT INTO admin_presence VALUES(?,?)",(int(now//3600)-23+i,n))
+        for a,t in [('publish','site'),('start','main'),('set pinned','thread #1')]:
+            db.execute("INSERT INTO admin_audit(actor,action,target,outcome) VALUES('Stefan',?,?,'success')",(a,t))
+        db.execute("INSERT INTO forum_threads(author_id,title,body,created_at,updated_at,last_post_at,pinned) VALUES(?,?,?,?,?,?,1)",("rummy-dev:mira","Saturday game night","Who’s joining the next Rummy tournament?",stamp(90),stamp(90),stamp(90)))
+        db.execute("INSERT INTO forum_threads(author_id,title,body,created_at,updated_at,last_post_at) VALUES(?,?,?,?,?,?)",("rummy-dev:alex","Show us your builds","Share your favourite Minecraft build here.",stamp(50),stamp(50),stamp(50)))
+        db.commit()
+        api._user_servers_db().close()
+        for i,name in enumerate(["mira","andrei","alex"]):
+            db.execute("INSERT INTO user_servers(user_id,slug,port,created_at,last_active_at) VALUES(?,?,?,?,?)",("rummy-dev:"+name,name,25600+i,stamp(14200+i*642),stamp(23+i*5)))
+    with sqlite3.connect(api.ARCHIVE_DB_PATH) as archive:
+        for i,name in enumerate(["Tournament rules.pdf","Town square.png","Arcade scores.csv"]):
+            archive.execute("INSERT INTO archive_files(original_name,stored_name,size_bytes,uploaded_by,uploaded_at) VALUES(?,?,?,?,?)",(name,str(i),643027*(1+i),people[i],stamp(130+i*25)))
+    api._mc_controller=lambda *args,**kwargs: ({"running":True,"players":["Andrei","Mira"],"version":"Java Edition"},None)
+    api._controller_server=lambda *args,**kwargs: ({"servers":[dict(slug=s,port=25600+i,running=i!=1) for i,s in enumerate(["mira","andrei","alex"])]},None)
+    real_games=api.game_rooms
+    def games():
+        games=real_games()
+        for slug,code,names in [("rummy","LIME",["Mira","Alex"]),("ludo","BLUE",["David","Sofia"])]:
+            games[slug]["rooms"].append(dict(code=code,state="playing",preset="classic",spectators=1,
+                seats=[dict(name=n,kind="human",connected=True) for n in names]))
+        return games
+    api.game_rooms=games
+    with make_server("127.0.0.1",0,dispatch,threaded=True) as srv:
+        print(f"Preview http://127.0.0.1:{srv.server_port}",flush=True)
+        srv.serve_forever()

@@ -630,7 +630,7 @@
     if (!links || links.querySelector('.nav-admin')) return;
     const admin = document.createElement('a');
     admin.className = 'nav-admin';
-    admin.href = '/admin/online/';
+    admin.href = '/admin/';
     admin.textContent = 'Admin';
     if (location.pathname.startsWith('/admin/')) {
       admin.classList.add('active');
@@ -679,4 +679,77 @@
   }
   sendHeartbeat();
   setInterval(sendHeartbeat, 60000);
+})();
+
+// Site notices are informational. A failed refresh must never interfere with play.
+(() => {
+  let version, pending;
+  const muted = new Set();
+  function notice(kind, message, revision) {
+    const key = 'cartofia-notice-' + kind + '-' + revision;
+    if (!message || muted.has(key)) return;
+    try { if (sessionStorage.getItem(key)) return; } catch {}
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;gap:12px;padding:8px 14px;font:700 15px/1.4 Nunito,sans-serif;overflow-wrap:anywhere;box-shadow:0 8px 26px #07041744;border-radius:12px;pointer-events:auto;color:#191333;background:' +
+      (kind === 'maintenance' ? '#ffcb80' : '#c5b5ff');
+    const label = document.createElement('span');
+    label.textContent = message;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '×';
+    close.setAttribute('aria-label', 'Dismiss ' + kind);
+    close.style.cssText = 'cursor:pointer;background:none;color:inherit;border:0;font:24px/1 sans-serif;margin-left:auto;padding:6px';
+    close.onclick = () => {
+      const parent = row.parentElement;
+      row.remove();
+      if (!parent.childElementCount) parent.remove();
+      muted.add(key);
+      try { sessionStorage.setItem(key, '1'); } catch {}
+    };
+    row.append(label, close);
+    return row;
+  }
+  async function refresh() {
+    if (document.hidden || pending) return;
+    pending = true;
+    try {
+      const response = await fetch('/api/site/display', {cache:'no-store'});
+      if (!response.ok) return;
+      const data = await response.json();
+      if (version === data.revision) return;
+      version = data.revision;
+      document.getElementById('cartofia-notices')?.remove();
+      const notices = document.createElement('aside');
+      notices.id = 'cartofia-notices';
+      notices.setAttribute('role', 'status');
+      notices.style.cssText = 'position:fixed;top:calc(62px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(700px,94vw);max-height:40dvh;overflow:auto;display:grid;gap:6px;z-index:101;pointer-events:none';
+      const warning = data.maintenance && notice('maintenance',data.warning,version);
+      const info = notice('announcement',data.announcement,version);
+      if (warning) notices.append(warning);
+      if (info) notices.append(info);
+      if (notices.childElementCount) {
+        // Place notices in the document flow on standard pages. Fullscreen
+        // games use a dismissible overlay to preserve the playfield dimensions.
+        const main = document.querySelector('main');
+        if (main && !/^\/arcade\/[^/]+\//.test(location.pathname)) {
+          notices.style.cssText = 'position:relative;z-index:2;width:min(700px,94vw);margin:8px auto 0;display:grid;gap:6px';
+          main.prepend(notices);
+        } else document.body.append(notices);
+      }
+      const games = document.querySelector('.hm-mini-games');
+      if (games && data.featured?.length === 6) {
+        const slots = [...games.querySelectorAll('a')];
+        data.featured.forEach(({slug,name},index) => {
+          if (!/^[a-z0-9-]+$/.test(slug) || !slots[index]) return;
+          const a = slots[index];
+          a.href = '/arcade/' + slug + '/';
+          a.querySelector('img').src = '/assets/games/' + slug + (slug === 'cartopoly' ? '.webp' : '.svg');
+          a.querySelector('span').textContent = name;
+        });
+      }
+    } catch {} finally { pending = false; }
+  }
+  refresh();
+  setInterval(refresh, 60000);
+  document.addEventListener('visibilitychange', refresh);
 })();

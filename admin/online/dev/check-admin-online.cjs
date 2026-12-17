@@ -67,7 +67,7 @@ async function check(browser, data) {
     'import sqlite3, sys, json',
     'with sqlite3.connect(sys.argv[1]) as db:',
     '    cur = db.execute("UPDATE sessions SET groups_json=? WHERE preferred_username=?",',
-    '                     (json.dumps(["member", "authentik Admins"]), "stefan"))',
+    '                     (json.dumps(["member", "cartofia_site_admin"]), "stefan"))',
     '    assert cur.rowcount == 1',
   ].join('\n'), join(data, 'profiles.db')], { windowsHide: true });
 
@@ -146,7 +146,7 @@ async function main() {
   const data = mkdtempSync(join(__dirname, '.devdata-'));
   const child = spawn(python, [join(root, 'arcade/rummy/dev/serve.py'), '--port', String(port)], {
     windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PYTHONUTF8: '1', RUMMY_DEV_DATA_DIR: data, ADMIN_GROUPS: 'authentik Admins' }
+    env: { ...process.env, PYTHONUTF8: '1', RUMMY_DEV_DATA_DIR: data, ADMIN_GROUPS: 'cartofia_site_admin' }
   });
   const closed = new Promise(done => child.once('close', done));
   let output = '', failure, browser;

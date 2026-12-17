@@ -1,4 +1,4 @@
-// The site menu's Admin item: admins see it and reach /admin/online/ with a
+// The site menu's Admin item: admins see it and reach /admin/ with a
 // pointer tap from the phone menu; members and guests never get the element.
 // Run with Node 22+ and the existing Rummy dev stack. All data is synthetic.
 const assert = require('node:assert/strict');
@@ -75,7 +75,7 @@ async function asAdmin(browser, cookie) {
           afterAccount: !links.querySelector('.site-menu-account') || a.previousElementSibling?.matches('.site-menu-account'),
           current: a.getAttribute('aria-current'), visible: !!a.getClientRects().length };
       })()`);
-      assert.equal(info.href, '/admin/online/', where);
+      assert.equal(info.href, '/admin/', where);
       assert.equal(info.text, 'Admin', where);
       assert(info.last && info.afterAccount, where + ' Admin is last, after Account');
       assert.equal(info.current, path === '/admin/online/' ? 'page' : null, where + ' active only on the admin page');
@@ -87,7 +87,7 @@ async function asAdmin(browser, cookie) {
         assert(info.visible, where + ' Admin shows in the desktop top nav');
         if (path !== '/admin/online/') {
           await page.click('.nav-admin');
-          await page.wait('location.pathname === "/admin/online/" && !!document.querySelector("#dashboard:not([hidden])")',
+          await page.wait('location.pathname === "/admin/" && !!document.querySelector("#dashboard:not([hidden])")',
             where + ' desktop click reaches the dashboard', 10000);
         }
       } else {
@@ -99,7 +99,7 @@ async function asAdmin(browser, cookie) {
           await page.click('.site-menu-close');
         } else {
           await page.click('.site-menu .nav-admin');
-          await page.wait('location.pathname === "/admin/online/" && !!document.querySelector("#dashboard:not([hidden])")',
+          await page.wait('location.pathname === "/admin/" && !!document.querySelector("#dashboard:not([hidden])")',
             where + ' phone menu tap reaches the dashboard', 10000);
         }
       }
@@ -145,7 +145,7 @@ async function main() {
   const data = mkdtempSync(join(__dirname, '.devdata-'));
   const child = spawn(python, [join(root, 'arcade/rummy/dev/serve.py'), '--port', String(port)], {
     windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PYTHONUTF8: '1', RUMMY_DEV_DATA_DIR: data, ADMIN_GROUPS: 'authentik Admins' }
+    env: { ...process.env, PYTHONUTF8: '1', RUMMY_DEV_DATA_DIR: data, ADMIN_GROUPS: 'cartofia_site_admin' }
   });
   const closed = new Promise(done => child.once('close', done));
   let output = '', failure, browser;
@@ -164,7 +164,7 @@ async function main() {
       'import sqlite3, sys, json',
       'with sqlite3.connect(sys.argv[1]) as db:',
       '    cur = db.execute("UPDATE sessions SET groups_json=? WHERE preferred_username=?",',
-      '                     (json.dumps(["member", "authentik Admins"]), "stefan"))',
+      '                     (json.dumps(["member", "cartofia_site_admin"]), "stefan"))',
       '    assert cur.rowcount == 1',
     ].join('\n'), join(data, 'profiles.db')], { windowsHide: true });
     browser = await startBrowser();
