@@ -104,6 +104,7 @@ const cartopolyClient = (() => {
   let errorTimer;
   let parked = false;
   let afterLeave;
+  let practiceBots = 0;
   const frames = [];
   const playerOut = () => seatExit === 'resigned' || seatExit === 'bankrupt';
 
@@ -239,6 +240,7 @@ const cartopolyClient = (() => {
 
   function screen(name, title, section, tags = [], code) {
     if (currentScreen !== name) {
+      if (currentScreen === 'home') cartopolyRooms.closeHome();
       setTableOptions(false);
       cartopolySocial.dismiss();
       document.body.dataset.scene = name;
@@ -413,7 +415,10 @@ const cartopolyClient = (() => {
     raw({ type: 'sync' });
   }
 
-  function openTable(message) {
+  function openTable(message, bots = 0) {
+    if (practiceBots) return false;
+    if (message.type === 'create_room') message = { ...message, listed: !bots };
+    if (bots && online() && !afterLeave) practiceBots = bots;
     if (!parked) return send(message);
     if (afterLeave || !send({ type: 'leave' })) return false;
     afterLeave = message;
@@ -531,6 +536,7 @@ const cartopolyClient = (() => {
   }
 
   function handleError({ code, message }) {
+    practiceBots = 0;
     afterLeave = undefined;
     const wasPending = Boolean(pendingAction);
     clearPending();
@@ -681,12 +687,20 @@ const cartopolyClient = (() => {
           { code: message.code, spectate: message.you_seat === null });
         connectionStatus('');
         if (restoreHistory) cartopolySocial.setHistory(message.chat_history, changedTable);
+        // Hosts and bots are ready on arrival. Wait for the server to confirm each seat.
+        if (practiceBots && message.you_host && !message.listed && !message.rematch) {
+          const count = message.seats.filter(seat => seat?.kind === 'bot').length;
+          if (count < practiceBots && send({ type: 'add_bot' })) break;
+          if (count === practiceBots && message.can_start && send({ type: 'start' })) break;
+        }
+        practiceBots = 0;
         screen('lobby', 'Cartopoly Lobby', 'Set up your match');
         cartopolyRooms.lobby(message);
         placeLookControls(false);
         break;
       }
       case 'match_start': {
+        practiceBots = 0;
         if (!queued && playback && !awaitingReturn && view?.match_id === message.match_id) {
           observeSeat(message);
           queueFrame(message);
@@ -782,7 +796,7 @@ const cartopolyClient = (() => {
         alertPlayer(({ replaced: 'You have rejoined this seat in another tab.', expired: 'This room has expired.' })[message.reason] ?? '');
         const nextTable = afterLeave;
         afterLeave = undefined;
-        if (message.reason === 'left' && nextTable) send(nextTable);
+        if (message.reason !== 'left' || !nextTable || !send(nextTable)) practiceBots = 0;
         break;
       case 'error':
         handleError(message);
@@ -791,6 +805,7 @@ const cartopolyClient = (() => {
   }
 
   function retry() {
+    practiceBots = 0;
     afterLeave = undefined;
     clearPending();
     welcomed = false;

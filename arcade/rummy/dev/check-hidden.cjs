@@ -37,6 +37,9 @@ async function verify(recordings, permissions) {
         allowed = new Set(oracle.allowed[seat]);
         for (const event of frame.events || []) {
           if (event.type === 'drew' && event.seat !== seat) draws++;
+          // PROTOCOL 6.2: the tiles a take or break moves were public in the
+          // discard row, even once they sit in the taker's hidden rack.
+          if (event.type === 'took') for (const id of event.tiles || [event.tile]) allowed.add(id);
         }
       }
       inspect(frame, allowed, seat, path);

@@ -1207,7 +1207,7 @@ async function achievementsMatch(origin, newPage) {
   await host.click(chip);
   await host.wait(`document.querySelector('${chip}').getAttribute('aria-pressed') === 'true'
     && document.querySelector('${chip} img').naturalWidth > 0
-    && document.querySelectorAll('#game-cartopoly .ach-card').length === 25
+    && document.querySelectorAll('#game-cartopoly .ach-card').length === 26
     && document.querySelectorAll('#game-cartopoly .ach-card.earned').length === 3
     && ${visible('#g-cartopoly')}`, 'Cartopoly catalog and persisted wins');
   await save(host, 'site-achievements-390x844');
@@ -1746,8 +1746,7 @@ async function visibilityGame(origin, newPage) {
   await waitMessage(stefan, (message) => message.preset === 'party', 'Party rules', mark);
   for (const page of [bob, spectator]) {
     await input(page, '#join-room [name="code"]', code);
-    if (page === spectator) await page.click('[name="spectate"]');
-    await page.click('#join-room button[type="submit"]');
+    await page.click(page === spectator ? '#join-room [name="spectate"]' : '#join-room button[type="submit"]');
     await waitMessage(page, ({ type }) => type === 'room_update', 'joined the visibility table');
   }
   await bob.click('[data-ready]');

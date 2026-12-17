@@ -24,116 +24,135 @@ const rummyRooms = (() => {
   const avatars = ['sprout', 'wedge', 'fries', 'sack', 'tractor', 'crown'];
   const send = message => rummyClient.send(message);
 
-  // The table's .rt styles belong to game-view. Scope these to the room screens.
-  const css = document.createElement('style');
-  css.textContent = `
-    .rummy .layout { max-width: 1080px; margin: auto; padding: 20px clamp(12px,3vw,32px); }
-    .rummy .page-head { margin-bottom: 18px; }
-    .rummy .page-head h1 { margin: 3px 0; font: 38px 'Lilita One',sans-serif; }
-    .rummy .page-head p, .rummy .eyebrow { margin: 0; color: var(--text-secondary); }
-    .rummy .eyebrow { font-size: 12px; text-transform: uppercase; letter-spacing: .14em; }
-    .rummy .game-feedback [hidden], .rr [hidden] { display: none !important; }
-    .rummy #game-error { border-radius: 12px; }
-    .rummy #error-message { display: inline; }
-    .rummy #dismiss-error { margin-left: 10px; background: none; border: 0; color: inherit; cursor: pointer; }
-    .rr { font: 700 15px/1.32 Nunito,sans-serif; color: #fff8e6; display: grid; gap: 14px; }
-    .rr h2 { font: 23px 'Lilita One',sans-serif; margin: 0; }
-    .rr p, .rr ul { margin: 0; padding: 0; }
-    .rr small, .rr p { display: block; font-size: 13px; color: #c3d6cc; }
-    .rr section, .rr footer { min-width: 0; border: 1px solid #375347; background: #192722; padding: 16px; border-radius: 18px; }
-    .rr button, .rr input, .rr select, #rummy-reclaim { font: inherit; color: inherit; background: #101c18; padding: 8px 12px; border: 1px solid #506a5d; border-radius: 10px; min-height: 40px; min-width: 0; }
-    .rr :is(button,select):enabled, #rummy-reclaim { cursor: pointer; }
-    .rr :is(button,input,select) { scroll-margin-block: 90px 130px; }
-    .rr :is(button,select):enabled:hover { border-color: #ffc743; }
-    .rr button:disabled { opacity: .48; }
-    .rr button[aria-pressed=true] { opacity: 1; border-color: #ffc743; background: #31563d; color: #ffe3a3; }
-    .rr .primary, #rummy-reclaim { background: #ffbf28; color: #261904; border-color: #f5c150; font-weight: 900; }
-    .rr .rr-row, .rr footer, .rr li, .rr-rule, .rr form:not(#room-settings) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .rr .rr-split, .rr footer, .rr-rule { justify-content: space-between; }
-    .rr .rr-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; align-items: start; }
-    .rr .rr-stack { display: grid; gap: 12px; min-width: 0; }
-    .rr .rr-create { background: radial-gradient(ellipse at top,#266545,#153c2b); }
-    .rr .rr-create img { width: 48px; height: auto; }
-    .rr input[type=text] { flex: 1; width: 9em; font-size: 16px; }
-    .rr input[name=code], .rr #room-code { text-transform: uppercase; letter-spacing: .15em; }
-    .rr input[type=checkbox] { min-height: auto; width: 20px; height: 20px; accent-color: #ffc743; margin: 0; }
-    .rr .rr-options { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; }
-    .rr .rr-options button { padding: 9px 2px; }
-    .rr .rr-options small { margin-top: 4px; font-size: 11px; }
-    .rr .rr-rule { border-top: 1px solid #32453d; padding: 7px 0; margin: 0; min-height: 42px; color: inherit; font: inherit; }
-    .rr .rr-rule span { flex: 1; }
-    .rr select { font-size: 14px; min-height: 34px; padding: 4px 6px; }
-    .rr select:disabled { opacity: 1; }
-    .rr li { position: relative; padding: 5px 0; min-height: 55px; border-bottom: 1px solid #32453d; }
-    .rr li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-    .rr .social-avatar, .rr .rr-seat-number { display: grid; place-items: center; width: 42px; height: 42px; padding: 2px; border-radius: 50%; background: #294338; }
-    .rr .rr-seat-number { border: 1px dashed #719080; color: #cbdbd2; background: transparent; }
-    .rr .rr-crew { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 4px; }
-    .rr .rr-crew button { padding: 3px; font-size: 11px; }
-    .rr .rr-crew img, .rr .social-avatar img { display: block; margin: auto; width: 100%; max-width: 48px; }
-    .rr footer { position: sticky; bottom: 6px; box-shadow: 0 6px 18px #0005; z-index: 2; }
-    .rr footer p { flex: 1 1 160px; }
-    .rr [data-social=chat] { display: flex; align-items: center; gap: 5px; }
-    @media (max-width: 820px) {
-      .rr .rr-grid { grid-template-columns: 1fr; }
-      .rr section, .rr footer { padding: 12px; }
-      .rr footer { bottom: env(safe-area-inset-bottom,0); }
-      .rr button { padding: 8px; }
-      .rr footer p { flex-basis: 100%; }
-      .rr .rr-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    }
-  `;
-  document.head.append(css);
+  // Only static markup goes into the templates. Player and API text use DOM nodes.
+  const icons = {
+    plus: 'M12 5v14M5 12h14',
+    watch: 'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
+    tables: 'M3 6h18v11H3zM8 3h8M8 20h8M8 10h2m4 0h2',
+    stats: 'M3 20h18M6 16v-5m6 5V4m6 12V8',
+    board: 'M7 3h10v6a5 5 0 0 1-10 0zM7 5H3q0 7 5 7m9-7h4q0 7-5 7M12 14v6m-4 0h8',
+    awards: 'M5 9a7 7 0 1 0 14 0a7 7 0 1 0-14 0M8 15l-2 7 6-3 6 3-2-7M10 9l1.5 1.5L15 7',
+    book: 'M12 6Q7 3 2 5v14q5-2 10 1q5-3 10-1V5q-5-2-10 1v14',
+    crew: 'M3 20v-2a6 5 0 0 1 12 0v2M5 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M17 4q6 4 0 7m1 3q4 1 3 6',
+    settings: 'M3 7h4m4 0h10M3 17h10m4 0h4M7 4h4v6H7zM13 14h4v6h-4z',
+  };
+  const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[key]}"/></svg>`;
+  const create = () => send({ type: 'create_room', preset: 'quick', listed: true });
+  const joinTable = (code, spectate) => send({ type: 'join_room', code, spectate });
+  let dashboard;
+
+  function decorate(root) {
+    const felt = RummyThemes.current().felt.id;
+    root.dataset.felt = felt;
+    RummyTiles.ready.then(() => {
+      if (!root.isConnected) return;
+      const art = RummyTiles.art;
+      root.style.setProperty('--felt', 'url("' + RummyTiles.url(art.tables[felt]) + '")');
+      root.style.setProperty('--shelf', 'url("' + RummyTiles.url(art.rack_shelf.file) + '")');
+      // "R7*" rings a tile. data-labels puts a caption under each tile ("" for none).
+      for (const group of root.querySelectorAll('[data-faces]')) {
+        const labels = group.dataset.labels?.split('|');
+        group.dataset.faces.split(' ').forEach((token, index) => {
+          const img = RummyTiles.tile(token.replace('*', ''), 'classic');
+          img.className = 'rr-tile' + (token.endsWith('*') ? ' rr-pick' : '');
+          if (!group.closest('.rr-hero')) img.loading = 'lazy';
+          if (!labels) return group.append(img);
+          const face = document.createElement('span');
+          face.className = 'rr-face';
+          face.append(img, document.createElement('small'));
+          face.lastChild.textContent = labels[index];
+          group.append(face);
+        });
+      }
+    });
+  }
 
   function home(identity, code = '') {
     byId('page-section').textContent = 'Cartofia Arcade';
     if (!byId('room-home')) {
       scene.innerHTML = `<div class="rr" id="room-home">
-        <div class="rr-grid">
-          <section class="rr-stack rr-create">
-            <div class="rr-row rr-art"></div>
-            <h2>Start a table</h2>
-            <p>Invite friends or fill empty seats with bots.</p>
-            <div class="rr-row"><button class="primary" id="create-room">Create room</button>
-              <button id="practice">Practice vs 1 bot</button></div>
-          </section>
-          <section class="rr-stack">
-            <h2>Join a table</h2>
-            <form id="join-room">
-              <input name="code" type="text" aria-label="Room code" maxlength="4" pattern="[A-Za-z0-9]{4}"
-                placeholder="Code" autocomplete="off" autocapitalize="characters" required>
-              <button type="submit">Join room</button>
-              <label class="rr-row"><input type="checkbox" name="spectate"> Watch as a spectator</label>
-            </form>
-          </section>
-        </div>
-        <section id="room-identity" hidden>
-          <form id="room-guest"><label for="guest-name">Playing as</label>
-          <input id="guest-name" name="name" type="text" maxlength="20" required autocomplete="off"><button>Save</button></form>
-          <p id="room-account"></p>
+        <section class="rr-play" aria-label="Play">
+          <div class="rr-hero">
+            <div><h1>Spud <span>Rummy</span></h1><p>Remi etalat · 2–6 players</p></div>
+            <div class="rr-shelf" data-faces="R5 R6 R7 B7 Y7 JK" aria-hidden="true"></div>
+          </div>
+          <div class="rr-actions">
+            <button class="primary" id="create-room">${icon('plus')}Create room</button>
+            <div class="rr-practice"><button id="practice">Practice</button>
+              <select id="bot-count" aria-label="Practice opponents">
+                <option value="1">1 bot</option><option value="2">2 bots</option>
+                <option value="3">3 bots</option><option value="4">4 bots</option><option value="5">5 bots</option>
+              </select>
+            </div>
+          </div>
+          <form id="join-room">
+            <input name="code" type="text" aria-label="Room code" maxlength="4" pattern="[A-Za-z0-9]{4}"
+              placeholder="Room code" autocomplete="off" autocapitalize="characters" required>
+            <button type="submit">Join</button>
+            <button type="submit" name="spectate" id="watch-room">${icon('watch')}Watch</button>
+          </form>
+          <div id="room-identity">
+            <form id="room-guest" hidden><label for="guest-name">Playing as</label>
+              <input id="guest-name" name="name" type="text" maxlength="20" required autocomplete="off">
+              <button>Save</button></form>
+            <p id="room-account"></p>
+            <a href="#how-to-play">${icon('book')}How to play</a>
+          </div>
+          <nav aria-label="Jump to"><a href="#my-stats">${icon('stats')}My stats</a>
+            <a href="#leaderboard">${icon('board')}Leaderboard</a></nav>
+        </section>
+        <section id="open-tables">
+          <div class="rr-row rr-split"><h2>${icon('tables')}Open tables</h2><span id="tables-count"></span></div>
+          <div id="tables-list" class="rr-list" aria-label="Open tables" role="region"></div>
+        </section>
+        <section id="my-stats"><h2>${icon('stats')}My stats</h2><div id="stats-body"></div></section>
+        <section id="leaderboard">
+          <div class="rr-row rr-split"><h2>${icon('board')}Leaderboard</h2><span class="rr-tag">Top 10</span></div>
+          <div id="board-tabs"></div>
+          <div id="board-list" aria-live="polite"></div>
+        </section>
+        <section id="achievements">
+          <div class="rr-row rr-split"><h2>${icon('awards')}Achievements</h2><span id="awards-count"></span></div>
+          <div id="awards-body"></div>
+          <button id="awards-more" aria-expanded="false" aria-controls="awards-body" hidden>Show all</button>
+        </section>
+        <section id="how-to-play">
+          <h2>${icon('book')}How to play</h2>
+          <p>Draw or take a discard, play your tiles, then discard one. The first player starts by discarding.</p>
+          <div class="rr-guide">
+            <article><div data-faces="R10 R11 R12 B7 Y7 K7"></div><h3>Open at 45</h3>
+              <p>After the first round, lay at least 45 points including a run or a set of 1s. This run and set score 30 + 15 toward opening.</p></article>
+            <article><div data-faces="B5* B5" data-labels="Face-up|Your twin"></div><h3>Spot the atu</h3>
+              <p>A tile lies face up at the end of the wall. If you were dealt its twin, you hold the atu: +50 if you open before the hand ends. A face-up 1 or joker doubles every score in the hand.</p></article>
+            <article><div data-faces="Y7* B4 Y8 Y9" data-note="Take the 7 and every tile after it"></div><h3>Break the row</h3>
+              <p>Once open, pick an older live discard and take it with every tile after it. Lay the picked tile in a new formation right away. Keep the rest.</p></article>
+            <article><div data-faces="JK"></div><h3>Close for +50</h3>
+              <p>On a later turn after opening, play or discard your last tile. Discard Tofi, the joker, to close and double your hand score.</p></article>
+          </div>
         </section>
       </div>`;
-      const art = scene.querySelector('.rr-art');
-      RummyTiles.ready.then(() => art.append(...['R5', 'JK', 'R7'].map(id => RummyTiles.tile(id))));
-      byId('create-room').onclick = () => send({ type: 'create_room', preset: 'quick' });
-      byId('practice').onclick = () => rummyClient.practice();
+      byId('create-room').onclick = create;
+      byId('practice').onclick = () => rummyClient.practice(Number(byId('bot-count').value));
       const join = byId('join-room');
       join.elements.code.value = code;
       join.onsubmit = event => {
         event.preventDefault();
-        send({ type: 'join_room', code: join.elements.code.value.toUpperCase(), spectate: join.elements.spectate.checked });
+        joinTable(join.elements.code.value.toUpperCase(), event.submitter === join.elements.spectate);
       };
       byId('room-guest').onsubmit = event => {
         event.preventDefault();
         const name = byId('guest-name').value.trim();
         if (name) rummyClient.setGuestName(name);
       };
+      decorate(byId('room-home'));
+      dashboard = RummyLobbyData.mount(byId('room-home'), create, joinTable);
     }
-    byId('room-identity').hidden = !identity;
-    byId('room-guest').hidden = !identity?.guest;
-    byId('room-account').hidden = !!identity?.guest;
-    byId('room-account').textContent = 'Playing as ' + (identity?.name || '');
-    if (document.activeElement !== byId('guest-name')) byId('guest-name').value = identity?.name || '';
+    if (!identity) return;
+    dashboard.identify(identity);
+    byId('room-guest').hidden = !identity.guest;
+    byId('room-account').hidden = identity.guest;
+    byId('room-account').textContent = 'Playing as ' + identity.name;
+    if (document.activeElement !== byId('guest-name')) byId('guest-name').value = identity.name;
   }
 
   function buildRules(form) {
@@ -196,7 +215,11 @@ const rummyRooms = (() => {
       circle.setAttribute('aria-haspopup', 'dialog');
     }
     if (avatars.includes(player?.avatar)) circle.append(RummyTiles.image('avatars/' + player.avatar + '.svg'));
-    else circle.textContent = player ? 'Bot' : seat + 1;
+    else if (player?.kind === 'bot') {
+      // Bots sit as Tofi, the joker tile, in the same circle as the spud avatars.
+      circle.classList.add('rr-bot');
+      circle.append(RummyTiles.image('tiles/classic/JK.svg'));
+    } else circle.textContent = player ? player.name.trim().slice(0, 1).toUpperCase() : seat + 1;
     const info = document.createElement('div');
     const who = document.createElement('strong');
     who.textContent = player?.name ?? 'Open seat';
@@ -217,14 +240,18 @@ const rummyRooms = (() => {
   }
 
   function buildLobby(code) {
+    dashboard?.stop();
+    dashboard = null;
     byId('page-section').textContent = 'Table lobby';
     scene.innerHTML = `<div id="room-lobby" class="rr">
-      <section class="rr-row rr-split">
+      <section class="rr-row rr-banner">
+        <h1>Spud <span>Rummy</span></h1>
         <div class="rr-row">
           <button id="copy-invite"><strong id="room-code"></strong> · <span>Copy link</span></button>
           <button id="lobby-invite-friends" aria-haspopup="dialog">Invite friends</button>
           <input id="invite-link" type="text" readonly hidden aria-label="Share this room link">
         </div>
+        <label class="rr-row" id="privacy-control"><input type="checkbox" role="switch" id="private-room">Private: code only</label>
         <div class="rr-row">
           <button data-social="emotes" aria-haspopup="dialog">Emotes</button>
           <button data-social="chat" aria-controls="table-chat">Chat <span class="social-unread" hidden></span></button>
@@ -232,7 +259,7 @@ const rummyRooms = (() => {
       </section>
       <div class="rr-grid">
         <section class="rr-stack">
-          <div class="rr-row rr-split"><h2>At the table</h2><span id="seat-count"></span></div>
+          <div class="rr-row rr-split"><h2>${icon('crew')}At the table</h2><span id="seat-count"></span></div>
           <ul id="room-seats"></ul>
           <p id="rematch-progress" role="status" hidden></p>
           <h2 id="crew-title">Choose your avatar</h2>
@@ -240,7 +267,7 @@ const rummyRooms = (() => {
           <button id="watch-table">Switch to spectator</button>
         </section>
         <section class="rr-stack">
-          <h2>House rules</h2>
+          <h2>${icon('settings')}House rules</h2>
           <form class="rr-stack" id="room-settings"></form>
           <p id="rules-note"></p>
         </section>
@@ -251,7 +278,9 @@ const rummyRooms = (() => {
         <button id="start-match" class="primary">Start match</button>
       </footer>
     </div>`;
+    decorate(byId('room-lobby'));
     byId('room-lobby').dataset.code = code;
+    byId('private-room').onchange = event => send({ type: 'set_listed', listed: !event.target.checked });
     byId('room-code').textContent = code;
     const invite = new URL(location.pathname, location.origin);
     invite.searchParams.set('join', code);
@@ -290,6 +319,8 @@ const rummyRooms = (() => {
 
   function lobby(room) {
     if (byId('room-lobby')?.dataset.code !== room.code) buildLobby(room.code);
+    byId('privacy-control').hidden = !room.you_host;
+    byId('private-room').checked = !room.listed;
     const me = room.seats[room.you_seat];
     const form = byId('room-settings');
     for (const button of form.querySelectorAll('[data-preset]')) {
