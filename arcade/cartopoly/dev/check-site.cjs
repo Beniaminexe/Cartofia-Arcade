@@ -220,7 +220,7 @@ async function checkWorker(page, stack) {
   assert.match(await page.evaluate('document.title'), /Arcade/);
   assert.equal(await page.evaluate("fetch('/assets/site.css?v=8').then(response => response.ok)"), true);
   await stack.close();
-  const endpoints = ['/assets/site.css?v=8', '/assets/site.js?v=11', '/assets/icons/icon-192.png', '/api/auth/me', '/minecraft/'];
+  const endpoints = ['/assets/site.css?v=8', '/assets/site.js?v=12', '/assets/icons/icon-192.png', '/api/auth/me', '/minecraft/'];
   assert.deepEqual(await page.evaluate(`Promise.all(${JSON.stringify(endpoints)}.map(url => fetch(url).then(() => false, () => true)))`),
     endpoints.map(() => true), 'Non-navigation requests fail with the server removed');
   await page.navigate(stack.origin + '/minecraft/');
