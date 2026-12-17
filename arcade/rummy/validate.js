@@ -233,7 +233,7 @@
   }
 
   // row = state.discard_row (oldest first), rack = your IDs BEFORE the take.
-  // ctx = {opened, phase, broke_this_turn, settings, opened_this_turn?}.
+  // ctx = {opened, phase, broke_this_turn, settings}.
   // Use the acting player's flags and state.phase. Phase 'play' already blocks
   // a repeat, so broke_this_turn may default to false. No setting gates breaks.
   // The caller checks whose turn it is. The top tile uses ordinary take rules.
@@ -252,13 +252,13 @@
     if (!meld.tiles.every(t => available.has(t))) return failure('tile_not_in_rack');
     const checked = validateFormation(meld.tiles, meld.jokers);
     if (!checked.ok) return checked;
-    if (ctx.opened_this_turn && meld.tiles.length === available.size) return failure('must_keep_tile');
+    if (meld.tiles.filter(t => rack.includes(t)).length < 2) return failure('break_needs_rack');
+    if (meld.tiles.length === available.size) return failure('must_keep_tile');
     return { ok: true, taken };
   }
 
-  // A legal formation contains a triple through the chosen tile, or a
-  // six-tile run if two jokers are needed (e.g. 3 JK JK 6 7 8). A longer
-  // run always has a six-tile window through it with at most two jokers.
+  // Two rack partners can be far apart, so check runs of every length.
+  // In a set the chosen tile and two rack partners always suffice.
   const meldWindows = new Map();
   function registerWindow(faces, size) {
     for (const f of [...faces, 'JK']) {
@@ -268,7 +268,7 @@
   }
   for (let n = 1; n <= 13; n++) registerWindow([...'RYBK'].map(c => c + n), 3);
   for (const c of 'RYBK') {
-    for (const size of [3, 6]) {
+    for (let size = 3; size <= 13; size++) {
       for (let start = 1; start + size - 1 <= 14; start++) {
         registerWindow(Array.from({ length: size }, (_, i) => runFace(c, start + i)), size);
       }
@@ -277,24 +277,30 @@
 
   function breakTargets(row, rack, ctx) {
     if (ctx.phase !== 'draw' || ctx.broke_this_turn || !ctx.opened) return [];
-    const targets = [], available = new Set(rack.map(face));
-    let wilds = rack.filter(isJoker).length;
+    const targets = [], own = new Set(rack.map(face)), available = new Set(own);
+    const rackWilds = rack.filter(isJoker).length;
+    let wilds = rackWilds;
     for (let i = row.length - 1; i >= 0; i--) {
       const f = face(row[i].tile);
       available.add(f);
       if (f === 'JK') wilds++;
       if (row[i].dead || i === row.length - 1) continue;
-      const capacity = rack.length + row.length - i - (ctx.opened_this_turn ? 1 : 0);
-      if (formable(f, available, wilds, capacity)) targets.push(i);
+      const capacity = rack.length + row.length - i - 1;
+      if (formable(f, available, wilds, capacity, own, rackWilds)) targets.push(i);
     }
     return targets.reverse();
   }
-  function formable(f, available, wilds, capacity) {
+  function formable(f, available, wilds, capacity, own, rackWilds) {
     return meldWindows.get(f).some(({ faces, size }) => {
       if (size > capacity) return false;
-      let count = Math.min(wilds, size / 3);
-      for (const candidate of faces) if (available.has(candidate)) count++;
-      return count >= size;
+      const limit = Math.floor(size / 3);
+      let count = Math.min(wilds, limit);
+      let partners = Math.min(rackWilds, limit - (f === 'JK' ? 1 : 0));
+      for (const candidate of faces) {
+        if (available.has(candidate)) count++;
+        if (candidate !== f && own.has(candidate)) partners++;
+      }
+      return count >= size && partners >= 2;
     });
   }
   // Browser-only hint: can an opened player use the top discard at all (an add,
@@ -305,9 +311,10 @@
     if (!top || top.dead) return false;
     if (!ctx.opened) return true;
     if (formations.some(f => { const r = validateAdd(f, top.tile); return r.ok || r.error === 'joker_ambiguous'; })) return true;
-    const available = new Set([...rack.map(face), face(top.tile)]);
-    const wilds = [...rack, top.tile].filter(isJoker).length;
-    return formable(face(top.tile), available, wilds, rack.length + 1 - (ctx.opened_this_turn ? 1 : 0));
+    const own = new Set(rack.map(face)), rackWilds = rack.filter(isJoker).length;
+    const available = new Set([...own, face(top.tile)]);
+    const wilds = rackWilds + (isJoker(top.tile) ? 1 : 0);
+    return formable(face(top.tile), available, wilds, rack.length, own, rackWilds);
   }
 
   // One-line reasons for a refused move (#22.3), read off the same checks that

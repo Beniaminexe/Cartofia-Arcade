@@ -106,7 +106,7 @@ async function rackDrag(p, touch, from, to) {
   await delay(250);
 }
 // Put B10 B11 B12 side by side in empty slots with empty neighbours, by drag.
-async function arrange(p, touch) {
+async function arrange(p, touch, group = expected.use.meld.tiles) {
   const s = await read(p);
   const width = (await p.evaluate('matchMedia("(orientation: portrait)").matches')) ? 9 : 15;
   const filled = await p.evaluate('[...document.querySelectorAll(".rt-rack .rt-slot")].map(e => !!e.querySelector("img"))');
@@ -118,7 +118,7 @@ async function arrange(p, touch) {
     at = i;
   }
   assert.ok(at >= 0, 'room to arrange on a rack of ' + s.slots);
-  for (const [k, tile] of ['B10.0', 'B11.1', 'B12.0'].entries()) {
+  for (const [k, tile] of group.entries()) {
     const from = await p.evaluate(`[...document.querySelectorAll('.rt-rack .rt-slot')].findIndex(e => e.querySelector('img')?.dataset.tile === '${tile}')`);
     assert.ok(from >= 0, tile + ' on the rack');
     await rackDrag(p, touch, from, at + k);
@@ -141,6 +141,19 @@ async function cases(p, label, touch) {
   assert.ok(s.pending, label + ': tapping a glowing tile in a scrolled row starts the break');
   assert.equal(s.tiles.length, RACK.length + LATER.length + 1, label + ': every taken tile is on the rack');
   assert.ok(s.tall && s.slots > 30, label + ': the rack grew (' + s.slots + ' slots)');
+  // One of these partners came from the row. Neither Lay nor dragging the
+  // group may use that tile as a second partner from the original rack.
+  const bad = await arrange(p, touch, ['B11.1', 'B12.0', 'B13.1']);
+  const lay = '.rt-actions [data-act="lay"]';
+  assert.equal(await p.evaluate("document.querySelector('.rt-actions [data-act=lay]').getAttribute('aria-disabled')"), 'true');
+  await input(p, touch).tap(await centre(p, lay));
+  assert.match(await p.evaluate("document.querySelector('.rt-message small').textContent"), /two tiles from your own rack/);
+  await p.evaluate(`document.querySelector('.rt-rack [data-group="${bad}"]').scrollIntoView({ block: 'nearest' })`);
+  await input(p, touch).path(await centre(p, `.rt-rack [data-group="${bad}"]`), await centre(p, '.rt-mine .rt-forms'));
+  assert.equal((await read(p)).intents.length, 0, label + ': one rack partner sends nothing');
+  await table(p);
+  await reveal(p, 1);
+  await input(p, touch).tap(await centre(p, '.rt-discards [data-index="1"]'));
   // 3a. Arrange by drag, Lay by button.
   const at = await arrange(p, touch);
   await p.evaluate('document.querySelector(".rt-actions [data-act=lay]").scrollIntoView({ block: "nearest" })');

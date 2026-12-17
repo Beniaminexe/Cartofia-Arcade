@@ -61,6 +61,9 @@ function compareFixtures() {
 
 // Neither chooser has its own fixture file. Keep these checks out of the shared case count.
 function checkChoosers() {
+  const top = [{tile: 'R9.0', dead: false}];
+  assert.equal(rules.topUses(top, ['R10.0', 'R11.0'], [], { opened: true }), false);
+  assert.equal(rules.topUses(top, ['R10.0', 'R11.0', 'K7.0'], [], { opened: true }), true);
   const run = rules.validateFormation(['R5.0', 'R6.0', 'R7.0']);
   const options = rules.addOptions(run, 'JK.1');
   assert.deepStrictEqual(options, [{ as: 'R4', end: 'low' }, { as: 'R8', end: 'high' }]);
