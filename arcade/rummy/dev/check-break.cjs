@@ -185,6 +185,31 @@ async function cases(p, label, touch) {
   console.log('PASS', label, 'rack', at, at2);
 }
 
+async function acrossShelves(p) {
+  // The only legal break connects rack 1 and rack 10 with all eight row
+  // tiles. Spare K8 is separated by a gap and remains for the discard.
+  const taken = Array.from({ length: 8 }, (_, i) => 'R' + (i + 2) + '.0');
+  await p.evaluate(`(async () => {
+    const { view } = RummyDemo.scenario('break');
+    view.match_id = 'long-break-portrait';
+    view.state.discard_row = ${JSON.stringify(taken)}.map(tile => ({tile, by: 1, dead: false}));
+    view.you.rack = ['R1.0', 'R10.0', 'K8.0'];
+    const slots = Array(27).fill(null);
+    [slots[8], slots[9], slots[11]] = view.you.rack;
+    sessionStorage.setItem('rummy:' + view.match_id + ':' + view.state.hand, JSON.stringify({width:9, slots}));
+    RummyDemo.intents.length = 0;
+    await RummyView.render(view, []);
+  })()`);
+  await reveal(p, 0);
+  await p.click('.rt-breakable[data-index="0"]');
+  await p.wait('document.querySelectorAll(".rt-bar[data-size=\\"10\\"]").length === 2', 'both parts of the long run');
+  await p.click('.rt-shelf:nth-child(2) .rt-bar');
+  await p.click('.rt-actions [data-act="lay"]');
+  assert.deepEqual((await read(p)).intents, [{ type: 'take', index: 0,
+    use: { meld: {tiles: [...taken, 'R1.0', 'R10.0']} } }]);
+  console.log('PASS portrait break across shelves');
+}
+
 usingStack(async (b, origin) => {
   for (const [w, h] of sizes) {
     const p = await b.newPage();
@@ -196,6 +221,7 @@ usingStack(async (b, origin) => {
     await p.call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
     await cases(p, `touch ${w}x${h}`, true);
     await p.call('Emulation.setTouchEmulationEnabled', { enabled: false });
+    if (w === 390) await acrossShelves(p);
     assert.deepEqual(p.exceptions, [], 'console ' + w + 'x' + h);
     await p.dispose();
   }

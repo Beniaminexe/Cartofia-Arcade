@@ -768,7 +768,7 @@ window.RummyView = (() => {
     const previous = find('.rt-history')?.scrollLeft, shelfScroll = find('.rt-rack')?.scrollTop || 0;
     const surface = box('rt-board');
     const rack = box('rt-rack');
-    groups = layout.groups(staged, me?.opened);
+    groups = layout.groups(staged, me?.opened, pending?.index != null ? fitsGroup : null);
     layout.draw(rack, groups, [...selected.flatMap(g => g.tiles), single], held(), newTile);
     // Extra shelves from a deep break (#23): the rack scrolls, and shows that it does.
     rack.classList.toggle('rt-tall', layout.slots.length / layout.width > (RummyRack.portrait.matches ? 3 : 2));
