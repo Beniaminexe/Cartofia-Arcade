@@ -1746,8 +1746,7 @@ async function visibilityGame(origin, newPage) {
   await waitMessage(stefan, (message) => message.preset === 'party', 'Party rules', mark);
   for (const page of [bob, spectator]) {
     await input(page, '#join-room [name="code"]', code);
-    if (page === spectator) await page.click('[name="spectate"]');
-    await page.click('#join-room button[type="submit"]');
+    await page.click(page === spectator ? '#join-room [name="spectate"]' : '#join-room button[type="submit"]');
     await waitMessage(page, ({ type }) => type === 'room_update', 'joined the visibility table');
   }
   await bob.click('[data-ready]');

@@ -32,62 +32,153 @@ const cartopolyRooms = (() => {
     home.querySelector('.room-rejoin-code').textContent = savedCode ? `Table ${savedCode}` : '';
   }
 
+  const art = (piece) => cartopolyAssetUrl('art/pawns-v3/crew/' + piece + '.svg');
+  const sorts = [['wins', 'Wins'], ['richest_finish', 'Richest finish'], ['fastest_win', 'Fastest win']];
+  let homeData;
+
+  function closeHome() {
+    homeData?.stop();
+    homeData = null;
+    document.querySelector('.cp-shortcuts')?.remove();
+  }
+
+  function tabs(label, options, key) {
+    return `<div class="cp-tabs" role="tablist" aria-label="${label}" data-filter="${key}">
+      ${options.map(([value, text], i) => `<button role="tab" data-value="${value}" id="filter-${value}"
+        aria-controls="cp-ranks" aria-selected="${i === 0}" tabindex="${i ? -1 : 0}">${text}</button>`).join('')}
+    </div>`;
+  }
+
+  function track() {
+    const spaces = [['field', 'seed-plot'], ['market', 'wedge'], ['chip', 'chippy'],
+      ['mash', 'fries'], ['riviera', 'pier'], ['golden', 'sprout']];
+    return `<div class="cp-track" aria-hidden="true">${spaces.map(([group, id], i) =>
+      `<span style="--district:${cartopolyVisuals.districts[group].color}">${i % 2
+        ? `<img src="${art(id)}" alt="">` : mark(id)}</span>`).join('')}</div>`;
+  }
+
+  function guide() {
+    return [
+      ['tractor', 'Roll & move', 'Move clockwise by the dice total. Collect 165 G when you reach or pass Harvest.'],
+      ['sack', 'Buy & trade', 'Buy a street or let it go to auction. Trade titles and gold to complete a colour group.'],
+      ['sprout', 'Build & collect', 'Build Sprouts and Spud Towers on a clear set. Other players pay rent when they land there.'],
+      ['crown', 'Win the game', 'Be the last player standing or have the highest net worth after the final round. Ties share the win.'],
+    ].map(([id, title, text]) => `<li><img loading="lazy" src="${art(id)}" alt="" width="58" height="62">
+      <div><h3>${title}</h3><p>${text}</p></div></li>`).join('');
+  }
+
   function home(identity, prefillCode = '', savedCode) {
     const code = /^[a-z0-9]{4}$/i.test(prefillCode) ? prefillCode.toUpperCase() : '';
     const existing = scene.querySelector('.room-home');
     if (existing) {
       updateIdentity(existing, identity, savedCode);
+      homeData.identify(identity);
       const field = existing.querySelector('#join-room [name="code"]');
       if (!field.value) field.value = code;
       return;
     }
-    scene.innerHTML = `<div class="room-home scene-grid">
-      <section class="panel scene-panel room-rejoin" hidden>
+    const shortcuts = document.createElement('nav');
+    shortcuts.className = 'cp-shortcuts';
+    shortcuts.setAttribute('aria-label', 'Cartopoly');
+    shortcuts.innerHTML = `<a href="#my-stats">${mark('coin')}My stats</a>
+      <a href="#leaderboard">${mark('trophy')}Leaderboard</a>
+      <button type="button" class="room-help-link" aria-haspopup="dialog">${mark('compass')}How to play</button>`;
+    document.querySelector('.page-head').append(shortcuts);
+    shortcuts.querySelector('.room-help-link').onclick = () => document.getElementById('room-help').showModal();
+    // Jump without changing the invite URL or polluting browser history.
+    shortcuts.querySelectorAll('a').forEach(link => link.onclick = event => {
+      event.preventDefault();
+      const section = scene.querySelector(link.hash);
+      section.focus({ preventScroll: true });
+      section.scrollIntoView({ block: 'start' });
+    });
+    scene.innerHTML = `<div class="room-home">
+      <section class="room-rejoin cp-deed" hidden>
         <div><h2>Rejoin your table</h2><p class="room-rejoin-code"></p></div>
         <button type="button" class="button primary" id="rejoin-table">Rejoin</button>
       </section>
-      <section class="panel scene-panel room-create">
-        <h2>Create a table</h2>
-        <button type="button" class="button primary" id="create-room">Create room</button>
+      <div class="cp-column">
+        <section class="cp-play cp-deed" aria-labelledby="play-title">
+          <header><h2 id="play-title">Play</h2><span class="dice" aria-hidden="true">${cartopolyVisuals.diceMarkup([5, 3])}</span>${track()}</header>
+          <div class="cp-controls">
+            <div class="cp-create">
+              <button type="button" class="button primary" id="create-room">Create room</button>
+              <button type="button" class="button" id="practice">Practice vs bots</button>
+              <select aria-label="Number of practice bots" id="bot-count">
+                ${cartopolyVisuals.pieces.slice(1).map((_, i) => `<option value="${i+1}" ${i === 1 ? 'selected' : ''}>${i+1} bot${i ? 's' : ''}</option>`).join('')}
+              </select>
+            </div>
+            <form id="join-room">
+              <label for="cp-code">Room code</label>
+              <input id="cp-code" name="code" type="text" maxlength="4" minlength="4" pattern="[A-Za-z0-9]{4}"
+                placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+              <button class="button" type="submit">Join</button>
+              <button class="button" type="submit" name="spectate">Watch</button>
+            </form>
+            <div class="cp-player">
+              <div class="room-identity" hidden>
+                <span class="room-avatar" aria-hidden="true"></span>
+                <p class="room-signed-in">Playing as <strong id="room-identity-name"></strong></p>
+                <form class="room-guest" hidden>
+                  <label>Playing as <input name="name" type="text" maxlength="20" autocomplete="off" required></label>
+                  <button type="submit" class="button">Save</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="cp-deed cp-open" aria-labelledby="open-title">
+          <header><h2 id="open-title">${mark('grid')}Open tables</h2><span id="cp-table-count"></span></header>
+          <div class="cp-body" id="cp-tables"></div>
+        </section>
+      </div>
+      <div class="cp-column">
+        <section class="cp-deed" id="my-stats" aria-labelledby="stats-title" tabindex="-1">
+          <header><h2 id="stats-title">${mark('coin')}My stats</h2>
+            <select id="stats-preset" aria-label="Stats by preset" hidden><option value="totals">All presets</option>
+              ${presets.map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}
+            </select>
+          </header><div class="cp-body" id="cp-stats"></div>
+        </section>
+        <section class="cp-deed" id="leaderboard" aria-labelledby="rank-title" tabindex="-1">
+          <header><h2 id="rank-title">${mark('trophy')}Leaderboard</h2><span>Top 10</span></header>
+          ${tabs('Leaderboard preset', presets, 'preset')}${tabs('Rank by', sorts, 'sort')}
+          <div class="cp-body" id="cp-ranks" role="tabpanel" tabindex="0"></div>
+        </section>
+      </div>
+      <section class="cp-deed cp-wide" id="achievements" aria-labelledby="awards-title">
+        <header><h2 id="awards-title">${mark('rosette')}Achievements</h2>
+          <button id="cp-expand" aria-expanded="false" aria-controls="cp-awards" hidden>View all</button></header>
+        <div class="cp-body" id="cp-awards"></div>
       </section>
-      <section class="panel scene-panel room-join">
-        <form id="join-room">
-          <label class="select-setting">Join with code
-            <input name="code" type="text" maxlength="4" minlength="4" pattern="[A-Za-z0-9]{4}"
-              placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-          </label>
-          <button class="button secondary" type="submit">Join room</button>
-          <label class="room-checkbox"><input type="checkbox" name="spectate"> Watch as a spectator</label>
-        </form>
+      <section class="cp-deed cp-wide" id="how-to-play" aria-labelledby="guide-title">
+        <header><h2 id="guide-title">${mark('compass')}How to play</h2>
+          <button type="button" id="cp-rules" aria-haspopup="dialog">Full rules</button></header>
+        <ol>${guide()}</ol>
       </section>
-      <section class="panel scene-panel room-identity" hidden>
-        <span class="room-avatar" aria-hidden="true"></span>
-        <p class="room-signed-in">Playing as <strong id="room-identity-name"></strong></p>
-        <form class="room-guest" hidden>
-          <label class="select-setting">Playing as <input name="name" type="text" maxlength="20" autocomplete="off" required></label>
-          <button type="submit" class="button">Save</button>
-        </form>
-      </section>
-      <button type="button" class="button room-help-link" aria-haspopup="dialog">How to play</button>
     </div>`;
     updateIdentity(scene, identity, savedCode);
-    scene.querySelector('#create-room').addEventListener('click', () => cartopolyClient.openTable({ type: 'create_room' }));
-    scene.querySelector('#rejoin-table').addEventListener('click', () => cartopolyClient.rejoinSavedTable());
-    scene.querySelector('.room-help-link').addEventListener('click', () => {
-      document.getElementById('room-help').showModal();
-    });
+    const create = () => cartopolyClient.openTable({ type: 'create_room' });
+    const enter = (code, spectate) => cartopolyClient.openTable({ type: 'join_room', code, spectate });
+    scene.querySelector('#create-room').onclick = create;
+    scene.querySelector('#practice').onclick = () => cartopolyClient.openTable({ type: 'create_room' },
+      Number(scene.querySelector('#bot-count').value));
+    scene.querySelector('#rejoin-table').onclick = () => cartopolyClient.rejoinSavedTable();
+    scene.querySelector('#cp-rules').onclick = shortcuts.querySelector('.room-help-link').onclick;
     const join = scene.querySelector('#join-room');
     join.elements.code.value = code;
-    join.addEventListener('submit', (event) => {
+    join.onsubmit = event => {
       event.preventDefault();
-      cartopolyClient.openTable({ type: 'join_room', code: join.elements.code.value.toUpperCase(), spectate: join.elements.spectate.checked });
-    });
+      enter(join.elements.code.value.toUpperCase(), event.submitter?.name === 'spectate');
+    };
     const guest = scene.querySelector('.room-guest');
-    guest.addEventListener('submit', (event) => {
+    guest.onsubmit = event => {
       event.preventDefault();
       const name = guest.elements.name.value.trim();
       if (name) cartopolyClient.setGuestName(name);
-    });
+    };
+    homeData = cartopolyLobbyData(scene.querySelector('.room-home'), create, enter);
+    homeData.identify(identity);
   }
 
   function autoRounds(room) {
@@ -428,6 +519,10 @@ const cartopolyRooms = (() => {
             <div class="room-actions">
               <button type="button" class="button primary" id="lobby-invite-friends" aria-haspopup="dialog" aria-expanded="false">Invite friends</button>
             </div>
+            <label class="rule-switch cp-private" hidden>
+              <input type="checkbox" role="switch" id="private-room"><span class="switch" aria-hidden="true"></span>
+              Private: code only
+            </label>
             <div id="lobby-social-tools"></div>
           </section>
           <details class="panel scene-panel lobby-rules" ${compactLobby.matches && !room.you_host ? '' : 'open'}>
@@ -466,6 +561,9 @@ const cartopolyRooms = (() => {
         </footer>
       </div>`;
       table = scene.querySelector('#room-lobby');
+      table.querySelector('#private-room').onchange = ({ target }) => {
+        if (!cartopolyClient.send({ type: 'set_listed', listed: !target.checked })) target.checked = !target.checked;
+      };
       pawnPicker(table.querySelector('.pawn-picker'));
       cartopolyPawnSkins.mountPreviews(table.querySelector('.pawn-style-options'), cartopolyVisuals.pieces.map(({ id }) => id));
       const invite = inviteButton(room.code, true);
@@ -490,6 +588,8 @@ const cartopolyRooms = (() => {
       ready.addEventListener('click', () => cartopolyClient.send({ type: 'set_ready', ready: ready.dataset.ready === 'true' }));
     }
 
+    table.querySelector('.cp-private').hidden = !room.you_host;
+    table.querySelector('#private-room').checked = !room.listed;
     settings(table.querySelector('#room-settings'), room);
     const occupied = room.seats.filter(Boolean).length;
     const roundLimit = room.settings.round_limit ?? autoRounds(room);
@@ -615,5 +715,5 @@ const cartopolyRooms = (() => {
     cartopolySocial.mount(resultsPanel);
   }
 
-  return { home, inviteButton, lobby, results };
+  return { home, closeHome, inviteButton, lobby, results };
 })();

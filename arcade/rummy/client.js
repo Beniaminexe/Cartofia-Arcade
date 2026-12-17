@@ -115,23 +115,25 @@ const rummyClient = (() => {
     return { ...structuredClone(intent), ...base };
   }
 
-  function practice() {
-    if (!practiceStep && send({ type: 'create_room', preset: 'quick' })) practiceStep = 'create';
+  function practice(bots = 1) {
+    if (!practiceStep && Number.isInteger(bots) && bots >= 1 && bots <= 5 &&
+        send({ type: 'create_room', preset: 'quick', listed: false })) practiceStep = bots;
   }
   function advancePractice(table) {
     if (!practiceStep) return;
     const occupied = table.seats.filter(Boolean);
-    if (!table.you_host || table.preset !== 'quick' || occupied.some(p => p.seat !== table.you_seat && p.kind !== 'bot')) {
+    const me = table.seats[table.you_seat];
+    if (!table.you_host || !me || table.listed || table.preset !== 'quick' ||
+        occupied.some(p => p !== me && p.kind !== 'bot')) {
       practiceStep = null;
-    } else if (practiceStep === 'create' && occupied.length === 1) {
-      practiceStep = 'bot';
+    } else if (occupied.length <= practiceStep) {
+      // Wait for the server to confirm each seat before adding another bot.
       send({ type: 'add_bot' });
-    } else if (practiceStep === 'bot' && occupied.length === 2) {
-      if (table.can_start) {
-        practiceStep = null;
-        send({ type: 'start' });
-      } else if (!table.seats[table.you_seat]?.ready) send({ type: 'set_ready', ready: true });
-      else practiceStep = null;
+    } else if (!me.ready) {
+      send({ type: 'set_ready', ready: true });
+    } else {
+      if (table.can_start && occupied.length === practiceStep + 1) send({ type: 'start' });
+      practiceStep = null;
     }
   }
 
@@ -405,7 +407,8 @@ const rummyClient = (() => {
     document.addEventListener('rummy:play_again', () => {
       if (!rematchClosed && latest?.you_seat != null) send({ type: 'play_again' });
     });
-    rummyRooms.home(null, invite);
+    // A saved seat resumes directly into its room or match. A failed resume calls home().
+    if (!saved) rummyRooms.home(null, invite);
     status('Connecting…');
     connect();
     setInterval(checkConnection, 10000);
