@@ -164,8 +164,12 @@ const RummyLobbyData = (() => {
         show(board, ...result.entries.map(entry => {
           const row = el('div', null, 'rr-leader');
           row.dataset.username = entry.username;
-          row.append(el('span', entry.rank, 'rr-rank'), portrait(entry),
-            el('strong', entry.display_name || entry.username), el('b', entry[sort]));
+          // The name links to the player's profile; CSS stretches it over the row.
+          const name = el('strong');
+          const link = el('a', entry.display_name || entry.username, 'rr-profile');
+          link.href = '/u/' + encodeURIComponent(entry.username);
+          name.append(link);
+          row.append(el('span', entry.rank, 'rr-rank'), portrait(entry), name, el('b', entry[sort]));
           return row;
         }));
         markOwn();

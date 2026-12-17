@@ -198,8 +198,12 @@ function cartopolyLobbyData(root, create, enter) {
       image.src = entry.avatar_url;
       avatar.append(image);
     }
-    const name = node('strong', entry.display_name);
+    // The name links to the player's profile; CSS stretches it over the row.
+    const name = node('strong');
     name.title = entry.display_name;
+    const link = node('a', entry.display_name, 'cp-profile');
+    link.href = '/u/' + encodeURIComponent(entry.username);
+    name.append(link);
     const value = filters.sort === 'wins' ? entry.wins :
       filters.sort === 'richest_finish' ? gold(entry.richest_finish) : time(entry.fastest_win_seconds);
     row.append(node('span', entry.rank, 'cp-place'), avatar, name, node('small', 'You'), node('b', value));

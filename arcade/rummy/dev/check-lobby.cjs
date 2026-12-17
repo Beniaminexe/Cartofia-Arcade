@@ -127,7 +127,19 @@ async function run() {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       })()`);
       clean(p);
-      const issues = await p.evaluate(`[...document.querySelectorAll('.rr :is(button,input,select,a)')].filter(el=>{
+      // A leaderboard name's link is stretched over its whole row, so the row is its tap
+      // target: at least 40px tall on phones (desktop keeps compact mouse rows).
+      const rows = await p.evaluate(`[...document.querySelectorAll('.rr .rr-leader:has(.rr-profile)')].map(row => {
+        const r = row.getBoundingClientRect(), a = row.querySelector('.rr-profile');
+        const inView = r.top >= 0 && r.bottom <= innerHeight;
+        const hit = inView && document.elementFromPoint(r.left + 8, r.top + r.height / 2);
+        return [row.dataset.username, Math.round(r.height), !inView || hit === a || a.contains(hit)];
+      })`);
+      for (const [user, height, covers] of rows) {
+        assert.ok(covers, name + ' ' + width + ' the link covers the row edge for ' + user);
+        if (width < 1000) assert.ok(height >= 39.9, name + ' ' + width + ' row tap target for ' + user + ': ' + height);
+      }
+      const issues = await p.evaluate(`[...document.querySelectorAll('.rr :is(button,input,select,a):not(.rr-profile)')].filter(el=>{
         const r=el.getBoundingClientRect();
         return r.width && (r.left < -1 || r.right > innerWidth+1 || r.width < 39.9 || r.height < 39.9);
       }).map(el=>[el.id||el.textContent,el.offsetWidth,el.offsetHeight])`);
@@ -333,6 +345,22 @@ async function run() {
     }
     await player.resize(1440, 900);
     console.log('PASS leaderboard shows 10 rows with no inner scroller and the own row (rank 6–10) at every size');
+    // Every name links to its profile, and a pointer tap anywhere on a row at 390x844 opens it.
+    const visitor = await page('Spud Visitor');
+    await visitor.resize(390, 844, true);
+    const links = await visitor.evaluate(`[...document.querySelectorAll('#board-list .rr-leader')]
+      .map(row => [row.dataset.username, row.querySelector('a.rr-profile')?.getAttribute('href')])`);
+    assert.equal(links.length, 10);
+    for (const [user, href] of links) assert.equal(href, '/u/' + encodeURIComponent(user), 'profile link for ' + user);
+    // The dev stack has no /u/ pages (production serves them), so record which link the
+    // real pointer tap activates and stop there rather than log a dev 404.
+    await visitor.evaluate(`document.addEventListener('click', event => {
+      window.tapped = event.target.closest('a')?.getAttribute('href'); event.preventDefault(); }, true), true`);
+    await visitor.click('#board-list .rr-leader:nth-child(4)');
+    await visitor.wait('window.tapped === ' + JSON.stringify(links[3][1]), 'row tap opens the profile');
+    pages.splice(pages.indexOf(visitor), 1);
+    await visitor.dispose();
+    console.log('PASS every leaderboard name links to /u/<slug>; a row tap at 390x844 opens the profile');
     await player.click('#stats-body [data-value=custom]');
     assert.equal(await player.evaluate('document.querySelector("#stats-grid b").textContent'), '7');
     const row = '.rr-table-row[data-code="' + first.code + '"]';

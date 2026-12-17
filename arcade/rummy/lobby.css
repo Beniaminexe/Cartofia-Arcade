@@ -299,3 +299,12 @@ body.rummy:has(#scene > .rr)::before { background: radial-gradient(ellipse at 36
   html:has(#room-home), html:has(#room-lobby) { scroll-behavior: auto; }
   .rr, .rr * { animation: none !important; transition: none !important; }
 }
+
+/* Leaderboard rows open the player's profile: the name's link covers the row. */
+.rr .rr-leader { position: relative; }
+.rr .rr-leader:hover { filter: brightness(1.12); }
+.rr .rr-profile { display: inline; color: inherit; text-decoration: none; }
+.rr .rr-profile:hover { text-decoration: none; }
+.rr .rr-profile::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.rr .rr-profile:focus-visible { outline: none; }
+.rr .rr-leader:has(.rr-profile:focus-visible) { outline: 2px solid currentColor; outline-offset: -2px; }
