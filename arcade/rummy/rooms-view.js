@@ -49,13 +49,20 @@ const rummyRooms = (() => {
       const art = RummyTiles.art;
       root.style.setProperty('--felt', 'url("' + RummyTiles.url(art.tables[felt]) + '")');
       root.style.setProperty('--shelf', 'url("' + RummyTiles.url(art.rack_shelf.file) + '")');
+      // "R7*" rings a tile. data-labels puts a caption under each tile ("" for none).
       for (const group of root.querySelectorAll('[data-faces]')) {
-        for (const id of group.dataset.faces.split(' ')) {
-          const img = RummyTiles.tile(id, 'classic');
-          img.className = 'rr-tile';
+        const labels = group.dataset.labels?.split('|');
+        group.dataset.faces.split(' ').forEach((token, index) => {
+          const img = RummyTiles.tile(token.replace('*', ''), 'classic');
+          img.className = 'rr-tile' + (token.endsWith('*') ? ' rr-pick' : '');
           if (!group.closest('.rr-hero')) img.loading = 'lazy';
-          group.append(img);
-        }
+          if (!labels) return group.append(img);
+          const face = document.createElement('span');
+          face.className = 'rr-face';
+          face.append(img, document.createElement('small'));
+          face.lastChild.textContent = labels[index];
+          group.append(face);
+        });
       }
     });
   }
@@ -102,7 +109,7 @@ const rummyRooms = (() => {
         <section id="leaderboard">
           <div class="rr-row rr-split"><h2>${icon('board')}Leaderboard</h2><span class="rr-tag">Top 10</span></div>
           <div id="board-tabs"></div>
-          <div class="rr-list" id="board-list" aria-live="polite"></div>
+          <div id="board-list" aria-live="polite"></div>
         </section>
         <section id="achievements">
           <div class="rr-row rr-split"><h2>${icon('awards')}Achievements</h2><span id="awards-count"></span></div>
@@ -115,10 +122,10 @@ const rummyRooms = (() => {
           <div class="rr-guide">
             <article><div data-faces="R10 R11 R12 B7 Y7 K7"></div><h3>Open at 45</h3>
               <p>After the first round, lay at least 45 points including a run or a set of 1s. This run and set score 30 + 15 toward opening.</p></article>
-            <article><div data-faces="B1 B1"></div><h3>Spot the atu</h3>
-              <p>Check the face-up tile at the end of the wall. If you were dealt its twin, you hold the atu: +50 once you open. A 1 or joker as the atu doubles everyone’s score.</p></article>
-            <article><div data-faces="Y7 B4 Y8 Y9"></div><h3>Break the row</h3>
-              <p>Once open, take an older live discard and every tile after it. Use the chosen tile in a new formation right away. Keep any extras.</p></article>
+            <article><div data-faces="B5* B5" data-labels="Face-up|Your twin"></div><h3>Spot the atu</h3>
+              <p>A tile lies face up at the end of the wall. If you were dealt its twin, you hold the atu: +50 if you open before the hand ends. A face-up 1 or joker doubles every score in the hand.</p></article>
+            <article><div data-faces="Y7* B4 Y8 Y9" data-note="Take the 7 and every tile after it"></div><h3>Break the row</h3>
+              <p>Once open, pick an older live discard and take it with every tile after it. Lay the picked tile in a new formation right away. Keep the rest.</p></article>
             <article><div data-faces="JK"></div><h3>Close for +50</h3>
               <p>On a later turn after opening, play or discard your last tile. Discard Tofi, the joker, to close and double your hand score.</p></article>
           </div>
@@ -208,7 +215,11 @@ const rummyRooms = (() => {
       circle.setAttribute('aria-haspopup', 'dialog');
     }
     if (avatars.includes(player?.avatar)) circle.append(RummyTiles.image('avatars/' + player.avatar + '.svg'));
-    else circle.textContent = player ? 'Bot' : seat + 1;
+    else if (player?.kind === 'bot') {
+      // Bots sit as Tofi, the joker tile, in the same circle as the spud avatars.
+      circle.classList.add('rr-bot');
+      circle.append(RummyTiles.image('tiles/classic/JK.svg'));
+    } else circle.textContent = player ? player.name.trim().slice(0, 1).toUpperCase() : seat + 1;
     const info = document.createElement('div');
     const who = document.createElement('strong');
     who.textContent = player?.name ?? 'Open seat';

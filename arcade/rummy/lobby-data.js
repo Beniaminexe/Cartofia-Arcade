@@ -144,7 +144,21 @@ const RummyLobbyData = (() => {
         const result = await get('rummy/leaderboard?preset=' + preset + '&sort=' + sort + '&limit=10');
         if (request !== revision || !root.isConnected) return;
         if (!result.entries.length) {
-          empty(board, 'No ' + presets[preset] + ' scores yet for ' + sorts[sort].toLowerCase() + '.');
+          const name = presets[preset];
+          const note = el('div', null, 'rr-empty');
+          const art = el('div', null, 'rr-empty-art');
+          art.setAttribute('aria-hidden', 'true');
+          for (const id of ['R7', 'JK', 'Y7']) {
+            const img = RummyTiles.image('tiles/classic/' + id + '.svg');
+            img.loading = 'lazy';
+            art.append(img);
+          }
+          note.append(art, el('p', {
+            wins: 'No ' + name + ' games finished yet. Win one to top the board.',
+            best_hand: 'No ' + name + ' hands scored yet. Play one to set the best hand.',
+            closes: 'Nobody has closed a ' + name + ' hand yet. Be the first.',
+          }[sort]));
+          show(board, note);
           return;
         }
         show(board, ...result.entries.map(entry => {
@@ -154,7 +168,6 @@ const RummyLobbyData = (() => {
             el('strong', entry.display_name || entry.username), el('b', entry[sort]));
           return row;
         }));
-        board.scrollTop = 0;
         markOwn();
       } catch { if (request === revision) error(board, leaders); }
     }

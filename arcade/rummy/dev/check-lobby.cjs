@@ -90,6 +90,30 @@ async function run() {
     clean(p);
     return p;
   }
+  // With 10+ seeded entries the board shows all 10 rows itself: no inner scroller, nothing clipped,
+  // and the signed-in player's own row inside the card.
+  async function boardShown(p, label) {
+    const board = await p.evaluate(`(() => {
+      const list = document.querySelector('#board-list');
+      const section = list.closest('section');
+      const rows = [...list.querySelectorAll('.rr-leader')];
+      const box = list.getBoundingClientRect(), card = section.getBoundingClientRect();
+      const inside = r => r.height > 0 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.bottom <= card.bottom + 1;
+      const clipped = [];
+      for (let node = list; node !== section.parentElement; node = node.parentElement) {
+        if (getComputedStyle(node).overflowY !== 'visible') clipped.push(node.id || node.className);
+      }
+      const own = list.querySelector('.rr-own');
+      return { rows: rows.length, overflow: list.scrollHeight - list.clientHeight, clipped,
+        all: rows.every(row => inside(row.getBoundingClientRect())),
+        own: own && { rank: Number(own.querySelector('.rr-rank').textContent), visible: inside(own.getBoundingClientRect()) } };
+    })()`);
+    assert.equal(board.rows, 10, label + ' board rows');
+    assert.ok(board.overflow <= 1 && !board.clipped.length, label + ' board scroller ' + JSON.stringify(board));
+    assert.ok(board.all, label + ' board rows inside the card');
+    if (board.own) assert.ok(board.own.visible, label + ' own row visible');
+    return board;
+  }
   async function capture(p, name) {
     for (const [width, height] of sizes) {
       await p.resize(width, height, width < 1000);
@@ -108,6 +132,7 @@ async function run() {
         return r.width && (r.left < -1 || r.right > innerWidth+1 || r.width < 39.9 || r.height < 39.9);
       }).map(el=>[el.id||el.textContent,el.offsetWidth,el.offsetHeight])`);
       assert.deepEqual(issues, [], name + ' ' + width + ' controls ' + JSON.stringify(issues));
+      if (name.startsWith('full')) await boardShown(p, name + ' ' + width);
       const full = await p.evaluate('({width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight})');
       assert.ok(full.width <= width, 'Page overflow at ' + width);
       const png = width === 1440 ? await p.screenshot() : (await p.call('Page.captureScreenshot', {
@@ -129,7 +154,11 @@ async function run() {
     assert.equal(await count('.rr-table-row'), full ? 3 : 0);
     assert.equal(await count('.rr-leader'), full ? 10 : 0);
     assert.equal(await count('.rr-own'), full && signed ? 1 : 0);
-    if (!full) assert.equal(await p.evaluate('document.querySelector("#tables-list").textContent'), 'No open tables. Start one.');
+    if (!full) {
+      assert.equal(await p.evaluate('document.querySelector("#tables-list").textContent'), 'No open tables. Start one.');
+      assert.equal(await p.evaluate('document.querySelector("#board-list .rr-empty").textContent'),
+        'No Quick games finished yet. Win one to top the board.');
+    }
     if (signed) {
       const numbers = await p.evaluate('[...document.querySelectorAll("#stats-grid b")].map(b=>b.textContent)');
       assert.deepEqual(numbers, full ? ['24','6','25%','12','205','18','9'] : ['0','0','—','0','—','0','0']);
@@ -293,6 +322,17 @@ async function run() {
     await player.click('#board-tabs [data-value=best_hand]');
     await player.wait('document.querySelector("#board-list[aria-busy=false] .rr-own b")?.textContent === "195"');
     assert.ok(await player.evaluate('requests.includes("/api/rummy/leaderboard?preset=classic&sort=best_hand&limit=10")'));
+    // Mara ranks below the old five-row fold on Custom wins.
+    await player.click('#board-tabs [data-value=custom]');
+    await player.click('#board-tabs [data-value=wins]');
+    await player.wait('document.querySelector("#board-list[aria-busy=false] .rr-own")?.closest("#board-list").getAttribute("aria-label") === "Custom by Wins"');
+    for (const [width, height] of sizes) {
+      await player.resize(width, height, width < 1000);
+      const board = await boardShown(player, 'custom wins ' + width);
+      assert.ok(board.own?.rank >= 6, 'own row ranks 6–10 on Custom wins: ' + JSON.stringify(board.own));
+    }
+    await player.resize(1440, 900);
+    console.log('PASS leaderboard shows 10 rows with no inner scroller and the own row (rank 6–10) at every size');
     await player.click('#stats-body [data-value=custom]');
     assert.equal(await player.evaluate('document.querySelector("#stats-grid b").textContent'), '7');
     const row = '.rr-table-row[data-code="' + first.code + '"]';

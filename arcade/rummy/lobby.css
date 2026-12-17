@@ -109,8 +109,19 @@ body.rummy:has(#scene > .rr)::before { background: radial-gradient(ellipse at 36
 .rr .rr-empty { min-height: 120px; height: 100%; }
 .rr .rr-skeleton { height: 100%; min-height: 130px; background: repeating-linear-gradient(transparent 0 10px,#254438 10px 40px,transparent 40px 50px); border-radius: 12px; }
 .rr .rr-list { overflow: auto; scrollbar-color: #688778 transparent; scrollbar-width: thin; }
-.rr #board-list { height: 232px; margin-top: 8px; }
-.rr #tables-list { height: 326px; margin-top: 15px; }
+/* Both cards of a row share its height: the table list takes the slack, the board shows all 10 rows. */
+.rr #open-tables, .rr #leaderboard { display: flex; flex-direction: column; }
+.rr #tables-list { flex: 1 1 0; min-height: 326px; margin-top: 15px; }
+.rr #leaderboard { --row: 44px; --board: calc(10 * var(--row) + 18px); }
+.rr #board-list { flex: 1 0 auto; margin-top: 8px; display: flex; flex-direction: column; }
+.rr #board-list:has(> .rr-leader) { min-height: var(--board); }
+.rr #board-list > .rr-skeleton { flex: none; height: var(--board); min-height: 0; background: repeating-linear-gradient(#254438 0 var(--row), transparent var(--row) calc(var(--row) + 2px)); border-radius: 9px; }
+.rr #board-list > .rr-empty { flex: 1; min-height: 0; height: auto; padding: 14px; gap: 6px; font-size: 15px; }
+.rr .rr-empty-art { display: flex; align-items: end; justify-content: center; gap: 4px; margin-bottom: 4px; }
+.rr .rr-empty-art img { width: 30px; height: auto; transform: rotate(-6deg); }
+.rr .rr-empty-art img:nth-child(2) { width: 40px; transform: none; }
+.rr .rr-empty-art img:nth-child(3) { transform: rotate(6deg); }
+.rr .rr-empty p { max-width: 30ch; color: var(--light); font-size: 15px; }
 .rr #tables-list .rr-empty { border-radius: 14px; background: #10281f; border: 1px dashed #456c58; font-size: 17px; }
 .rr .rr-table-row, .rr .rr-leader { display: flex; align-items: center; gap: 12px; }
 .rr .rr-table-row { border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px; padding: 16px; background: #1a382e; min-height: 98px; }
@@ -120,7 +131,8 @@ body.rummy:has(#scene > .rr)::before { background: radial-gradient(ellipse at 36
 .rr .rr-capacity { text-align: center; margin-right: 3%; }
 .rr .rr-capacity small { font-size: 12px; }
 .rr .rr-table-row button { min-width: 16%; }
-.rr .rr-leader { border-radius: 9px; padding: 5px 12px; gap: 10px; min-height: 44px; margin-bottom: 2px; }
+.rr .rr-leader { border-radius: 9px; padding: 3px 12px; gap: 10px; min-height: var(--row); margin-bottom: 2px; }
+.rr .rr-leader:last-child { margin-bottom: 0; }
 .rr .rr-leader:nth-child(odd) { background: #1a3a2f; }
 .rr .rr-leader.rr-own { background: #ffedbd; color: #302709; }
 .rr .rr-own strong::after { content: ' · You'; font-size: 13px; }
@@ -136,7 +148,8 @@ body.rummy:has(#scene > .rr)::before { background: radial-gradient(ellipse at 36
 .rr #awards-body:has(.rr-skeleton) { height: 206px; }
 .rr #awards-count { min-height: 42px; display: flex; align-items: center; }
 .rr #stats-body, .rr #stats-body > :is(.rr-empty,.rr-skeleton) { min-height: 224px; }
-.rr .rr-award { --rarity: #b3d7c5; background: #0e251e; border: 1px solid #395449; border-radius: 14px; min-height: 150px; padding: 15px; }
+.rr .rr-awards { align-items: start; }
+.rr .rr-award { --rarity: #b3d7c5; background: #0e251e; border: 1px solid #395449; border-radius: 14px; padding: 14px 15px; }
 .rr .rr-award[data-rarity=rare] { --rarity: #94cfff; }
 .rr .rr-award[data-rarity=epic] { --rarity: #dbb3ff; }
 .rr .rr-award[data-rarity=legendary] { --rarity: #ffce5d; }
@@ -148,13 +161,24 @@ body.rummy:has(#scene > .rr)::before { background: radial-gradient(ellipse at 36
 .rr progress { flex: 1; width: 30px; height: 10px; accent-color: var(--rarity); }
 .rr #awards-more { margin: 14px auto 0; }
 .rr #how-to-play > p { margin: 10px 0 16px; }
-.rr .rr-guide [data-faces] { display: flex; align-items: center; justify-content: center; height: 85px; background: var(--felt,none) center / 256px 256px repeat #275e45; border-radius: 12px; }
+.rr .rr-guide [data-faces] { display: flex; align-items: center; justify-content: center; gap: 3px; height: 104px; background: var(--felt,none) center / 256px 256px repeat #275e45; border-radius: 12px; position: relative; }
 .rr .rr-guide img { width: min(15%,42px); margin-bottom: 0; }
+/* Captions sit on a dark label so the felt pattern never runs through the words. */
+.rr .rr-guide .rr-face { display: flex; flex-direction: column; align-items: center; gap: 5px; width: min(30%,74px); }
+.rr .rr-guide .rr-face img { width: 42px; }
+.rr .rr-guide .rr-face small, .rr .rr-guide [data-note]::after { font-size: 12px; font-weight: 900; line-height: 1; color: #35250e; background: var(--gold); border-radius: 20px; padding: 3px 8px; white-space: nowrap; }
+.rr .rr-guide [data-note] { padding-bottom: 28px; }
+.rr .rr-guide [data-note]::before { content: ''; position: absolute; left: 50%; bottom: 30px; width: min(68%,190px); height: 7px; translate: -50% 0; border: 2px solid var(--gold); border-top: 0; border-radius: 0 0 6px 6px; }
+.rr .rr-guide [data-note]::after { content: attr(data-note); position: absolute; left: 50%; bottom: 5px; translate: -50% 0; }
+.rr .rr-guide .rr-pick { outline: 3px solid var(--gold); outline-offset: 1px; border-radius: 5px; }
 .rr .rr-guide h3 { margin: 12px 0 6px; }
 .rr .rr-guide p { line-height: 1.5; }
 
 /* Seated lobby */
 .rr .rr-banner { justify-content: space-between; gap: 12px; padding-block: 16px; }
+/* The Christmas felt carries snowflakes. In the one-line desktop banner, line the 256 px tile up so its
+   72 px clear band fills the banner. A wrapped banner is too tall for that, so the felt is washed out there. */
+.rr[data-felt=christmas] .rr-banner { background-position: 0 0, 0 -210px; }
 .rr .rr-banner h1 { font-size: 34px; }
 .rr .rr-banner button { background: #122920; }
 .rr .rr-banner #copy-invite { background: #fff1ca; color: #3d2613; }
@@ -178,6 +202,7 @@ body.rummy:has(#scene > .rr)::before { background: radial-gradient(ellipse at 36
 .rr #room-seats li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .rr .social-avatar, .rr .rr-seat-number { display: grid; place-items: center; width: 46px; height: 46px; padding: 2px; border-radius: 50%; background: #305244; }
 .rr .rr-seat-number { border: 1px dashed #86ac99; color: var(--light); background: transparent; }
+.rr .social-avatar.rr-bot img { width: 27px; max-width: none; height: auto; rotate: -8deg; }
 .rr .rr-crew { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 4px; background: var(--shelf,none) center / 100% 100%; padding: 5px 6px 12px; }
 .rr .rr-crew button { font-size: 12px; }
 .rr .rr-crew img, .rr .social-avatar img { display: block; margin: auto; width: 100%; max-width: 40px; height: 42px; object-fit: contain; }
@@ -191,6 +216,9 @@ body.rummy:has(#scene > .rr)::before { background: radial-gradient(ellipse at 36
   .rummy .layout:has(#room-lobby) { padding-block: 14px; }
   #room-lobby { --gap: 12px; --pad: 16px; }
   .rr .rr-stack { gap: 8px; }
+  .rr #leaderboard { --row: 34px; }
+  .rr #leaderboard .rr-initials { width: 28px; height: 28px; font-size: 12px; }
+  .rr .rr-leader b { font-size: 19px; }
   .rr #room-seats li { min-height: 60px; padding-block: 6px; }
   .rr .rr-rule { font-size: 14px; min-height: 44px; padding-block: 0; }
   .rr .rr-rule select { min-height: 40px; }
@@ -213,13 +241,14 @@ body.rummy:has(#scene > .rr)::before { background: radial-gradient(ellipse at 36
   .rr .rr-hero { min-height: 112px; }
   .rr #guest-name { flex-basis: 125px; }
   .rr .rr-banner h1 { font-size: 29px; }
+  .rr[data-felt=christmas] .rr-banner { background-image: linear-gradient(#7a1c26f2,#7a1c26f2), var(--felt); }
 }
 @media (max-width: 800px) {
   #room-home, .rr .rr-grid { grid-template-columns: minmax(0,1fr); grid-template-areas: none; }
   #room-home.rr > section { grid-area: auto; }
   .rr .rr-play nav { display: flex; justify-content: space-evenly; gap: 6px; border-top: 1px solid var(--line); }
   .rr .rr-play { gap: 10px; padding-bottom: 5px; }
-  .rr #tables-list { height: 267px; }
+  .rr #tables-list { min-height: 267px; }
   .rr .rr-table-row { min-height: 82px; }
   .rr .rr-hero { min-height: 103px; }
   .rr .rr-banner { justify-content: flex-start; }
@@ -251,7 +280,6 @@ body.rummy:has(#scene > .rr)::before { background: radial-gradient(ellipse at 36
   .rr .rr-table-row small { font-size: 12px; }
   .rr .rr-table-row button { min-width: 17%; }
   .rr .rr-guide, .rr .rr-awards { grid-template-columns: 1fr; }
-  .rr .rr-award { min-height: 110px; }
   .rr .rr-crew button { font-size: 11px; }
   .rr .rr-crew { padding-inline: 3px; gap: 3px; }
   .rr #room-seats li { gap: 6px; }
