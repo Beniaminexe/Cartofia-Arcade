@@ -10,7 +10,7 @@ function cartopolyLobbyData(root, create, enter) {
   const filters = { preset: 'quick', sort: 'wins' };
   let player, catalog, earned, username, account;
   let rankingVersion = 0;
-  let timer, previousTables;
+  let timer, previousTables, ownCode;
   let fetchingTables = false;
   let stopped = false;
 
@@ -76,6 +76,12 @@ function cartopolyLobbyData(root, create, enter) {
     const seats = node('span', table.players + '/' + table.seats, 'cp-count');
     seats.setAttribute('aria-label', table.players + ' of ' + table.seats + ' seats filled');
     row.append(info, seats);
+    // Your own table is already offered above as "Rejoin your table".
+    if (table.code === ownCode) {
+      row.classList.add('cp-yours');
+      row.append(node('span', 'Yours', 'cp-yours-tag'));
+      return row;
+    }
     for (const watch of [false, true]) {
       const action = button(watch ? 'Watch' : 'Join', () => enter(table.code, watch));
       action.setAttribute('aria-label', action.textContent + ' ' + table.host + ' at table ' + table.code);
@@ -93,7 +99,7 @@ function cartopolyLobbyData(root, create, enter) {
     try {
       const { tables: list } = await read('cartopoly/tables');
       if (stopped) return;
-      const snapshot = JSON.stringify(list);
+      const snapshot = JSON.stringify([ownCode, list]);
       if (snapshot === previousTables) return;
       const focused = tables.contains(document.activeElement) ? document.activeElement : null;
       const code = focused?.closest('li')?.dataset.code;
@@ -103,7 +109,9 @@ function cartopolyLobbyData(root, create, enter) {
         ul.append(...list.map(tableRow));
         show(tables, ul);
       } else {
-        show(tables, message('No open tables. ', button('Start one.', create)));
+        const start = button('Start one.', create);
+        start.classList.add('primary');
+        show(tables, message('No open tables. ', start));
       }
       count.textContent = list.length + ' open';
       previousTables = snapshot;
@@ -130,14 +138,15 @@ function cartopolyLobbyData(root, create, enter) {
     }
   }
 
-  const time = seconds => seconds == null ? '—' : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  const time = seconds => seconds == null ? '—'
+    : seconds < 60 ? seconds + ' s' : Math.floor(seconds / 60) + ' min ' + (seconds % 60) + ' s';
   const gold = value => value.toLocaleString('en-GB') + ' G';
 
   function drawStats() {
     const s = picker.value === 'totals' ? player.totals : player.presets[picker.value];
     const metrics = [['Games', s.games_played], ['Wins', s.wins],
       ['Win rate', s.games_played ? Math.round(100 * s.wins / s.games_played) + '%' : '—'],
-      ['Richest finish', gold(s.richest_finish)], ['Fastest win', time(s.fastest_win_seconds)]];
+      ['Richest finish', s.games_played ? gold(s.richest_finish) : '—'], ['Fastest win', time(s.fastest_win_seconds)]];
     const dl = node('dl');
     for (const [label, value] of metrics) {
       const group = node('div');
@@ -207,17 +216,16 @@ function cartopolyLobbyData(root, create, enter) {
       const { entries } = await read(`cartopoly/leaderboard?preset=${preset}&sort=${sort}&limit=10`);
       if (stopped || version !== rankingVersion) return;
       if (!entries.length) {
-        // Ten empty places keep the card's size and read as a board still to be claimed.
         const mode = find('#filter-' + preset).textContent;
-        const list = node('ol', null, 'cp-empty');
-        for (let place = 1; place <= 10; place++) {
-          const row = node('li');
-          row.append(node('span', place, 'cp-place'), place === 1
-            ? node('span', 'No ' + mode + (sort === 'fastest_win' ? ' wins' : ' results') + ' yet. Be the first.', 'cp-message')
-            : node('span', null, 'cp-ghost'));
-          list.append(row);
-        }
-        return show(ranks, list);
+        const empty = message('No ' + mode + (sort === 'fastest_win' ? ' wins' : ' results') + ' yet. Be the first.');
+        empty.classList.add('cp-board-empty');
+        const piece = node('img');
+        piece.src = cartopolyAssetUrl('art/pawns-v3/crew/crown.svg');
+        piece.alt = '';
+        piece.width = 48;
+        piece.height = 52;
+        empty.prepend(piece);
+        return show(ranks, empty);
       }
       const list = node('ol');
       list.append(...entries.map(rankRow));
@@ -255,7 +263,8 @@ function cartopolyLobbyData(root, create, enter) {
     const unlocked = earned.has(item.id);
     const card = node('li', null, unlocked ? 'cp-earned' : 'cp-locked');
     card.dataset.rarity = item.rarity;
-    const status = node('small', (unlocked ? 'Earned' : 'Locked') + ' · ' + item.rarity);
+    const status = node('small', unlocked ? 'Earned' : 'Locked');
+    status.append(' · ', node('span', item.rarity, 'cp-rarity'));
     const title = node('h3', item.name);
     const icon = node('span');
     icon.innerHTML = mark(unlocked ? 'rosette' : 'lock');
@@ -340,8 +349,15 @@ function cartopolyLobbyData(root, create, enter) {
   document.addEventListener('visibilitychange', visibility);
   loadRanks();
   loadAwards(false);
+  function own(code) {
+    if ((code || null) === (ownCode ?? null)) return;
+    ownCode = code || null;
+    if (previousTables) refreshTables();
+  }
+
   return {
     identify,
+    own,
     stop() {
       stopped = true;
       clearInterval(timer);

@@ -73,6 +73,7 @@ const cartopolyRooms = (() => {
     if (existing) {
       updateIdentity(existing, identity, savedCode);
       homeData.identify(identity);
+      homeData.own(savedCode);
       const field = existing.querySelector('#join-room [name="code"]');
       if (!field.value) field.value = code;
       return;
@@ -111,7 +112,7 @@ const cartopolyRooms = (() => {
             <form id="join-room">
               <label for="cp-code">Room code</label>
               <input id="cp-code" name="code" type="text" maxlength="4" minlength="4" pattern="[A-Za-z0-9]{4}"
-                placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+                placeholder="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
               <button class="button" type="submit">Join</button>
               <button class="button" type="submit" name="spectate">Watch</button>
             </form>
@@ -179,6 +180,7 @@ const cartopolyRooms = (() => {
     };
     homeData = cartopolyLobbyData(scene.querySelector('.room-home'), create, enter);
     homeData.identify(identity);
+    homeData.own(savedCode);
   }
 
   function autoRounds(room) {
@@ -392,7 +394,9 @@ const cartopolyRooms = (() => {
     const pawn = cartopolyVisuals.pawn(player?.pawn);
     row.dataset.seat = index;
     row.style.cssText = cartopolyVisuals.pawnStyle(pawn);
-    row.innerHTML = `${cartopolyVisuals.token(pawn)}
+    // Bots get their piece when the match starts; until then a bot chip shows the seat is taken.
+    row.innerHTML = `${player?.kind === 'bot' && !pawn ? `<span class="token cp-bot-token" aria-hidden="true">${mark('server')}</span>`
+      : cartopolyVisuals.token(pawn)}
       <div class="seat-name"><strong></strong><small></small></div><div class="seat-actions"></div>`;
     row.querySelector('strong').textContent = player?.name ?? 'Open seat';
     const status = row.querySelector('small');
@@ -525,10 +529,6 @@ const cartopolyRooms = (() => {
             </label>
             <div id="lobby-social-tools"></div>
           </section>
-          <details class="panel scene-panel lobby-rules" ${compactLobby.matches && !room.you_host ? '' : 'open'}>
-            <summary><strong>Table rules</strong><span id="rules-summary"></span></summary>
-            <form class="lobby-settings" id="room-settings"></form>
-          </details>
           <section class="panel scene-panel seats">
             <div class="scene-section-head"><h2>At the table</h2><span class="tag" id="seat-count"></span></div>
             <ul id="room-seats"></ul>
@@ -538,6 +538,10 @@ const cartopolyRooms = (() => {
               <button type="button" class="button" id="watch-table" hidden>Switch to spectator</button>
             </div>
           </section>
+          <details class="panel scene-panel lobby-rules" ${compactLobby.matches && !room.you_host ? '' : 'open'}>
+            <summary><strong>Table rules</strong><span id="rules-summary"></span></summary>
+            <form class="lobby-settings" id="room-settings"></form>
+          </details>
           <details class="panel scene-panel lobby-appearance" ${compactLobby.matches ? '' : 'open'}>
             <summary><strong>Board and pawns</strong></summary>
             <div class="lobby-look"></div>

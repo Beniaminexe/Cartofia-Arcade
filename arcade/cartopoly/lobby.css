@@ -162,7 +162,8 @@
   gap: 9px;
 }
 .cp-create { grid-template-columns: 1.15fr 1fr auto; }
-.room-home #join-room { grid-template-columns: auto minmax(0, 1fr) .6fr .6fr; align-items: center; }
+.room-home #join-room { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+.room-home #join-room label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cp-controls label { font-weight: 600; color: #dcf6ee; font-size: 14px; white-space: nowrap; }
 .cartopoly .cp-controls :is(input:not([type=checkbox]), select) {
   border: 1px solid #699994;
@@ -199,7 +200,8 @@
 .cp-body { position: relative; min-width: 0; font-variant-numeric: tabular-nums; }
 .cp-body :is(ul, ol), #how-to-play ol { margin: 0; padding: 0; list-style: none; }
 .cp-column > :last-child { flex: 1; display: flex; flex-direction: column; }
-.cp-column > :last-child .cp-body { flex: 1; overflow-y: auto; scrollbar-color: #716187 #1b142d; }
+.cp-column > :last-child .cp-body { flex: 1; }
+#cp-tables { overflow-y: auto; scrollbar-color: #716187 #1b142d; }
 .cp-message {
   display: flex;
   align-items: center;
@@ -226,7 +228,9 @@
   background: repeating-linear-gradient(transparent 0 4px, #ffffff10 4px 33px, transparent 33px 43px);
 }
 #cp-tables { min-height: 222px; }
-#cp-tables ul, #cp-ranks ol { position: absolute; inset: 0; padding: 5px 16px; }
+#cp-tables ul { position: absolute; inset: 0; padding: 5px 16px; }
+/* The top 10 is always shown whole: no scroller of its own, so your own row is never hidden. */
+#cp-ranks ol { padding: 4px 16px 8px; }
 #cp-tables li, #cp-ranks li {
   display: flex;
   align-items: center;
@@ -242,6 +246,19 @@
 #cp-tables small { display: block; text-transform: capitalize; color: var(--dim); font-size: 13px; }
 .cp-count { font: bold 14px var(--font-mono); margin-right: 12px; }
 #cp-tables .button { min-height: 42px; min-width: 76px; }
+.cartopoly #cp-tables [data-action="watch"] { background: #3d3259; border-color: #9d8cc2; color: #fff; }
+.cartopoly #cp-tables [data-action="watch"]:hover { background: #4d4070; }
+.cp-yours-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  color: var(--gold);
+  font-weight: 700;
+  font-size: 14px;
+}
 #my-stats { --band: var(--purple); }
 #cp-stats { height: 150px; }
 #cp-stats dl {
@@ -276,9 +293,9 @@
 .cp-tabs button[aria-selected=true] { background: #4a3965; color: #fff; }
 .cp-tabs + .cp-tabs button { border-radius: 0; border-bottom: 3px solid transparent; }
 .cp-tabs + .cp-tabs [aria-selected=true] { color: var(--gold); background: none; border-bottom-color: currentColor; }
-#cp-ranks { min-height: 220px; }
-#cp-ranks li { min-height: 42px; padding: 3px 9px; gap: 9px; }
-#cp-ranks .room-avatar { width: 31px; height: 31px; flex: none; font-size: 12px; }
+#cp-ranks[aria-busy="true"] { min-height: 384px; }
+#cp-ranks li { min-height: 37px; padding: 2px 9px; gap: 9px; }
+#cp-ranks .room-avatar { width: 28px; height: 28px; flex: none; font-size: 12px; }
 #cp-ranks li:nth-child(3n+2) .room-avatar { background: #264f54; }
 #cp-ranks li:nth-child(3n) .room-avatar { background: #793d4e; }
 .cp-place { min-width: 20px; text-align: center; color: var(--dim); font: 700 14px var(--font-mono); }
@@ -286,10 +303,8 @@
 #cp-ranks b { margin-left: auto; white-space: nowrap; }
 #cp-ranks .cp-own { background: #234848; border-radius: 8px; border-color: var(--aqua); }
 #cp-ranks small { color: #aeffea; }
-#cp-ranks .cp-empty .cp-place, #cp-ranks .cp-empty li:first-child .cp-place { color: #8f84a8; }
-#cp-ranks .cp-empty .cp-message { justify-content: start; height: auto; padding: 0 4px; }
-.cp-ghost { flex: 1; max-width: 46%; height: 10px; border-radius: 5px; background: #ffffff12; }
-.cp-empty li:nth-child(odd) .cp-ghost { max-width: 34%; }
+#cp-ranks .cp-board-empty { gap: 14px; min-height: 120px; padding: 18px; color: #e4ddf5; }
+.cp-board-empty img { flex: none; object-fit: contain; }
 #achievements { --band: var(--rose); }
 #cp-awards { min-height: 194px; padding: 0 16px 16px; }
 #cp-awards :is(.cp-message,.cp-total) { display: flex; align-items: center; justify-content: start; padding: 0; height: 44px; font-size: 14px; color: var(--dim); }
@@ -307,7 +322,8 @@
 #cp-awards [data-rarity=epic] { --rarity: #deb2ff; }
 #cp-awards [data-rarity=legendary] { --rarity: var(--gold); }
 #cp-awards .cp-earned { background: #263739; border-color: #739a7c; }
-#cp-awards small { color: var(--rarity); text-transform: uppercase; font: bold 11px var(--font-mono); letter-spacing: .08em; }
+#cp-awards small { color: #ece6fa; text-transform: uppercase; font: 800 13px/1.3 var(--font-body); letter-spacing: .06em; }
+#cp-awards .cp-rarity { color: var(--rarity); }
 .cp-wide h3 { display: flex; align-items: center; gap: 6px; margin: 4px 0; font: 800 17px var(--font-body); }
 .cp-wide li p { color: var(--dim); font-size: 14px; line-height: 1.4; }
 .cp-earned h3 .mark { color: var(--gold); }
@@ -384,7 +400,7 @@
   .cp-tabs { margin-inline: 7px; }
   .cartopoly .cp-tabs button { font-size: 13px; padding: 0; }
   #how-to-play ol { grid-template-columns: 1fr 1fr; }
-  #room-lobby .lobby-content { gap: 8px; }
+  #room-lobby .lobby-content { gap: 8px; padding-bottom: 4px; }
   #room-lobby .lobby-invite { gap: 6px; padding: 6px 10px; }
   #room-lobby .rule-row { gap: 6px; }
   #room-lobby .rule-icon { display: none; }
@@ -399,7 +415,6 @@
   .cp-track span:nth-child(1), .cp-track span:nth-child(2) { display: grid; }
   /* One column: the page scrolls, so the top 10 never needs a scroller of its own. */
   .cp-column > :last-child .cp-body { overflow: visible; }
-  #cp-ranks { min-height: 442px; }
   .cp-play > header { min-height: 60px; }
   .cp-track span { height: 64px; }
   .cp-track img { height: 54px; }
@@ -434,7 +449,6 @@
   .cartopoly .cp-create .button { padding: 0 6px; font-size: 13px !important; }
   .cartopoly .cp-create select { padding-inline: 5px; font-size: 13px; }
   .room-home #join-room { grid-template-columns: minmax(0,1fr) auto auto; }
-  #join-room label { position: absolute; clip-path: inset(50%); }
   .room-home #join-room .button { min-width: 70px; }
   .cp-player .room-avatar { display: none; }
   .cp-player .room-identity { grid-template-columns: minmax(0,1fr); }
@@ -469,12 +483,112 @@
   .cp-controls { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 9px; }
   .cp-create { grid-column: 1 / -1; }
   .room-home #join-room { grid-template-columns: minmax(0,1fr) auto auto; }
-  #join-room label, .cp-player .room-avatar { display: none; }
+  .cp-player .room-avatar { display: none; }
   .cp-player { min-height: 44px; border: none; padding: 0; }
   .cp-player .room-identity { grid-template-columns: minmax(0,1fr); }
   #room-lobby .lobby-invite { display: flex; }
   #room-lobby .lobby-footer { padding-block: 5px; }
-  #room-lobby .seats ul { grid-template-columns: 1fr 1fr; }
+}
+/* Bots get their piece when the match starts; until then a bot chip marks the seat as taken. */
+#room-lobby .seats .cp-bot-token {
+  border: 2px solid #8fd8cf;
+  background: #234848;
+  color: #d7fff8;
+  box-shadow: none;
+}
+#room-lobby .cp-bot-token .mark { width: 68%; height: 68%; }
+/* Wide screens: two seat columns and tighter chrome, so every section fits without scrolling at 1440x900. */
+@media (min-width: 1080px) {
+  .cartopoly[data-scene="lobby"] .page-head { min-height: 44px; }
+  #room-lobby .lobby-content { gap: 8px; padding-bottom: 4px; }
+  #room-lobby .lobby-invite { padding-block: 4px; }
+  /* Fill with bots and Switch to spectator ride in the seats band instead of a row of their own. */
+  #room-lobby .seats { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  #room-lobby .seats > * { grid-column: 1 / -1; }
+  #room-lobby .seats > .scene-section-head { grid-row: 1; justify-content: start; padding-inline-end: 300px; }
+  #room-lobby .seats > .room-actions { grid-area: 1 / 2; align-self: center; z-index: 1; margin: 0; gap: 6px; }
+  #room-lobby .seats > .room-actions .button {
+    min-height: 40px;
+    padding-inline: 12px;
+    color: var(--ink);
+    background: #ffffff59;
+    border: 1px solid #25183655;
+    border-radius: 8px;
+    box-shadow: none;
+  }
+  #room-lobby .seats > .room-actions .button:hover { background: #ffffff8c; }
+  #room-lobby .seats > .room-actions .button:focus-visible { outline-color: var(--ink); }
+  #room-lobby .seats ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #room-lobby #room-seats li { min-height: 44px; padding-block: 2px; }
+  #room-lobby :is(.lobby-look, .pawn-select) { margin-block-start: 4px; }
+  #room-lobby .lobby-appearance { padding-bottom: 8px; }
+  #room-lobby .lobby-appearance .pawn-select { gap: 4px; }
+  #room-lobby .lobby-appearance .pawn-preview { width: min(100%, 50px); }
+  #room-lobby .lobby-footer { padding-block: 5px; }
+}
+/* Short landscape: no page title, a one-line footer, and the whole height for the sections in one column. */
+@media (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .cartopoly[data-live][data-scene="lobby"] main.layout { grid-template-rows: minmax(0, 1fr); }
+  .cartopoly[data-scene="lobby"] .page-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #room-lobby { gap: 4px; }
+  #room-lobby .lobby-content { grid-template-columns: minmax(0, 1fr); padding-top: 6px; }
+  #room-lobby .lobby-content > :is(.seats, .lobby-rules, .lobby-appearance) { grid-area: auto; }
+  #room-lobby .lobby-footer { flex-wrap: nowrap; margin-block-end: 2px; padding: 3px 12px; }
+  #room-lobby .lobby-footer .room-status { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; }
+  #room-lobby .lobby-footer .room-actions { flex: none; }
+  /* One full-width column: seats sit in a row of three (two on narrow phones), name and buttons on one line. */
+  #room-lobby .seats ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #room-lobby #room-seats li { grid-template-columns: auto minmax(0, 1fr) auto; align-content: center; min-height: 50px; }
+  #room-lobby #room-seats .seat-actions { grid-column: auto; }
+  #room-lobby #room-seats .seat-actions .button { flex: none; padding-inline: 8px; }
+  #room-lobby .seat-name small { display: block; margin: 0; }
+}
+@media (orientation: landscape) and (max-width: 819px) and (max-height: 500px) {
+  #room-lobby .seats ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Christmas: the theme's holly gets a spot no control covers, and the deed bands get a snow edge. */
+.cartopoly[data-live][data-season="christmas"]:is([data-scene="home"], [data-scene="lobby"]) main.layout::before {
+  inset: 12px 0 auto auto;
+  width: 84px;
+  height: 76px;
+  aspect-ratio: auto;
+  opacity: .95;
+  z-index: 2;
+}
+.cartopoly[data-season="christmas"][data-scene="home"] .page-head { padding-inline-end: 98px; }
+.cartopoly[data-live][data-season="christmas"][data-scene="lobby"] main.layout::before { inset: 4px 0 auto auto; width: 60px; height: 46px; }
+.cartopoly[data-palette="christmas"] :is(.room-home .cp-deed:not(.cp-play) > header,
+  #room-lobby :is(.scene-section-head, .lobby-rules > summary, .lobby-appearance > summary)) {
+  background: url("art/christmas-snowcap.svg?v=d531c2f") 0 0 / 72px 10px repeat-x, var(--band);
+}
+@media (max-width: 875px), (max-height: 500px) and (max-width: 1000px) {
+  .cartopoly[data-live][data-season="christmas"][data-scene="home"] main.layout::before { width: 64px; height: 58px; }
+  .cartopoly[data-season="christmas"][data-scene="home"] .page-head { padding-inline-end: 72px; }
+}
+@media (max-width: 680px) {
+  .cartopoly[data-live][data-season="christmas"][data-scene="lobby"] main.layout::before { inset-block-start: 2px; width: 50px; height: 36px; }
+}
+@media (max-width: 600px) {
+  .cartopoly[data-live][data-season="christmas"][data-scene="home"] main.layout::before { inset-block-start: 14px; width: 50px; height: 44px; }
+  .cartopoly[data-season="christmas"][data-scene="home"] .page-head { padding-inline-end: 0; }
+  .cartopoly[data-season="christmas"][data-scene="home"] .home-art { margin-right: 58px; }
+}
+@media (orientation: landscape) and (max-width: 1000px) and (max-height: 500px) {
+  .cartopoly[data-live][data-season="christmas"][data-scene="home"] main.layout::before { inset-block-start: 8px; width: 52px; height: 44px; }
+  .cartopoly[data-season="christmas"][data-scene="home"] .page-head { padding-inline-end: 60px; }
+  /* The title is hidden here, so the holly sits at the end of the footer. */
+  .cartopoly[data-live][data-season="christmas"][data-scene="lobby"] main.layout::before { inset: auto 12px 8px auto; width: 46px; height: 36px; }
+  .cartopoly[data-season="christmas"] #room-lobby .lobby-footer { padding-inline-end: 70px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cartopoly:is([data-scene="home"],[data-scene="lobby"]) main :is(*, *::before, *::after) {

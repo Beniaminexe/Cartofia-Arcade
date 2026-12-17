@@ -91,7 +91,20 @@ async function clean(page) {
   assert.ok(await page.evaluate(`!document.querySelector('.room-home')?.textContent.includes("Couldn't load")`));
 }
 
-async function capture(page, label) {
+// True when the element is drawn whole: nothing between it and the page clips it (no inner scroller hides it).
+const unclipped = selector => `(() => {
+  const el = document.querySelector(${JSON.stringify(selector)});
+  if (!el?.checkVisibility()) return false;
+  const box = el.getBoundingClientRect();
+  for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+    if (getComputedStyle(up).overflowY === 'visible') continue;
+    const clip = up.getBoundingClientRect();
+    if (box.top < clip.top - 1 || box.bottom > clip.bottom + 1) return false;
+  }
+  return true;
+})()`;
+
+async function capture(page, label, verify) {
   await page.call('Page.bringToFront');
   for (const [w, h] of sizes) {
     await page.resize(w, h, w < 1000);
@@ -106,6 +119,7 @@ async function capture(page, label) {
       return [document.documentElement.scrollWidth, document.documentElement.scrollHeight];
     })()`);
     assert.ok(width <= w, label + ' horizontal overflow at ' + w + ': ' + width);
+    if (verify) await verify(w, h);
     const full = w < 1000 && label !== 'room';
     const data = full ? (await page.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true,
       clip: { x: 0, y: 0, width: w, height, scale: 1 } })).data : await page.screenshot();
@@ -142,8 +156,8 @@ async function tap(page, selector, { sent, got, what = selector } = {}) {
 }
 
 async function pointerRoom(browser, origin) {
-  const host = await open(browser, origin, false, 'Chip');
-  const guest = await open(browser, origin, false, 'Mash');
+  const host = await open(browser, origin, false, 'Hash Brown');
+  const guest = await open(browser, origin, false, 'Tater');
   for (const page of [host, guest]) await page.resize(390, 844, true);
   const room = await tap(host, '#create-room', { sent: 'm => m.type === "create_room" && m.listed === true',
     got: m => m.type === 'room_update' && m.you_host });
@@ -229,6 +243,7 @@ async function pointerRoom(browser, origin) {
   await host.navigate(origin + '/arcade/cartopoly/');
   await host.wait(`${count('.cp-body[aria-busy="false"]')} === 4 && !document.querySelector('.room-rejoin').hidden &&
     document.querySelector('.room-rejoin-code').textContent === 'Table ${room.code}'`, 'rejoin card');
+  assert.equal(await host.evaluate(count(`#cp-tables [data-code="${room.code}"] [data-action="join"]`)), 0, 'no Join on your own table');
   await capture(host, 'rejoin');
   await host.resize(390, 844, true);
   await tap(host, '#rejoin-table', { sent: 'm => m.type === "sync"' });
@@ -242,9 +257,13 @@ async function run(browser, origin, env) {
   for (const signed of [false, true]) {
     const page = await open(browser, origin, signed);
     assert.equal(await page.evaluate(count('#cp-tables li, #cp-ranks li[data-username], .cp-earned')), 0);
-    assert.ok(await page.evaluate('document.querySelector("#cp-ranks").innerText.includes("No Quick results yet.")'));
+    assert.ok(await page.evaluate('document.querySelector("#cp-ranks").innerText.includes("No Quick results yet. Be the first.")'));
+    // One real empty state with a crew piece, no skeleton or placeholder rows once loaded.
+    assert.equal(await page.evaluate(count('#cp-ranks :is(.cp-skeleton, li)')), 0, 'empty leaderboard has no skeleton rows');
+    assert.ok(await page.evaluate(`document.querySelector('#cp-ranks .cp-board-empty img[src*="crew/"]')?.complete`));
+    assert.ok(await page.evaluate(`document.querySelector('#cp-tables .cp-message .button.primary')?.textContent === 'Start one.'`));
     assert.ok(await page.evaluate('document.querySelector("#cp-tables").innerText.includes("No open tables.")'));
-    if (signed) assert.deepEqual(await page.evaluate('[...document.querySelectorAll("dd")].map(el => el.textContent)'), ['0','0','—','0 G','—']);
+    if (signed) assert.deepEqual(await page.evaluate('[...document.querySelectorAll("dd")].map(el => el.textContent)'), ['0','0','—','—','—']);
     else assert.equal(await page.evaluate(count('.room-home a[href="/account/#login"]')), 2);
     await capture(page, signed ? 'empty-signed-in' : 'empty-guest');
   }
@@ -269,12 +288,21 @@ async function run(browser, origin, env) {
     assert.equal(await page.evaluate(count('.cp-earned')), page === me ? 6 : 0);
     assert.equal(await page.evaluate(count('#cp-awards progress')), page === me ? 3 : 0);
     assert.equal(await page.evaluate(count('#cp-ranks .cp-own')), Number(page === me));
-    await capture(page, page === me ? 'full-signed-in' : 'full-guest');
+    await capture(page, page === me ? 'full-signed-in' : 'full-guest', async (w, h) => {
+      const ranks = await page.evaluate(`(() => {
+        const box = document.querySelector('#cp-ranks');
+        return { rows: box.querySelectorAll('li').length, inner: box.scrollHeight - box.clientHeight };
+      })()`);
+      assert.equal(ranks.rows, 10, 'ten leaderboard rows at ' + w);
+      assert.ok(ranks.inner <= 1, 'leaderboard has no inner scroller at ' + w + 'x' + h);
+      for (let i = 1; i <= 10; i++) assert.ok(await page.evaluate(unclipped(`#cp-ranks li:nth-child(${i})`)), `leaderboard row ${i} shown whole at ${w}x${h}`);
+      if (page === me) assert.ok(await page.evaluate(unclipped('#cp-ranks .cp-own')), 'own row visible at ' + w);
+    });
   }
   await me.click('#filter-classic');
   await me.click('#filter-fastest_win');
   await me.wait(`lobbyRequests.some(path => path.endsWith('preset=classic&sort=fastest_win&limit=10')) &&
-    document.querySelector('#cp-ranks .cp-own b')?.textContent === '5:27'`, 'Classic fastest win and own rank');
+    document.querySelector('#cp-ranks .cp-own b')?.textContent === '5 min 27 s'`, 'Classic fastest win and own rank');
   await me.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowLeft' });
   await me.wait(`document.activeElement.id === 'filter-richest_finish' && document.querySelector('#cp-ranks .cp-own b')?.textContent === '6,332 G'`);
   await me.click('#cp-expand');
@@ -299,7 +327,28 @@ async function run(browser, origin, env) {
   const listed = async () => (await (await fetch(origin + '/api/cartopoly/tables')).json()).tables.some(t => t.code === room.code);
   assert.ok(room.listed && await listed());
   await frame(guest, 'room_update', '[data-add-bot="1"]');
-  await capture(guest, 'room');
+  await capture(guest, 'room', async (w, h) => {
+    const room = await guest.evaluate(`(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const content = document.querySelector('.lobby-content');
+      const footer = rect('.lobby-footer').top;
+      const picker = rect('.pawn-picker');
+      const result = { seats: rect('.seats').top, rules: rect('.lobby-rules').top, footer, open: document.querySelector('.lobby-appearance').open,
+        pickerInView: content.scrollTop === 0 && picker.top >= rect('.lobby-content').top && picker.bottom <= footer,
+        fits: content.scrollHeight <= content.clientHeight + 1, over: content.scrollHeight - content.clientHeight };
+      // Reachable: scrolled into view, the first pawn is what sits under its centre.
+      const pawn = document.querySelector('[data-pick-pawn]');
+      pawn.scrollIntoView({ block: 'nearest' });
+      const box = pawn.getBoundingClientRect();
+      result.pawnHit = pawn.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+      content.scrollTop = 0;
+      scrollTo(0, 0);
+      return result;
+    })()`);
+    assert.ok(room.open && room.pawnHit, 'pawn picker reachable at ' + w + 'x' + h + ' ' + JSON.stringify(room));
+    if (w === 1440) assert.ok(room.pickerInView && room.fits, 'every room section shown without scrolling at 1440x900 ' + JSON.stringify(room));
+    if (w === 390) assert.ok(room.seats < room.rules && room.seats < room.footer - 120, 'seats before rules at 390x844 ' + JSON.stringify(room));
+  });
   await frame(guest, 'room_update', '.cp-private', m => !m.listed);
   assert.ok(!await listed());
   await frame(guest, 'room_update', '.cp-private', m => m.listed);
