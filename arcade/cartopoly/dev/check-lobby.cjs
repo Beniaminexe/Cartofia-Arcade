@@ -308,6 +308,18 @@ async function run(browser, origin, env) {
   await me.click('#cp-expand');
   assert.ok(await me.evaluate('document.querySelector("#cp-awards li:last-child").checkVisibility()'));
   console.log('PASS seeded profiles, progress, leaderboard tabs and keyboard selection');
+  // Every name links to its profile, and a pointer tap anywhere on a row at 390x844 opens it.
+  const visitor = await open(browser, origin, false, 'Spud Visitor');
+  await visitor.resize(390, 844, true);
+  const links = await visitor.evaluate(`[...document.querySelectorAll('#cp-ranks li[data-username]')]
+    .map(row => [row.dataset.username, row.querySelector('a.cp-profile')?.getAttribute('href')])`);
+  assert.equal(links.length, 10);
+  for (const [user, href] of links) assert.equal(href, '/u/' + encodeURIComponent(user), 'profile link for ' + user);
+  await visitor.click('#cp-ranks li:nth-child(4)');
+  await visitor.wait('location.pathname === ' + JSON.stringify(links[3][1]), 'row tap opens the profile');
+  pages.splice(pages.indexOf(visitor), 1);
+  await visitor.dispose();
+  console.log('PASS every leaderboard name links to /u/<slug>; a row tap at 390x844 opens the profile');
 
   const row = `#cp-tables [data-code="${codes[0]}"]`;
   const joined = await frame(me, 'room_update', row + ' [data-action="join"]');

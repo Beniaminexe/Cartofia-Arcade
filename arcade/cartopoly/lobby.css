@@ -597,3 +597,11 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Leaderboard rows open the player's profile: the name's link covers the row. */
+#cp-ranks li { position: relative; border-radius: 10px; }
+#cp-ranks li:hover { background: #ffffff0d; }
+#cp-ranks .cp-profile { color: inherit; text-decoration: none; }
+#cp-ranks .cp-profile::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+#cp-ranks .cp-profile:focus-visible { outline: none; }
+#cp-ranks li:has(.cp-profile:focus-visible) { outline: 2px solid currentColor; outline-offset: -2px; }
