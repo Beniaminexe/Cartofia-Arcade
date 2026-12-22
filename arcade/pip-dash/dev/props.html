@@ -1,5 +1,0 @@
-<!doctype html><meta charset="utf-8"><body style="margin:0;background:#9cc77a"><canvas id="c" width="1500" height="1500"></canvas><script src="../pip.js"></script><script src="../props.js"></script><script>
-var c=document.getElementById("c").getContext("2d");c.scale(2,2);var s=PipProps.bake(2),x=70,y=130;
-PipProps.names.forEach(function(k){s[k].forEach(function(f){var w=f.w;if(x+w/2>745){x=20;y+=122} x=Math.max(x,w/2+4);c.save();c.translate(x+w/2,y);PipProps.put(c,f);c.restore();x+=w+4})});
-PipArt.draw(c,700,480,{mode:"run",t:0,phase:.1});
-</script>
