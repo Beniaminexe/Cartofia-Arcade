@@ -100,14 +100,14 @@ function rules() {
     var z = [0, 349, 350, 749, 750, 1200, 1699, 1700, 2100, 3499, 3500, 5300].map(function (m) { var o = E.zoneAt(m); return o.zone + ":" + o.lap; });
     assert.deepStrictEqual(z, ["0:0", "0:0", "1:0", "1:0", "2:0", "3:0", "3:0", "0:1", "1:1", "3:1", "0:2", "0:3"]);
   });
-  test("speed rises smoothly from 7.5 to at most 15 m/s", function () {
-    var last = 0; for (var m = 0; m < 30000; m += 10) { var v = E.speedAt(m); assert(v >= last && v <= 600 && v - (last || v) < 4); last = v; } assert.strictEqual(E.speedAt(0), 300);
+  test("speed rises smoothly from 10 to at most 17.25 m/s", function () {
+    var last = 0; for (var m = 0; m < 30000; m += 10) { var v = E.speedAt(m); assert(v >= last && v <= 690 && v - (last || v) < 4); last = v; } assert.strictEqual(E.speedAt(0), 400);
   });
   test("the first 15 seconds of the very first run are gentle", function () {
-    var r = new E.Run({ seed: 1, intro: true }), end = 15 * 300;
+    var r = new E.Run({ seed: 1, intro: true }), end = 15 * K.V0;
     assert.strictEqual(r.hints.length, 3);
     assert(r.haz.filter(function (h) { return h.x < end; }).length === 2 && r.gaps.filter(function (g) { return g.x < end; }).length === 1);
-    for (var s = 1; s <= 60; s++) { r = new E.Run({ seed: s }); assert(r.haz.every(function (h) { return h.x > 2.7 * 300; })); }
+    for (var s = 1; s <= 60; s++) { r = new E.Run({ seed: s }); assert(r.haz.every(function (h) { return h.x > 2.7 * K.V0; })); }
   });
 }
 

@@ -259,14 +259,14 @@
       pose.t = t; pose.vy = run.vy; pose.spin = 0; pose.hat = xmas; pose.tilt = 0;
       if (t > blinkAt) blinkAt = t + 2.2 + R() * 2.6;
       pose.blink = blinkAt - t > 0 && blinkAt - t < 0.11; pose.glad = t - gladAt < 0.8;
-      var wind = clamp(run.v * run.mul / 420, 0.15, 1.2);
+      var wind = clamp(run.v * run.mul / 500, 0.15, 1.2);
       if (state === "idle") { pose.mode = "idle"; wind = 0.25; pose.vy = 0; }
       else if (run.over) { pose.mode = run.grounded && run.mode === "run" && run.overT > 0.3 ? "dizzy" : "hit"; }
       else if (run.mode === "fall") pose.mode = "fall";
       else if (run.mode === "rescue") pose.mode = "ride";
       else if (sinceHit < 0.36) pose.mode = "hit";
       else if (run.grounded) {
-        pose.mode = "run"; pose.vy = 0; pose.phase += dx / (96 + run.v * 0.13);
+        pose.mode = "run"; pose.vy = 0; pose.phase += dx / (75 + run.v * 0.14);
         if (!calm && Math.floor(pose.phase * 2) !== stepSide) { stepSide = Math.floor(pose.phase * 2); if (run.v > 330) part(0, rx - 16, -run.y - 2, -30, -24, 20, 0.3, 4.5, setFor(run.z.zone, run.z.lap).dust); }
       }
       else if (sinceD < 0.36) { pose.mode = "double"; pose.spin = calm ? 0 : (1 - Math.pow(1 - sinceD / 0.36, 2)) * TAU; }
