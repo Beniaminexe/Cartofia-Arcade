@@ -1480,8 +1480,28 @@ async function phonePages(origin, newPage) {
         primaryBottom: primary.bottom, viewport: innerHeight, contentBottom: content.getBoundingClientRect().bottom,
         primaryHit: ${visible(primary)}, statusHit: ${visible('#room-start-status')} };
     })()`);
+    const phone = width <= 680 || (width > height && width <= 1000 && height <= 500);
     assert.ok(layout.codes === 1 && !layout.dock && layout.primaryHit && layout.statusHit &&
-      layout.contentBottom <= layout.footer && layout.primaryBottom <= height, JSON.stringify(layout));
+      (phone || layout.contentBottom <= layout.footer) && layout.primaryBottom <= height, JSON.stringify(layout));
+    if (phone) {
+      // On phones the page itself scrolls, with the footer pinned, and the end of the room clears the footer.
+      const scrolled = await page.evaluate(`(() => {
+        for (const part of document.querySelectorAll('.lobby details')) { part.dataset.was = part.open; part.open = true; }
+        const content = document.querySelector('.lobby-content'), root = document.scrollingElement;
+        const before = root.scrollTop;
+        scrollTo({ top: root.scrollHeight, behavior: 'instant' });
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const result = { inner: content.scrollHeight - content.clientHeight, page: root.scrollTop,
+          end: rect('.lobby-content').bottom, footer: rect('.lobby-footer').top, footerBottom: rect('.lobby-footer').bottom,
+          primaryHit: ${visible(primary)}, statusHit: ${visible('#room-start-status')} };
+        for (const part of document.querySelectorAll('.lobby details')) { part.open = part.dataset.was === 'true'; delete part.dataset.was; }
+        scrollTo({ top: before, behavior: 'instant' });
+        return result;
+      })()`);
+      assert.ok(scrolled.inner <= 1 && scrolled.page > 100 && scrolled.end <= scrolled.footer + 1 &&
+        scrolled.footerBottom <= height + 1 && scrolled.primaryHit && scrolled.statusHit,
+      `${width}x${height} room page scroll ${JSON.stringify(scrolled)}`);
+    }
     await save(page, `site/${shot}`);
     console.log(`PASS ${width}x${height} lobby: ${Math.round(layout.footer - layout.contentBottom)}px between scroll area and footer, primary hit-testable`);
   };
