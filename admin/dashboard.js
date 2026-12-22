@@ -672,6 +672,52 @@
       div('stack',panel('Preview',preview),div('actions',save,btn('Reset edits',()=>settings(data))))));
   }
   const consoleHistory={main:[],public:[]};
+  function mainAccess() {
+    const body=div('mc-policy');
+    const modes={survival:'Survival',adventure:'Adventure',spectator:'Spectator',creative:'Creative'};
+    const visitors={spectator:'Spectator','no-entry':'No entry'};
+    const reload=btn('View access',async()=>{
+      const v=epoch;
+      reload.disabled=true;
+      try {
+        const policy=await api('minecraft/main-access');
+        if (v!==epoch) return;
+        reload.textContent='Reload';
+        display(policy);
+      } finally {reload.disabled=false;}
+    });
+    function display(policy) {
+      const name=input('Minecraft username');
+      name.maxLength=16;
+      const mode=select(modes,'survival','Game mode');
+      const guest=select(visitors,policy.visitors,'Visitor access');
+      function change(action,player,next) {
+        const visitor=action==='visitors';
+        const previous=visitor?policy.visitors:Object.hasOwn(policy.grants,player.toLowerCase())?policy.grants[player.toLowerCase()]:null;
+        if (next===previous) throw Error('Choose a different setting.');
+        const title=visitor?'Change visitor access':next?'Set game mode':'Remove grant';
+        const impact=visitor?'Visitors without a grant will have '+visitors[next].toLowerCase()+' access.':
+          next?'Set '+player+' to '+modes[next]+' on Main.':'Return '+player+' to the visitor policy on Main.';
+        confirmAction(title,impact+' Affected players on Main may need to reconnect.',async reason=>{
+          await api('minecraft/main-access','POST',{action,name:player,mode:next,previous,reason});
+          return 'Main access updated and verified.';
+        },visitor?'':player,true);
+      }
+      const grants=Object.entries(policy.grants);
+      body.replaceChildren(line(div('',strong('Visitors'),small('Applies to anyone without a personal grant.')),
+        div('actions',guest,btn('Apply',()=>change('visitors',null,guest.value)))),
+        ...grants.map(([player,value])=>line(div('',strong(player),small(modes[value])),
+          div('actions',btn('Edit',()=>{name.value=player;mode.value=value;mode.focus();}),
+            btn('Remove',()=>change('remove',player,null))))),
+        div('toolbar mc-create',name,mode,btn('Set mode',()=>{
+          const player=name.value.trim();
+          if (!/^[a-z0-9_]{1,16}$/i.test(player)) throw Error('Enter a registered Minecraft name.');
+          change('add',player,mode.value);
+        },'primary')),small('Use the registered Minecraft name. Changes apply to Main only.'));
+    }
+    body.append(small('Manage visitor access and individual game modes on Main.'));
+    return panel('Main access',body,reload);
+  }
   function terminal() {
     const target=select({main:'Main',public:'Public'},'main','World');
     const command=input('Enter a command');
@@ -822,7 +868,7 @@
     update(mc,data);
     root.replaceChildren(panel('Network health',div('',network,storage,small('CPU uses 100% per core. Player names may be incomplete.')),
       small('Refreshes every 10s')),panel('Personal worlds',div('',div('toolbar',search,filter),personal,access,canManage && create)));
-    if (allowed('owner')) root.append(terminal());
+    if (allowed('owner')) root.append(mainAccess(),terminal());
   }
   const mcInfo=()=>api('/api/minecraft/info');
   const worlds=()=>auth.rights.minecraft?api('minecraft'):null;

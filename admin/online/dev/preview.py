@@ -87,6 +87,8 @@ with TemporaryDirectory() as tmp:
                                for i,s in enumerate(["mira","andrei","alex"])]},None
         return None,"Preview only"
     api._controller_server=controller
+    import minecraft_monitor
+    minecraft_monitor.main_access=lambda *args: ({"visitors":"spectator","grants":{"mira":"survival","andrei":"adventure"}},200)
     real_games=api.game_rooms
     def games():
         games=real_games()
