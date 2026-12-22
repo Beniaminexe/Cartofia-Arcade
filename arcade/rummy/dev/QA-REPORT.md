@@ -77,7 +77,7 @@ Browser tests combined gestures, browser-side fixture calls and explicit protoco
 | 5 | Dead and empty row, unused tile, unopened add, opening from discard allowed/blocked, take with open/meld/add, rollback and continued play passed at the protocol level. The direct drag also passed retest (QA-01). |
 | 6.1, 6.2 | Exact 45, below 50, above 50, set-only on/off, set of 1s, validation precedence, repeated opening and meld before opening tested. Opening must leave a tile. |
 | 6.3–6.5 | 26 add and 10 swap fixtures passed, including both ends, low-1 tie, joker maps and set limits. Live run and set swaps, reuse by add and meld, failed reuse, halfway chooser cancel, same-turn actions and credit transfer passed. |
-| 7 | Open-and-empty rejected, last discard blocked on opening turn, keep one with end turn, and end turn denied elsewhere. Closed separately by take, meld, add, swap and discard. Only a closing discard was revealed as a closing tile and stayed off the row. |
+| 7 | Open-and-empty rejected, last discard blocked on opening turn, keep one with end turn, and end turn denied elsewhere. Historical run before #45 allowed five ways to close. The updated edges.cjs checks that take, meld, add and swap leave a discard. Only discarding the last tile closes now. |
 | 8 | Exhausted 2–4 seats with reshuffle enabled and 5–6 with it disabled. At 5 and 6 with it enabled the wall rebuilt once. The second exhaustion ended play. The API suite also exercises the fewer-than-two-discards guard. |
 | 9 | Scored opened and unopened players, contributions, rack deductions, both penalties and bonuses, atu, joker doubles on/off and combined ×4. A hand with 140 table + 50 atu + 50 close gave 960 versus −200. A resigned player received no hand credit. |
 | 10, 11 | Completed matches at each limit 1–5. Explicit continue, automatic deal, ties, all-negative totals, skipped resigned seats, retained formations, no resigned rack reveal and last standing despite lower total passed. |
@@ -165,6 +165,8 @@ The index contains 176 PNGs, including 18 retest captures. Each size is the imag
 - [qa/shots/controlled/tray-success.png](qa/shots/controlled/tray-success.png) — 390×844. Original workaround. Staging K10 before adding it succeeds.
 
 ### Closing, rotation and resignation
+
+The next four screenshots record the pre-#45 rules. Current hands close only by discarding.
 
 - [qa/shots/edges/close-add.png](qa/shots/edges/close-add.png) — 390×844. Final standings after adding the last rack tile.
 - [qa/shots/edges/close-meld.png](qa/shots/edges/close-meld.png) — 1440×900. Final standings after laying the last group.

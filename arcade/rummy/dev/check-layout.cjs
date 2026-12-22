@@ -393,6 +393,9 @@ async function interactions(page) {
   assert.ok(await run('document.querySelector(".rt-slot img").src.includes("/symbols/")'));
   await page.click('.rt-dismiss');
   await page.click('[aria-label="How to play"]');
+  const help = await run('document.querySelector("dialog[open]").textContent');
+  assert.match(help, /at least two tiles from your own rack/);
+  assert.match(help, /discard your last tile face down/);
   await page.click('dialog .rt-btn');
   for (let i = 0; i < 4; i++) await page.click('.rt-coach .rt-btn');
   assert.ok(await run('!document.querySelector(".rt-coach")'));

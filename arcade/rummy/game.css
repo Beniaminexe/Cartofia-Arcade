@@ -222,7 +222,7 @@ body:has(#scene > .rt) :is(#site-bar, .page-head, .site-menu-float) { display: n
 .rt-closing img { width: 26px; }
 .rt-breakdown { display: flex; gap: 4px 12px; flex-wrap: wrap; font-size: 13px; color: var(--dim); margin-bottom: 5px; text-transform: capitalize; }
 .rt-coach { z-index: 5; position: absolute; left: 50%; transform: translateX(-50%); border-color: var(--gold); padding: 14px; }
-.rt-coach .rt-btn { font-size: 16px; padding: 8px 14px; white-space: nowrap; }
+.rt-coach .rt-btn { flex: none; font-size: 16px; padding: 8px 14px; white-space: nowrap; }
 .rt-skip { flex: none; }
 .spectating .rt-rack, .spectating .rt-sort { visibility: hidden; }
 @media (orientation: landscape) and (max-height: 640px), (orientation: landscape) and (max-width: 960px) {

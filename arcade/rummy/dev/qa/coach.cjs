@@ -1,5 +1,15 @@
 // Fresh Practice profiles keep the production first-deal and once-only logic.
 const {assert,usingStack,page,seen,shot,clean,delay}=require('./play.cjs');
+async function checkButton(p) {
+  const fits = await p.evaluate(`(() => {
+    const button = document.querySelector('.rt-coach .rt-btn');
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const text = range.getBoundingClientRect(), box = button.getBoundingClientRect();
+    return text.left >= box.left && text.right <= box.right && box.right <= innerWidth;
+  })()`);
+  assert.ok(fits, 'The coach label must fit inside its button at 390px');
+}
 usingStack(async(b,o)=>{
   for(let attempt=1;attempt<=15;attempt++){
     const p=await page(b,o,attempt,{tips:true,width:390,height:844});
@@ -16,7 +26,16 @@ usingStack(async(b,o)=>{
     assert.ok(await p.evaluate('!!document.querySelector(".rt-discards.rt-focus") && document.querySelector(".rt-wall").disabled'));
     await delay(200);await shot(p,'retest/coach-starter');
     console.log('PASS starter, 15 tiles, discard row highlighted, wall disabled',tip);
-    for(let i=1;i<=4;i++)await p.click('.rt-coach .rt-btn');
+    for(let i=1;i<4;i++){
+      await checkButton(p);
+      await p.click('.rt-coach .rt-btn');
+    }
+    const last=await p.evaluate('document.querySelector(".rt-coach").textContent');
+    assert.match(last,/at least two.*rack/i);
+    assert.match(last,/discard your last tile/i);
+    await checkButton(p);
+    await shot(p,'retest/coach-discard');
+    await p.click('.rt-coach .rt-btn');
     await p.wait('!document.querySelector(".rt-coach")');
     clean([p]);return;
   }

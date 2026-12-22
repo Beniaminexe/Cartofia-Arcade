@@ -120,9 +120,10 @@ const RummyRack = (() => {
       this.sortNumber = !this.sortNumber;
       this.save();
     }
-    groups(staged, opened) {
+    groups(staged, opened, fitsBreak) {
       const held = new Set(staged.flatMap(g => g.tiles));
-      return runs(this.slots.map(id => held.has(id) ? null : id), this.width).map(group => {
+      const slots = this.slots.map(id => held.has(id) ? null : id);
+      const classify = group => {
         const result = rules()?.validateFormation(group.tiles);
         if (result?.ok) {
           group.kind = result.kind;
@@ -132,7 +133,18 @@ const RummyRack = (() => {
           group.choices = rules().formationLayouts(group.tiles);
         }
         return group;
-      });
+      };
+      const groups = runs(slots, this.width).map(classify);
+      // A break may be possible only with a 10–13 tile run. In portrait,
+      // let a contiguous run wrap onto the next shelf if no shelf works alone.
+      if (!fitsBreak || this.width >= 13 || groups.some(fitsBreak)) return groups;
+      for (const joined of runs(slots, slots.length)) {
+        const end = joined.start + joined.tiles.length;
+        if (joined.tiles.length <= this.width || joined.tiles.length > 13 || !fitsBreak(classify(joined))) continue;
+        return groups.flatMap(group => group.start === joined.start ? [joined]
+          : group.start > joined.start && group.start < end ? [] : [group]);
+      }
+      return groups;
     }
     draw(container, groups, selected, marked, fresh) {
       const shelf = RummyTiles.art.rack_shelf;
@@ -160,14 +172,17 @@ const RummyRack = (() => {
           }
           if (group?.kind || group?.choices?.length) {
             slot.classList.add('barred');
-            if (group.start === i) {
+            if (group.start === i || i === start) {
               const bar = document.createElement('button');
               bar.className = 'rt-bar';
               bar.dataset.drag = 'group';
-              bar.dataset.group = i;
+              bar.dataset.group = group.start;
               bar.dataset.size = group.tiles.length;
-              bar.style.gridColumn = (i - start + 1) + ' / span ' + group.tiles.length;
-              bar.textContent = group.kind ? group.value + (group.kind === 'run' ? ' · run' : '') : 'Choose joker';
+              const span = Math.min(start + this.width, group.start + group.tiles.length) - i;
+              bar.style.gridColumn = (i - start + 1) + ' / span ' + span;
+              const label = group.kind ? group.value + (group.kind === 'run' ? ' · run' : '') : 'Choose joker';
+              bar.textContent = span < 3 ? '↪' : label;
+              if (span < group.tiles.length) bar.setAttribute('aria-label', group.tiles.length + ' tiles · ' + label);
               row.append(bar);
             }
           }

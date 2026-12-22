@@ -5,7 +5,7 @@
       "id": "extend-high-one-then-reuse-joker",
       "row": [{"tile": "K4.0", "by": 1, "dead": true}, {"tile": "B3.0", "by": 1, "dead": false}, {"tile": "B1.0", "by": 1, "dead": false}],
       "index": 1,
-      "rack": ["B4.0", "B5.0", "B6.0", "B7.0", "B8.0", "B9.0", "B10.0", "JK.0", "B12.0", "B13.0", "B2.0", "B11.1", "R4.0", "Y4.1"],
+      "rack": ["B4.0", "B5.0", "B6.0", "B7.0", "B8.0", "B9.0", "B10.0", "JK.0", "B12.0", "B13.0", "B2.0", "B11.1", "R4.0", "Y4.1", "K8.1"],
       "meld": {"tiles": ["B3.0", "B4.0", "B5.0", "B6.0", "B7.0", "B8.0", "B9.0", "B10.0", "JK.0", "B12.0", "B13.0", "B1.0"], "jokers": {"JK.0": "B11"}},
       "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
       "targets": [1],
@@ -95,8 +95,8 @@
       "rack": ["B10.0", "R4.0"],
       "meld": {"tiles": ["B10.0", "B11.0", "B12.1"]},
       "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
-      "targets": [1],
-      "expect": {"ok": true, "taken": ["B11.0", "K2.1", "B12.1"]}
+      "targets": [],
+      "expect": {"ok": false, "error": "break_needs_rack"}
     },
     {
       "id": "only-tail",
@@ -105,8 +105,8 @@
       "rack": ["R4.0"],
       "meld": {"tiles": ["B10.0", "B11.0", "B12.1"]},
       "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
-      "targets": [1],
-      "expect": {"ok": true, "taken": ["B11.0", "B10.0", "B12.1"]}
+      "targets": [],
+      "expect": {"ok": false, "error": "break_needs_rack"}
     },
     {
       "id": "wrong-copy",
@@ -235,25 +235,25 @@
       "rack": ["B12.0", "B13.1", "K7.1"],
       "meld": {"tiles": ["B12.0", "B13.1", "B1.0"]},
       "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
-      "targets": [1, 2],
+      "targets": [1],
       "expect": {"ok": true, "taken": ["B1.0", "R7.0", "Y7.0"]}
     },
     {
-      "id": "close",
+      "id": "break-must-leave-discard",
       "row": [{"tile": "K4.0", "by": 1, "dead": true}, {"tile": "B11.0", "by": 1, "dead": false}, {"tile": "B12.1", "by": 1, "dead": false}],
       "index": 1,
-      "rack": ["B10.0"],
-      "meld": {"tiles": ["B10.0", "B11.0", "B12.1"]},
+      "rack": ["B10.0", "B13.0"],
+      "meld": {"tiles": ["B10.0", "B11.0", "B12.1", "B13.0"]},
       "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
-      "targets": [1],
-      "expect": {"ok": true, "taken": ["B11.0", "B12.1"]}
+      "targets": [],
+      "expect": {"ok": false, "error": "must_keep_tile"}
     },
     {
       "id": "keep-on-opening-turn",
       "row": [{"tile": "K4.0", "by": 1, "dead": true}, {"tile": "B11.0", "by": 1, "dead": false}, {"tile": "B12.1", "by": 1, "dead": false}],
       "index": 1,
-      "rack": ["B10.0"],
-      "meld": {"tiles": ["B10.0", "B11.0", "B12.1"]},
+      "rack": ["B10.0", "B13.0"],
+      "meld": {"tiles": ["B10.0", "B11.0", "B12.1", "B13.0"]},
       "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}, "opened_this_turn": true},
       "targets": [],
       "expect": {"ok": false, "error": "must_keep_tile"}
@@ -277,6 +277,86 @@
       "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
       "targets": [],
       "expect": {"ok": false, "error": "bad_formation"}
+    },
+    {
+      "id": "nine-all-from-row",
+      "row": [{"tile": "R9.0", "by": 1, "dead": false}, {"tile": "R10.0", "by": 1, "dead": false}, {"tile": "R11.0", "by": 1, "dead": false}],
+      "index": 0,
+      "rack": ["Y4.1", "K8.0"],
+      "meld": {"tiles": ["R9.0", "R10.0", "R11.0"]},
+      "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
+      "targets": [],
+      "expect": {"ok": false, "error": "break_needs_rack"}
+    },
+    {
+      "id": "nine-two-rack",
+      "row": [{"tile": "R9.0", "by": 1, "dead": false}, {"tile": "Y4.1", "by": 1, "dead": false}],
+      "index": 0,
+      "rack": ["R10.0", "R11.0"],
+      "meld": {"tiles": ["R9.0", "R10.0", "R11.0"]},
+      "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
+      "targets": [0],
+      "expect": {"ok": true, "taken": ["R9.0", "Y4.1"]}
+    },
+    {
+      "id": "nine-one-rack",
+      "row": [{"tile": "R9.0", "by": 1, "dead": false}, {"tile": "R10.0", "by": 1, "dead": false}],
+      "index": 0,
+      "rack": ["R10.1", "R11.0", "K8.0"],
+      "meld": {"tiles": ["R9.0", "R10.0", "R11.0"]},
+      "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
+      "targets": [0],
+      "expect": {"ok": false, "error": "break_needs_rack"}
+    },
+    {
+      "id": "nine-mixed",
+      "row": [{"tile": "R9.0", "by": 1, "dead": false}, {"tile": "R10.0", "by": 1, "dead": false}],
+      "index": 0,
+      "rack": ["R11.0", "R12.0", "K8.0"],
+      "meld": {"tiles": ["R9.0", "R10.0", "R11.0", "R12.0"]},
+      "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
+      "targets": [0],
+      "expect": {"ok": true, "taken": ["R9.0", "R10.0"]}
+    },
+    {
+      "id": "nine-rack-joker",
+      "row": [{"tile": "R9.0", "by": 1, "dead": false}, {"tile": "Y4.1", "by": 1, "dead": false}],
+      "index": 0,
+      "rack": ["JK.1", "R11.0"],
+      "meld": {"tiles": ["R9.0", "JK.1", "R11.0"]},
+      "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
+      "targets": [0],
+      "expect": {"ok": true, "taken": ["R9.0", "Y4.1"]}
+    },
+    {
+      "id": "nine-taken-joker",
+      "row": [{"tile": "R9.0", "by": 1, "dead": false}, {"tile": "JK.0", "by": 1, "dead": false}],
+      "index": 0,
+      "rack": ["R11.0", "K8.0"],
+      "meld": {"tiles": ["R9.0", "JK.0", "R11.0"]},
+      "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
+      "targets": [],
+      "expect": {"ok": false, "error": "break_needs_rack"}
+    },
+    {
+      "id": "nine-anchor-twin",
+      "row": [{"tile": "R9.0", "by": 1, "dead": false}, {"tile": "R10.0", "by": 1, "dead": false}],
+      "index": 0,
+      "rack": ["R9.1", "R11.0", "K8.0"],
+      "meld": {"tiles": ["R9.0", "R10.0", "R11.0"]},
+      "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
+      "targets": [],
+      "expect": {"ok": false, "error": "break_needs_rack"}
+    },
+    {
+      "id": "long-bridge",
+      "row": [{"tile": "R5.0", "by": 1, "dead": false}, {"tile": "R6.0", "by": 1, "dead": false}, {"tile": "R7.0", "by": 1, "dead": false}, {"tile": "R8.0", "by": 1, "dead": false}, {"tile": "R9.0", "by": 1, "dead": false}],
+      "index": 0,
+      "rack": ["R4.0", "R10.0", "K8.0"],
+      "meld": {"tiles": ["R4.0", "R5.0", "R6.0", "R7.0", "R8.0", "R9.0", "R10.0"]},
+      "ctx": {"opened": true, "phase": "draw", "broke_this_turn": false, "settings": {}},
+      "targets": [0],
+      "expect": {"ok": true, "taken": ["R5.0", "R6.0", "R7.0", "R8.0", "R9.0"]}
     }
   ]
 }

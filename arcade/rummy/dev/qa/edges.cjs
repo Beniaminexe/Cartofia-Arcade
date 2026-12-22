@@ -1,6 +1,6 @@
 const {deal,turns,ordered,ids,form,opening,discard,draw}=require('./controlled.cjs');
 const {assert,delay,room,view,render,clean,shot,seen,send,act,after,dispose,waitFor}=require('./play.cjs');
-async function closes(kind){
+async function reserveDiscard(kind){
   const swap=kind==='swap',add=kind==='add';
   const first=swap?'R5 JK R7 R9 R10 R11 R12 R13':'R10 R11 R12 R13 R1 Y4 Y5 Y6';
   const middle=swap?['R5 JK R7','R9 R10 R11 R12 R13']:['R10 R11 R12 R13 R1','Y4 Y5 Y6'];
@@ -17,27 +17,40 @@ async function closes(kind){
     await go(a,op);
     await go(a,swap||add?{type:'end_turn'}:discard('Y7'));
     await go(p,draw);await go(p,discard(kind==='take'?'K9':'Y12'));
-    let last;
+    let action;
     if(kind==='take'){
       await go(a,{type:'take',use:{meld:form('K7 K8 Y7')}},'take_unused');
-      last=await go(a,{type:'take',use:{meld:form('K7 K8 K9')}});
+      action={type:'take',use:{meld:form('K7 K8 K9')}};
     }else{
       await go(a,draw);
-      if(kind==='meld')last=await go(a,{type:'meld',...form('K7 K8 K9')});
+      if(kind==='meld')action={type:'meld',...form('K7 K8 K9')};
       if(add){
         await go(a,{type:'add',tile:'K11.0',meld:'f4'},'bad_add');
         await go(a,{type:'add',tile:'K10.0',meld:'f4'});
-        last=await go(a,{type:'add',tile:'K11.0',meld:'f4'});
+        action={type:'add',tile:'K11.0',meld:'f4'};
       }
       if(swap){
         await go(a,{type:'add',tile:'B5.0',meld:'f3'});
-        last=await go(a,{type:'swap',tile:'R6.0',meld:'f1',use:{add:{meld:'f3',jokers:{'JK.0':'B6'}}}});
+        action={type:'swap',tile:'R6.0',meld:'f1',use:{add:{meld:'f3',jokers:{'JK.0':'B6'}}}};
       }
     }
-    assert.equal(last.state.last_hand.closing_tile,null);assert.equal(last.state.last_hand.closer,last.you_seat);
-    assert.equal(last.state.phase,'finished');assert.equal(last.you.rack.length,0);
-    await render(a);await shot(a,'edges/close-'+kind);
-    console.log('PASS close by',kind,last.events.map(e=>e.type));clean(pages);
+    const before=view(a);
+    await go(a,action,'must_keep_tile');
+    const offset=a.messages.length;
+    await send(a,{type:'sync'});
+    const fresh=await waitFor(()=>a.messages.slice(offset).find(m=>m.type==='match_start'),'unchanged hand');
+    assert.equal(fresh.seq,before.seq);
+    assert.deepEqual(fresh.you.rack,before.you.rack);
+    assert.deepEqual(fresh.state.discard_row,before.state.discard_row);
+    assert.deepEqual(fresh.state.formations,before.state.formations);
+    assert.equal(fresh.state.last_hand,null);
+    if(swap||add){
+      const final=await go(a,{type:'discard',tile:fresh.you.rack[0]});
+      assert.equal(final.state.last_hand.closing_tile,fresh.you.rack[0]);
+      assert.equal(final.state.last_hand.closer,final.you_seat);
+      assert.equal(final.state.phase,'finished');
+    }
+    console.log('PASS must_keep_tile on',kind,'with unchanged state');clean(pages);
   });
 }
 async function resigned(b,o){
@@ -84,6 +97,6 @@ async function resigned(b,o){
   clean(pages);
 }
 (async()=>{
-  if(process.argv[2]!=='resign')for(const kind of ['take','meld','add','swap'])await closes(kind);
+  if(process.argv[2]!=='resign')for(const kind of ['take','meld','add','swap'])await reserveDiscard(kind);
   await deal(['','Y1 B1 JK.1 K7 K8 K9','R10 R11 R12 Y5 B5 K5 K10 R1 R5 R7'],'Y3 Y2 B12','JK',resigned);
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -288,8 +288,8 @@
    }
   },
   {
-   "id": "turn-close-by-meld",
-   "note": "Opened earlier, a meld uses the last tiles: closed, no closing tile",
+   "id": "turn-keep-after-opening",
+   "note": "Even after the opening turn, a meld must leave a discard",
    "state": {
     "opened": true,
     "opened_this_turn": false,
@@ -299,9 +299,8 @@
     "type": "meld"
    },
    "expect": {
-    "ok": true,
-    "closed": true,
-    "closing_tile": null
+    "ok": false,
+    "error": "must_keep_tile"
    }
   },
   {

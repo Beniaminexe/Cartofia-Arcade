@@ -20,8 +20,8 @@ pack.** Decisions are logged at the end.
 The Romanian family game, online. Two to four players, each with a wooden
 rack of cream tiles. Draw from the wall, build runs and sets on your rack,
 then **open** by laying at least 45 points on the table. After that, add to
-anyone's formations, swap out jokers, and race to **close** with your last
-tile. Tofi is the joker. The atu tile gives +50, and a 1 or a joker as the
+anyone's formations, swap out jokers, and race to **close** by discarding
+your last tile. Tofi is the joker. The atu tile gives +50, and a 1 or a joker as the
 atu doubles the whole hand.
 
 **Name.** "Spud Rummy" is the working title; the slug `rummy` never changes.
@@ -57,8 +57,13 @@ The full rules are in `RULES.md`. This is what "How to play" shows:
   in a run and 25 in a set. Once on the table, every 1 scores 25.
 - After opening: lay new formations, **add** tiles to anyone's formations
   (they score for you), and **swap** a joker for the real tile.
-- **Close** by getting rid of your last tile. Closing is worth +50, and
-  closing on a joker doubles your hand.
+- **Break the row** after opening. Take an earlier live discard and all
+  later tiles. Immediately lay the chosen tile with at least two tiles from
+  your pre-take rack. Rack jokers count. Other taken tiles may join the
+  group. Keep any extras.
+- **Close** by discarding your last tile face down on a turn after opening.
+  Always leave a tile when playing. On the opening turn, use End turn if
+  only one remains. Closing earns +50 and a joker discard doubles your hand.
 - **Scoring:** what you put on the table, minus what's left on your rack
   (jokers 50, 1s 25). Never opened: −100. Holding the atu: +50.
 
@@ -82,8 +87,7 @@ defaults stay as the Rummy 45 app plays. Changing one later is a one-line
 change to `RULES.md` §12, not a rebuild.
 
 Out of scope for v1, kept for later: playing *pe tablă* (never laying down),
-"spoiling the game" with three doubles, and breaking the discard row deeper
-than the last tile.
+and "spoiling the game" with three doubles.
 
 ## Lobby
 

@@ -124,10 +124,10 @@ const rummyRooms = (() => {
               <p>After the first round, lay at least 45 points including a run or a set of 1s. This run and set score 30 + 15 toward opening.</p></article>
             <article><div data-faces="B5* B5" data-labels="Face-up|Your twin"></div><h3>Spot the atu</h3>
               <p>A tile lies face up at the end of the wall. If you were dealt its twin, you hold the atu: +50 if you open before the hand ends. A face-up 1 or joker doubles every score in the hand.</p></article>
-            <article><div data-faces="Y7* B4 Y8 Y9" data-note="Take the 7 and every tile after it"></div><h3>Break the row</h3>
-              <p>Once open, pick an older live discard and take it with every tile after it. Lay the picked tile in a new formation right away. Keep the rest.</p></article>
+            <article><div data-faces="Y7* B4" data-note="Take both. Add 8 and 9 from your rack"></div><h3>Break the row</h3>
+              <p>After opening, take an older live discard and everything after it. Immediately group it with at least two tiles from your own rack. Other taken tiles can join in. Keep the rest.</p></article>
             <article><div data-faces="JK"></div><h3>Close for +50</h3>
-              <p>On a later turn after opening, play or discard your last tile. Discard Tofi, the joker, to close and double your hand score.</p></article>
+              <p>Keep one tile to discard. On a turn after opening, discard your last tile face down to close. Close with Tofi, the joker, to double your hand score.</p></article>
           </div>
         </section>
       </div>`;

@@ -106,7 +106,7 @@ async function rackDrag(p, touch, from, to) {
   await delay(250);
 }
 // Put B10 B11 B12 side by side in empty slots with empty neighbours, by drag.
-async function arrange(p, touch) {
+async function arrange(p, touch, group = expected.use.meld.tiles) {
   const s = await read(p);
   const width = (await p.evaluate('matchMedia("(orientation: portrait)").matches')) ? 9 : 15;
   const filled = await p.evaluate('[...document.querySelectorAll(".rt-rack .rt-slot")].map(e => !!e.querySelector("img"))');
@@ -118,7 +118,7 @@ async function arrange(p, touch) {
     at = i;
   }
   assert.ok(at >= 0, 'room to arrange on a rack of ' + s.slots);
-  for (const [k, tile] of ['B10.0', 'B11.1', 'B12.0'].entries()) {
+  for (const [k, tile] of group.entries()) {
     const from = await p.evaluate(`[...document.querySelectorAll('.rt-rack .rt-slot')].findIndex(e => e.querySelector('img')?.dataset.tile === '${tile}')`);
     assert.ok(from >= 0, tile + ' on the rack');
     await rackDrag(p, touch, from, at + k);
@@ -141,6 +141,19 @@ async function cases(p, label, touch) {
   assert.ok(s.pending, label + ': tapping a glowing tile in a scrolled row starts the break');
   assert.equal(s.tiles.length, RACK.length + LATER.length + 1, label + ': every taken tile is on the rack');
   assert.ok(s.tall && s.slots > 30, label + ': the rack grew (' + s.slots + ' slots)');
+  // One of these partners came from the row. Neither Lay nor dragging the
+  // group may use that tile as a second partner from the original rack.
+  const bad = await arrange(p, touch, ['B11.1', 'B12.0', 'B13.1']);
+  const lay = '.rt-actions [data-act="lay"]';
+  assert.equal(await p.evaluate("document.querySelector('.rt-actions [data-act=lay]').getAttribute('aria-disabled')"), 'true');
+  await input(p, touch).tap(await centre(p, lay));
+  assert.match(await p.evaluate("document.querySelector('.rt-message small').textContent"), /two tiles from your own rack/);
+  await p.evaluate(`document.querySelector('.rt-rack [data-group="${bad}"]').scrollIntoView({ block: 'nearest' })`);
+  await input(p, touch).path(await centre(p, `.rt-rack [data-group="${bad}"]`), await centre(p, '.rt-mine .rt-forms'));
+  assert.equal((await read(p)).intents.length, 0, label + ': one rack partner sends nothing');
+  await table(p);
+  await reveal(p, 1);
+  await input(p, touch).tap(await centre(p, '.rt-discards [data-index="1"]'));
   // 3a. Arrange by drag, Lay by button.
   const at = await arrange(p, touch);
   await p.evaluate('document.querySelector(".rt-actions [data-act=lay]").scrollIntoView({ block: "nearest" })');
@@ -172,6 +185,31 @@ async function cases(p, label, touch) {
   console.log('PASS', label, 'rack', at, at2);
 }
 
+async function acrossShelves(p) {
+  // The only legal break connects rack 1 and rack 10 with all eight row
+  // tiles. Spare K8 is separated by a gap and remains for the discard.
+  const taken = Array.from({ length: 8 }, (_, i) => 'R' + (i + 2) + '.0');
+  await p.evaluate(`(async () => {
+    const { view } = RummyDemo.scenario('break');
+    view.match_id = 'long-break-portrait';
+    view.state.discard_row = ${JSON.stringify(taken)}.map(tile => ({tile, by: 1, dead: false}));
+    view.you.rack = ['R1.0', 'R10.0', 'K8.0'];
+    const slots = Array(27).fill(null);
+    [slots[8], slots[9], slots[11]] = view.you.rack;
+    sessionStorage.setItem('rummy:' + view.match_id + ':' + view.state.hand, JSON.stringify({width:9, slots}));
+    RummyDemo.intents.length = 0;
+    await RummyView.render(view, []);
+  })()`);
+  await reveal(p, 0);
+  await p.click('.rt-breakable[data-index="0"]');
+  await p.wait('document.querySelectorAll(".rt-bar[data-size=\\"10\\"]").length === 2', 'both parts of the long run');
+  await p.click('.rt-shelf:nth-child(2) .rt-bar');
+  await p.click('.rt-actions [data-act="lay"]');
+  assert.deepEqual((await read(p)).intents, [{ type: 'take', index: 0,
+    use: { meld: {tiles: [...taken, 'R1.0', 'R10.0']} } }]);
+  console.log('PASS portrait break across shelves');
+}
+
 usingStack(async (b, origin) => {
   for (const [w, h] of sizes) {
     const p = await b.newPage();
@@ -183,6 +221,7 @@ usingStack(async (b, origin) => {
     await p.call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
     await cases(p, `touch ${w}x${h}`, true);
     await p.call('Emulation.setTouchEmulationEnabled', { enabled: false });
+    if (w === 390) await acrossShelves(p);
     assert.deepEqual(p.exceptions, [], 'console ' + w + 'x' + h);
     await p.dispose();
   }
