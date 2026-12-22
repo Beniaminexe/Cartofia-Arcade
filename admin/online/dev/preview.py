@@ -1,6 +1,7 @@
 """Loopback-only, disposable dashboard fixture. No production credentials or controller."""
 from pathlib import Path
 import os
+import sys
 import time
 import sqlite3
 import json
@@ -75,6 +76,49 @@ with TemporaryDirectory() as tmp:
                 seats=[dict(name=n,kind="human",connected=True) for n in names]))
         return games
     api.game_rooms=games
+    if "--moderation" in sys.argv:
+        # This optional role picker is only mounted inside the disposable loopback preview.
+        import auth_routes
+        from werkzeug.wrappers import Response
+        auth_routes.SESSION_COOKIE_NAME = "cartofia_moderation_preview"
+        with sqlite3.connect(Path(tmp)/"profiles.db") as db:
+            db.execute("""INSERT INTO moderation_cases
+                (subject,scope,kind,actor,issuer_rank,reason,created,expires,appeal,appealed)
+                VALUES ('rummy-dev:mira','forum','mute','rummy-dev:alex',1,?,?,?,?,?)""",
+                ("Repeated off-topic replies after a reminder.", int(now)-900, int(now)+2700,
+                 "The thread moved while I was writing my reply.",int(now)-240))
+            db.execute("""INSERT INTO moderation_cases
+                (subject,scope,kind,actor,issuer_rank,reason,created)
+                VALUES ('rummy-dev:david','user','report','rummy-dev:mira',0,?,?)""",
+                ("I keep receiving unwanted game invitations.",int(now)-180))
+        links = "".join(f'<a href="/__dev/login/{name}">{name}<small>' +
+                        ' · '.join(role.removeprefix('cartofia_').replace('_',' ').title()
+                                   for role in roles.get(name.lower(),['member'])) + '</small></a>'
+                        for name in people)
+        picker = f"""<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Moderation sandbox · Cartofia</title><style>
+        body{{background:#100d20;color:#faf8ff;font:16px/1.5 system-ui;margin:6vh auto;width:min(92%,650px)}}
+        small{{display:block;color:#bba1ff}}a{{border:1px solid #ffffff18;border-radius:15px;background:#1b1731;
+        color:white;text-decoration:none;padding:15px;font-weight:700}}a:hover{{border-color:#bba1ff}}
+        main{{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}}</style>
+        <small>CARTOFIA · LOCAL PREVIEW</small><h1>Moderation sandbox</h1>
+        <p>Choose Stefan to review the queue or Mira to see an appeal. Return here to switch accounts.
+        These players and cases are simulated. Restarting the preview clears all changes.</p><main>{links}</main>"""
+        real_dispatch = dispatch
+
+        def dispatch(environ, start_response):
+            path = environ["PATH_INFO"]
+            if path == "/__dev/roles":
+                return Response(picker, mimetype="text/html", headers={"Cache-Control":"no-store"})(environ, start_response)
+            if path.startswith("/__dev/login/"):
+                player = path.split("/")[-1].lower()
+                dest = "/admin/#moderation" if player in roles else "/account/#safety"
+
+                def choose(status, headers, exc_info=None):
+                    return start_response(status, [(k,dest if k.lower()=="location" else v)
+                                                   for k,v in headers], exc_info)
+                return real_dispatch(environ, choose)
+            return real_dispatch(environ, start_response)
     with make_server("127.0.0.1",0,dispatch,threaded=True) as srv:
         print(f"Preview http://127.0.0.1:{srv.server_port}",flush=True)
         srv.serve_forever()

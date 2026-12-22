@@ -102,6 +102,7 @@
   }
   function kindLabel(n) {
     const k = n.kind;
+    if (k === 'moderation') return 'has an account safety update for you';
     if (k === 'game_invite') return 'invited you to play ' + (n.game_name || 'a game');
     if (k === 'mention')         return 'mentioned you';
     if (k === 'reply')           return 'replied to your thread';
@@ -117,6 +118,7 @@
     return '#';
   }
   function actorName(n) {
+    if (n.kind === 'moderation') return 'Cartofia';
     return n.actor ? (n.actor.display_name || n.actor.username || 'Someone') : 'Someone';
   }
   function avatarHtml(n) {

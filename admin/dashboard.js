@@ -2,6 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const paths = {
+    moderation:'M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6z M12 7v6m0 3v1',
     overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
     visitors:'M2 12h5l3-9 4 18 3-9h5',
     users:'M3 21v-2a6 6 0 0 1 12 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4a4 4 0 0 1 0 7m1 3q4 1 4 6',
@@ -16,7 +17,7 @@
     menu:'M3 5h18M3 12h18M3 19h18',
   };
   const sections = {overview:'Overview',visitors:'Visitors',users:'Users',games:'Games',forum:'Forum',
-    archive:'Archive',minecraft:'Minecraft',settings:'Site settings',staff:'Staff & permissions',audit:'Audit log'};
+    archive:'Archive',minecraft:'Minecraft',moderation:'Moderation',settings:'Site settings',staff:'Staff & permissions',audit:'Audit log'};
   const allowed = key => auth?.rights?.[key] === true;
   const roleName = slug => nice(slug.replace(/^cartofia_/, ''));
   function sameAccess(next) {
@@ -310,6 +311,130 @@
     redraw(data);
   }
 
+  const areaName = {site:'Site-wide',user:'Community',forum:'Forum',arcade:'Arcade',archive:'Archive',minecraft:'Minecraft'};
+  const actionName = {warn:'Warning',kick:'Kick',mute:'Mute',ban:'Ban',note:'Staff note',report:'Report',
+    resolve:'Resolve report',dismiss:'Dismiss report',lift:'Lift restriction',accept:'Accept appeal',decline:'Decline appeal'};
+  const decisions = {accept:'Appeal accepted',decline:'Appeal declined',resolve:'Report resolved',dismiss:'Report dismissed'};
+  const hourName = {1:'1 hour',24:'24 hours',168:'7 days',720:'30 days',0:'Indefinite'};
+  const when = n => date(new Date(n*1000).toISOString());
+  function playerCases(username) {
+    queries.moderation = {player:username};
+    if (section==='moderation') return show();
+    location.hash='moderation';
+  }
+  function newCase(player) {
+    const options=player.options;
+    const areas=Object.keys(options);
+    const scope=select(Object.fromEntries(areas.map(k=>[k,areaName[k]])),areas.includes('forum')?'forum':areas[0],'Area');
+    const action=select({},'','Action'), hours=select({},'','Duration');
+    const reason=el('textarea'), evidence=input('Private reference, link or context');
+    reason.placeholder='Explain the decision in one line';
+    reason.onkeydown=e=>{if(e.key==='Enter')e.preventDefault();};
+    reason.maxLength=240;
+    evidence.maxLength=500;
+    const help=div('notice'), period=label('Duration',hours), reasonField=label('Reason',reason);
+    const next=btn('Review action',()=>{
+      const body={scope:scope.value,kind:action.value,reason:reason.value.trim(),evidence:evidence.value.trim()};
+      if (!period.hidden) body.hours=Number(hours.value);
+      const title=actionName[body.kind]+' · '+areaName[body.scope];
+      const text='@'+player.username+' · '+(period.hidden?'':hourName[body.hours]+' · ')+help.textContent+' “'+body.reason+'”';
+      confirmAction(title,text,async()=>{
+        const result=await api('moderation/'+encodeURIComponent(player.username),'POST',body);
+        queries.moderation={player:player.username};
+        return 'Case #'+result.id+' saved.'+(body.kind==='kick'?' '+result.closed+' game connections closed. '+result.signed_out+' sessions revoked.':'');
+      },['kick','ban'].includes(body.kind)?player.username:'');
+    },'primary');
+    function update() {
+      const k=action.value, s=scope.value;
+      const impact={
+        warn:'Sends an account notice. Access stays unchanged.',
+        note:'Only authorised staff can read this note.',
+        kick:s==='site'?'Signs out all Cartofia sessions and disconnects signed-in games. The player can sign back in.':
+          'Disconnects signed-in arcade games. The player can rejoin.',
+        mute:s==='forum'?'Blocks posting, editing and deleting forum content. Reading stays available.':
+          'Blocks account profile changes, friend actions and invitations.',
+        ban:s==='site'?'Blocks account changes, staff tools, Archive, server controls and signed-in play. Public pages and appeals stay available.':
+          s==='archive'?'Blocks Archive browsing, uploads and downloads.':'Blocks signed-in online games, invitations and result submissions.',
+      };
+      help.textContent=impact[k]+(s==='minecraft'?' This does not affect the Minecraft server.':'');
+      period.hidden=!['mute','ban'].includes(k);
+      reasonField.firstChild.textContent=k==='note'?'Private note':'Reason shown to player';
+      next.disabled=Array.from(reason.value.trim()).length<3 || /[\r\n]/.test(reason.value.trim());
+    }
+    scope.onchange=()=>{
+      const opt=options[scope.value];
+      action.replaceChildren(...opt.actions.map(k=>new Option(actionName[k],k)));
+      hours.replaceChildren(...opt.hours.map(k=>new Option(hourName[k],k)));
+      update();
+    };
+    action.onchange=reason.oninput=update;
+    scope.onchange();
+    dialog('New case · @'+player.username,div('tiles',label('Area',scope),label('Action',action)),help,period,
+      reasonField,label('Staff evidence · optional',evidence),div('actions',next));
+  }
+  function caseRow(item) {
+    const area=areaName[item.scope], kind=actionName[item.kind];
+    const status=item.pending?(item.appeal?'Appeal waiting':'Awaiting review'):item.lifted?'Lifted':
+      item.active?'Active':item.expires?'Expired':decisions[item.decision]||'Recorded';
+    const buttons=div('actions');
+    function review(action){
+      const effect=action==='accept' && item.active?' Accepting also lifts this restriction.':'';
+      const visibility=item.kind==='report'?' Staff can see the reason.':' The player will see your reason.';
+      return btn(actionName[action],()=>confirmAction(actionName[action],
+        'Case #'+item.id+' · @'+item.username+' · '+kind+'.'+effect+visibility,
+        async reason=>{await api('moderation/cases/'+item.id,'POST',{action,reason});},'',true));
+    }
+    if (item.can_review) buttons.append(...(item.appeal?['accept','decline']:['resolve','dismiss']).map(review));
+    if (item.can_lift && !item.pending) buttons.append(review('lift'));
+    const meta=small('#'+item.id+' · '+area+' · '+when(item.created)+' · '+(item.kind==='report'?'Reported by ':'By ')+'@'+item.actor);
+    return div('case-row',
+      div('case-title',btn('@'+item.username,()=>playerCases(item.username),'case-user'),strong(kind),
+        chip(status,!!item.pending||!!item.active)),
+      meta,el('p','copy',item.reason),
+      !!item.evidence && small('Staff evidence · '+item.evidence),
+      !!item.active && small(item.expires?'Ends '+when(item.expires):'No automatic expiry'),
+      !!item.appeal && div('notice',strong('Appeal · '+when(item.appealed)),el('p','',item.appeal)),
+      !!item.decision && small(decisions[item.decision]+' by @'+item.reviewer+' · '+when(item.reviewed)+' · '+item.response),
+      !!item.lifted && item.decision!=='accept' && small('Lifted by @'+item.lifted_by+' · '+when(item.lifted)+' · '+item.lift_reason),
+      !!buttons.childElementCount && buttons);
+  }
+  async function centre() {
+    const state=queries.moderation ||= {};
+    const v=epoch;
+    const data=await api('moderation?'+new URLSearchParams(state));
+    if(v!==epoch)return;
+    const search=input('Find a player by name or username');
+    search.value=state.q||'';
+    const form=el('form','toolbar',search,el('button','primary','Find player'));
+    form.onsubmit=e=>{e.preventDefault();queries.moderation={q:search.value.trim()};run(show);};
+    const scope=select({'':'All my areas',...Object.fromEntries(auth.scopes.map(s=>[s,areaName[s]]))},state.scope||'','Filter area');
+    scope.onchange=()=>{state.scope=scope.value;state.offset=0;run(show);};
+    const counts=data.counts;
+    const filters=div('case-tabs');
+    for (const [key,title,count] of [['all','History',counts.total],['active','Active',counts.active],
+      ['reports','Reports',counts.reports],['appeals','Appeals',counts.appeals]]) {
+      const tab=btn(title,()=>{state.state=key;state.offset=0;return show();});
+      tab.setAttribute('aria-pressed',String(key===(state.state||'all')));
+      tab.append(el('span','',count));
+      filters.append(tab);
+    }
+    const top=div('panel case-search',form);
+    if (data.players) top.append(...(data.players.length?data.players.map(p=>line(person(p.name,'@'+p.username),
+      btn('View history',()=>playerCases(p.username)))):[empty('No matching players.')]));
+    if (data.player) {
+      const p=data.player;
+      top.replaceChildren(div('case-title',person(p.name,'@'+p.username,p.username),
+        Object.keys(p.options).length?btn('New case',()=>newCase(p),'primary'):chip('Protected account'),
+        btn('All players',()=>{queries.moderation={};return show();})));
+    }
+    const list=div('case-list',...data.items.map(caseRow));
+    if (!data.items.length) list.append(empty(({reports:'No reports waiting for review.',appeals:'No appeals waiting for review.',
+      active:'No active restrictions.'})[state.state]||'No cases recorded. Find a player to review their history or open a case.'));
+    const turn=n=>{state.offset=data.offset+n;return show();};
+    if(data.offset||data.more)list.append(div('actions',!!data.offset&&btn('Previous',()=>turn(-25)),data.more&&btn('Next',()=>turn(25))));
+    root.replaceChildren(top,panel(data.player?'Player history':'Case history',div('',filters,list),scope));
+  }
+
   async function inspect(key) {
     const v = epoch;
     const data = await api('users/'+encodeURIComponent(key));
@@ -319,7 +444,7 @@
         const result = await api('users/'+encodeURIComponent(key)+'/revoke','POST',{reason});
         return result.revoked+' sessions revoked.';
       },'',true),'danger');
-    const actions = div('actions',link('View profile','/u/'+encodeURIComponent(key),'button'),allowed('revoke') && !data.protected && data.sessions>0 && revoke);
+    const actions = div('actions',link('View profile','/u/'+encodeURIComponent(key),'button'),allowed('moderation') && key!==auth.name && btn('Case history',()=>playerCases(key)),allowed('revoke') && !data.protected && data.sessions>0 && revoke);
     dialog(data.name||key,small('@'+key+' · Joined '+date(data.joined)+' · '+data.sessions+' active sessions'),
       el('p','copy',data.bio||''),actions,
       panel('Games',div('',...data.games.length?data.games.map(x=>line(gameName(x.game),x.plays+' plays · '+x.wins+' wins'+(x.score!=null?' · Best '+x.score:''))):[empty('No games recorded.')])),
@@ -343,7 +468,8 @@
     return line(div('',div('actions',strong(r.title),chip(nice(r.kind)),!!r.hidden && chip('Hidden',true),
       !!r.locked && chip('Locked',true),!!r.pinned && chip('Pinned')),
       small((r.display_name||'Player')+' · '+date(r.created_at)),el('p','copy',r.body)),
-      div('actions',r.kind==='thread' && moderation(r,'locked','Lock','Unlock'),
+      div('actions',r.username && r.username!==auth.name && btn('Case history',()=>playerCases(r.username)),
+        r.kind==='thread' && moderation(r,'locked','Lock','Unlock'),
         allowed('pin') && r.kind==='thread' && moderation(r,'pinned','Pin','Unpin'),moderation(r,'hidden','Hide','Restore')));
   }
   const queries = {};
@@ -392,7 +518,7 @@
         chip(nice(r.result)+(r.score==null?'':' · '+r.score)))):[empty('No results recorded.')])))));
   }
   const capabilities = {
-    overview:'View site overview', visitors:'See live visitors', users:'Inspect accounts', revoke:'Revoke user sessions',
+    moderation:'Review cases in assigned areas', overview:'View site overview', visitors:'See live visitors', users:'Inspect accounts', revoke:'Revoke user sessions',
     games:'Inspect games and rooms', forum:'Moderate forum content', pin:'Pin threads', archive:'Moderate files',
     minecraft:'View worlds', server_control:'Manage servers', settings:'Publish site settings',
     staff:'Review staff access', audit:'Read audit history', owner:'Use owner console and delete eligible worlds',
@@ -622,6 +748,7 @@
     redraw=null;
     window.scrollTo(0,0);
     if (['users','forum','archive','audit'].includes(section)) await directory(section);
+    else if (section==='moderation') await centre();
     else if (section==='games') await games();
     else if (section==='staff') {
       const data=await api('staff');

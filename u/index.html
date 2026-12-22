@@ -792,6 +792,14 @@ async function wireFriendButton(profileSlug) {
     return;
   }
 
+  if (viewerSlug && viewerSlug !== slug) {
+    const report = document.createElement('a');
+    report.className = 'btn btn-ghost btn-sm';
+    report.textContent = 'Report';
+    report.href = '/account/?report=' + encodeURIComponent(slug) + '#safety';
+    btn.after(report);
+  }
+
   async function pullState() {
     try {
       const r = await fetch('/api/profile/me/friends', {

@@ -163,3 +163,27 @@ dialog::backdrop,#shade{background:#080617bb;backdrop-filter:blur(4px)}
   .line{gap:9px}
   input,textarea,select{font-size:16px}
 }
+
+.case-search form:last-child{margin:0}
+.case-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 12px}
+.case-tabs button{padding:12px 8px;background:#17132b;color:var(--muted)}
+.case-tabs span{padding:1px 8px;border-radius:8px;background:#ffffff0e}
+.case-tabs button[aria-pressed=true]{background:#372955;border-color:#bba1ff80;color:#f5efff}
+.case-tabs button[aria-pressed=true] span{background:var(--lilac);color:var(--bg)}
+.case-row{padding:18px 0;border-bottom:1px solid var(--line);display:grid;gap:7px;grid-template-columns:minmax(0,1fr)}
+.case-row:last-child{border:0;padding-bottom:0}
+.case-row .copy{margin:1px 0}
+.case-row .actions{margin-top:5px}
+.case-row .notice{margin:4px 0}
+.case-title{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.case-title .person{flex:1}
+.case-title .chip{margin-left:auto}
+.case-user{padding:0;min-height:26px;border:none;color:var(--lilac);background:none;overflow-wrap:anywhere}
+.case-user:hover{background:none;text-decoration:underline}
+@media(max-width:720px){
+  .case-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .case-tabs button{padding:9px 4px}
+  .case-search .case-title .person{flex-basis:100%}
+  .case-search .toolbar input{flex-basis:100%}
+  .panel:has(.case-tabs) .title{flex-wrap:wrap}
+}

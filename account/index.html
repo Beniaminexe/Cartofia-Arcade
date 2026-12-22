@@ -16,6 +16,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Cartofia">
+  <link rel="stylesheet" href="/account/safety.css?v=1">
+  <script defer src="/account/safety.js?v=1"></script>
 </head>
 <body class="pf pf-account">
 
@@ -142,6 +144,26 @@
           <button class="btn btn-ghost btn-sm" type="button" aria-describedby="invitePushLabel" hidden>Turn on</button>
         </div>
       </div>
+    </section>
+
+    <section id="safety" class="pf-panel ac-group" aria-labelledby="safetyTitle">
+      <div class="ac-group-head"><p class="pf-eyebrow">Private</p><h2 id="safetyTitle" class="pf-h2">Account safety</h2></div>
+      <div id="safetyUpdates"></div>
+      <details id="playerReport">
+        <summary>Report a player</summary>
+        <small>Your report is visible to staff in the selected area. Include the time and where it happened.</small>
+        <form>
+          <input name="player" aria-label="Cartofia username" placeholder="Cartofia username" required maxlength="100">
+          <select name="scope" aria-label="Report area">
+            <option value="user">Community</option><option value="forum">Forum</option>
+            <option value="arcade">Arcade</option><option value="archive">Archive</option>
+            <option value="minecraft">Minecraft</option>
+          </select>
+          <input name="message" placeholder="What happened? 8–600 characters" aria-label="Report details" required minlength="8" maxlength="600">
+          <button class="btn btn-coral btn-sm">Send report</button>
+        </form>
+      </details>
+      <p id="safetyStatus" role="status"></p>
     </section>
 
     <div class="ac-grid">
