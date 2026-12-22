@@ -25,11 +25,14 @@
   var CHAR = {
     p1: { kind: 'raider', crest: 'fin',  base: '#56b8ff', light: '#c4e9ff', dark: '#2a7fe0', deep: '#14397f', trim: '#ff6b4a', trimL: '#ffb29c', trimD: '#b8391f', tag: 'P1' },
     p2: { kind: 'raider', crest: 'ears', base: '#3ee6a6', light: '#b8f9dd', dark: '#14ad78', deep: '#0a5a3e', trim: '#ffcf5c', trimL: '#fff0bf', trimD: '#a8861a', tag: 'P2' },
+    p3: { kind: 'raider', crest: 'bow',  base: '#ff86cf', light: '#ffd9f0', dark: '#df4aa3', deep: '#7a1c56', trim: '#fff0f8', trimL: '#ffffff', trimD: '#d98cb9', tag: 'P3' },
+    p4: { kind: 'raider', crest: 'crown', base: '#f3ead6', light: '#ffffff', dark: '#cdb98f', deep: '#5f5136', trim: '#c86bff', trimL: '#ecc9ff', trimD: '#7d2fb0', tag: 'P4' },
     e0: { kind: 'bot', top: 'antenna', eye: 'round', base: '#ff5d6c', light: '#ffb8bf', dark: '#d22a43', deep: '#6f1022' },
     e1: { kind: 'bot', top: 'rotor',   eye: 'slit',  base: '#a07bff', light: '#ddd0ff', dark: '#6a44e6', deep: '#2f1b80' },
     e2: { kind: 'bot', top: 'horns',   eye: 'twin',  base: '#ffc23d', light: '#ffeaa8', dark: '#df8f16', deep: '#7d4a06' }
   };
-  var CKEYS = ['p1', 'p2', 'e0', 'e1', 'e2'];
+  var CKEYS = ['p1', 'p2', 'p3', 'p4', 'e0', 'e1', 'e2'];
+  var BOTS = ['e0', 'e1', 'e2'];
   var PU = {
     bomb:   { base: '#ffcf5c', light: '#fff3c4', dark: '#d1920c', label: '+BOMB' },
     range:  { base: '#ff6b4a', light: '#ffc6b4', dark: '#c23a1c', label: '+RANGE' },
@@ -41,11 +44,11 @@
 
   /* particle colours (constant strings: nothing is allocated per frame) */
   var PCOL = ['#fff6d0', '#ffe066', '#ffb43a', '#ff7a1a', '#c8643a', '#8c3b20', '#5a4f80', '#2a2140',
-    '#f5f0ff', '#7c5cff', '#3ee6a6', '#ffcf5c', '#ff6b4a', '#56b8ff', '#ff5d6c', '#a07bff', '#ffc23d', '#b4abe4', '#e8875a'];
+    '#f5f0ff', '#7c5cff', '#3ee6a6', '#ffcf5c', '#ff6b4a', '#56b8ff', '#ff5d6c', '#a07bff', '#ffc23d', '#b4abe4', '#e8875a', '#ff86cf', '#f3ead6'];
   var C_WHITE = 0, C_LEMON = 1, C_AMBER = 2, C_ORANGE = 3, C_BRICK = 4, C_BRICKD = 5, C_SLATE = 6, C_BOMB = 7,
     C_TEXT = 8, C_VIOLET = 9, C_MINT = 10, C_GOLD = 11, C_CORAL = 12, C_SKY = 13, C_RED = 14, C_PURP = 15, C_AMB2 = 16,
-    C_STEEL = 17, C_BRICKL = 18;
-  var CHAR_PCOL = { p1: C_SKY, p2: C_MINT, e0: C_RED, e1: C_PURP, e2: C_AMB2 };
+    C_STEEL = 17, C_BRICKL = 18, C_PINK = 19, C_CREAM = 20;
+  var CHAR_PCOL = { p1: C_SKY, p2: C_MINT, p3: C_PINK, p4: C_CREAM, e0: C_RED, e1: C_PURP, e2: C_AMB2 };
   var PU_PCOL = [C_WHITE, C_GOLD, C_CORAL, C_MINT, C_VIOLET];
   var CONFETTI = [C_VIOLET, C_CORAL, C_MINT, C_GOLD, C_SKY, C_TEXT];
 
@@ -181,6 +184,17 @@
         k.beginPath(); k.moveTo(16.5, 17); k.quadraticCurveTo(18.5, 4.5, 31.5, 2.2); k.quadraticCurveTo(27.6, 9.5, 31.8, 17); k.closePath();
         k.fillStyle = gf; k.fill(); k.stroke();
         k.beginPath(); k.moveTo(20.5, 13); k.quadraticCurveTo(22.5, 7.5, 28, 5); k.strokeStyle = 'rgba(255,255,255,.55)'; k.lineWidth = 1.4; k.stroke();
+      } else if (C.crest === 'bow') {
+        for (var w = -1; w <= 1; w += 2) {
+          k.beginPath(); k.moveTo(24, 11); k.quadraticCurveTo(24 + w * 8, 1.5, 24 + w * 15, 3.5); k.quadraticCurveTo(24 + w * 17.5, 11, 24 + w * 14, 17); k.quadraticCurveTo(24 + w * 8, 17.5, 24, 11); k.closePath();
+          k.fillStyle = C.trim; k.fill(); k.stroke();
+          k.beginPath(); k.moveTo(24 + w * 4, 10.6); k.lineTo(24 + w * 11, 9.4); k.strokeStyle = C.trimD; k.lineWidth = 1.5; k.stroke(); k.strokeStyle = INK; k.lineWidth = 2.2;
+        }
+        k.beginPath(); k.arc(24, 11, 3.6, 0, Math.PI * 2); k.fillStyle = C.base; k.fill(); k.stroke();
+      } else if (C.crest === 'crown') {
+        k.beginPath(); k.moveTo(13, 18); k.lineTo(11.5, 5.5); k.lineTo(18.5, 10.5); k.lineTo(24, 2); k.lineTo(29.5, 10.5); k.lineTo(36.5, 5.5); k.lineTo(35, 18); k.closePath();
+        var gw = k.createLinearGradient(0, 2, 0, 18); gw.addColorStop(0, C.trimL); gw.addColorStop(0.5, C.trim); gw.addColorStop(1, C.trimD);
+        k.fillStyle = gw; k.fill(); k.lineJoin = 'round'; k.stroke();
       } else {
         for (var s = -1; s <= 1; s += 2) {
           var ex = 24 + s * 11.5;
@@ -656,8 +670,9 @@
     var lastNow = 0;
 
     function ownerKey(owner) {
-      if (owner === 'p1' || owner === 'p2' || owner === 'e0' || owner === 'e1' || owner === 'e2') return owner;
-      return 'e0';
+      if (CHAR[owner]) return owner;
+      var n = /^e(\d+)$/.exec(owner);
+      return n ? BOTS[n[1] % 3] : 'e0';
     }
 
     function onDetonate(idx, owner, now) {
@@ -860,13 +875,13 @@
         }
         var md = Number.isFinite(pl.md) ? pl.md : 110;
         var dur = v.guestNoInterp ? 0 : clamp(md, 60, 140);
-        track(pid, i === 0 ? 'p1' : 'p2', lx, ly, !!pl.a, pl.sh || 0, dur, ext, newMap, now, dt);
+        track(pid, 'p' + (i % 4 + 1), lx, ly, !!pl.a, pl.sh || 0, dur, ext, newMap, now, dt);
       }
       for (i = 0; i < en.length; i++) {
         var o = en[i], eid = 'E' + (o.id || ('e' + i));
         var elx = o.x, ely = o.y, eext = false;
         if (v.guestInterp && v.remoteEnemies && v.remoteEnemies[i]) { elx = v.remoteEnemies[i].x; ely = v.remoteEnemies[i].y; eext = true; }
-        track(eid, CKEYS[2 + (i % 3)], elx, ely, !!o.a, 0, v.guestNoInterp ? 0 : 170, eext, newMap, now, dt);
+        track(eid, BOTS[i % 3], elx, ely, !!o.a, 0, v.guestNoInterp ? 0 : 170, eext, newMap, now, dt);
       }
       // round flags
       if (v.win && !prevWin) onVictory(now);

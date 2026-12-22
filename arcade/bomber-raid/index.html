@@ -67,6 +67,13 @@
     .lobby-list-header { display:flex; justify-content:space-between; align-items:center; gap:8px; }
     .lobby-list-title { color:var(--gx-text); font:700 12.5px/1.2 var(--gx-display); }
     .lobby-list li { display:flex; justify-content:space-between; gap:8px; }
+    .room-rules { display:grid; gap:6px; margin:0; padding:10px; border-radius:12px; border:1px solid var(--gx-line); background:rgba(6,4,16,.25); }
+    .room-rules legend { float:left; padding:0; color:var(--gx-text); font:700 12.5px/1.2 var(--gx-display); }
+    .room-rules label { display:flex; align-items:center; gap:9px; min-height:32px; color:var(--gx-text); font:500 14px/1.3 var(--gx-body); cursor:pointer; }
+    .room-rules input { flex:none; width:18px; height:18px; margin:0; accent-color:var(--g); }
+    .room-rules label.off, .room-rules:disabled label { opacity:.5; cursor:default; }
+    .room-rules:disabled label:has(input:checked):not(.off) { opacity:1; font-weight:700; }
+    .room-rules small { color:var(--gx-dim); font-size:12px; }
     .lobby-ready     { color:var(--gx-mint); }
     .lobby-not-ready { color:var(--gx-lemon); }
     .sync-opts { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; padding-top:2px; }
@@ -276,7 +283,7 @@
       </div>
       <div class="game-header-stats" aria-label="Live stats">
         <div class="header-stat">
-          <span class="header-stat-label">Score</span>
+          <span class="header-stat-label" id="sc-label">Score</span>
           <span class="header-stat-value" id="sc">0</span>
         </div>
         <div class="header-stat">
@@ -363,7 +370,7 @@
                     </svg>
                   </span>
                   <span class="mode-card-title">Play Online</span>
-                  <span class="mode-card-desc">Create a room or join an existing one.</span>
+                  <span class="mode-card-desc">2 to 4 players: team up or battle.</span>
                 </div>
               </div>
               <!-- hidden mode buttons the game JS targets -->
@@ -397,6 +404,13 @@
                 <button id="save-name" class="btn btn-ghost btn-sm" type="button">Save</button>
                 <button id="ready-toggle" class="btn btn-ghost btn-sm" type="button">Ready: Off</button>
               </div>
+              <fieldset id="room-rules" class="room-rules">
+                <legend>Game type</legend>
+                <label><input type="radio" name="br-kind" value="team" checked /><span>Team against bots</span></label>
+                <label><input type="radio" name="br-kind" value="battle" /><span>Battle: last one standing wins</span></label>
+                <label id="rule-bots-row" class="off"><input type="checkbox" id="rule-bots" /><span>Battle: bots in empty corners</span></label>
+                <small id="rules-note"></small>
+              </fieldset>
               <div class="lobby-list-panel">
                 <div class="lobby-list-header">
                   <span class="lobby-list-title">Players</span>
@@ -417,8 +431,10 @@
               <div class="stat-grid">
                 <div class="stat-row"><span>Enemies</span><b id="en">3</b></div>
                 <div class="stat-row"><span>Mode</span><b id="mode">Online</b></div>
-                <div class="stat-row"><span>P1 Kit</span><b id="p1k">—</b></div>
-                <div class="stat-row"><span>P2 Kit</span><b id="p2k">—</b></div>
+                <div class="stat-row" data-kit><span>P1</span><b>-</b></div>
+                <div class="stat-row" data-kit hidden><span>P2</span><b>-</b></div>
+                <div class="stat-row" data-kit hidden><span>P3</span><b>-</b></div>
+                <div class="stat-row" data-kit hidden><span>P4</span><b>-</b></div>
                 <div class="stat-row"><span>Powerups</span><b id="pu">0</b></div>
                 <div class="stat-row"><span>Status</span><b id="st">Ready</b></div>
               </div>
@@ -429,7 +445,7 @@
               <button id="bomb" class="btn btn-coral touch-bomb" type="button">Place Bomb</button>
             </section>
 
-            <p id="control-note" class="game-note">Singleplayer: WASD/Arrows + Space/Enter. Online: create or join a room and mark Ready. Same keys for both players; the host is P1, the guest is P2. Powerups: +Bomb, +Range, +Speed, +Shield.</p>
+            <p id="control-note" class="game-note">Singleplayer: WASD/Arrows + Space/Enter. Online: 2 to 4 players. Create or join a room and mark Ready. Same keys for everyone. Powerups: +Bomb, +Range, +Speed, +Shield.</p>
 
           </aside>
         </div>
@@ -455,7 +471,7 @@
   <script src="/assets/invite.js?v=20261216" defer></script>
   <script src="/assets/game-utils.js?v=4"></script>
   <script src="/assets/game-stats.js?v=1" defer></script>
-  <script src="/arcade/bomber-raid/render.js?v=2"></script>
+  <script src="/arcade/bomber-raid/render.js?v=3"></script>
   <script>
   /* Floating overlays: fullscreen + big bomb. Bomb mirrors clicks onto the
      real #bomb button so the game's existing bomb handler fires. */
@@ -564,8 +580,13 @@
   const bsEl = document.getElementById("bs");
   const enEl = document.getElementById("en");
   const modeEl = document.getElementById("mode");
-  const p1kEl = document.getElementById("p1k");
-  const p2kEl = document.getElementById("p2k");
+  const scLabelEl = document.getElementById("sc-label");
+  const kitRows = Array.from(document.querySelectorAll("[data-kit]"));
+  const rulesBox = document.getElementById("room-rules");
+  const kindInputs = Array.from(rulesBox.querySelectorAll('input[name="br-kind"]'));
+  const ruleBotsInput = document.getElementById("rule-bots");
+  const ruleBotsRow = document.getElementById("rule-bots-row");
+  const rulesNoteEl = document.getElementById("rules-note");
   const puEl = document.getElementById("pu");
   const stEl = document.getElementById("st");
   const noteEl = document.getElementById("control-note");
@@ -652,6 +673,21 @@
     interpolationMs: 110,
     guestInputDelayMs: 70
   };
+  // Seats, in joining order. Each has its own corner.
+  const SEATS = [
+    { x: 1, y: 1, ord: "r", color: "#6fd1ff", eye: "#10324c" },
+    { x: W - 2, y: H - 2, ord: "l", color: "#8dff9a", eye: "#1d4f29" },
+    { x: W - 2, y: 1, ord: "l", color: "#ff86cf", eye: "#7a1c56" },
+    { x: 1, y: H - 2, ord: "r", color: "#f3ead6", eye: "#5f5136" }
+  ];
+  // The host's choice for the room: "team" against bots, or "battle" (last one
+  // standing), with or without bots in the empty corners.
+  const rules = { kind: "team", bots: false };
+  let roundKind = "single";                       // what the board on screen was built as
+  let battle = { wait: 0, winner: "", result: "" };
+  let roomWins = {};                              // battles won in this room, by client id
+  let panelShown = "";
+
   const remoteRender = {
     players: {},
     enemies: []
@@ -771,6 +807,7 @@
 
   function statusText() {
     if (win) { return "Victory"; }
+    if (over && battle.result === "draw") { return "Draw"; }
     if (over) { return "Defeat"; }
     if (pau) { return "Paused"; }
     if (run) { return "Live"; }
@@ -778,14 +815,14 @@
   }
 
   function modeLabel() {
-    return gameMode === "single" ? "Single" : "Online";
+    return gameMode === "single" ? "Single" : roundKind === "battle" ? "Battle" : "Team";
   }
 
   function modeHelpText() {
     if (gameMode === "single") {
       return "Singleplayer: WASD or Arrow keys to move, Space/Enter to place bomb. Powerups: +Bomb, +Range, +Speed, +Shield.";
     }
-    return "Online multiplayer: set room + optional password, choose a player name, then both players mark Ready in the lobby. Both players move with WASD or Arrows and bomb with Space or Enter. The host is P1, the guest is P2.";
+    return "Online multiplayer: set room + optional password, choose a player name, then everyone marks Ready. 2 to 4 players. Everyone moves with WASD or Arrows and bombs with Space or Enter. The host picks team or battle.";
   }
 
   function modeStartText() {
@@ -796,23 +833,23 @@
       return "Online mode selected. Create a room or join an existing room code.";
     }
     if (online.participants.length < 2) {
-      return "Connected to room " + online.room + ". Waiting for second player...";
+      return "Connected to room " + online.room + ". Waiting for more players (2 to 4).";
     }
     if (!online.canStart) {
-      return "Room " + online.room + " has both players connected. Mark both players Ready in the lobby.";
+      return "Room " + online.room + " has " + online.participants.length + " players. Everyone marks Ready in the lobby, then the round can start.";
     }
     if (online.role === "host") {
       return "Room " + online.room + " ready. You are host (P1). Press Start.";
     }
-    return "Room " + online.room + " ready. You are guest (P2). Press Start to request host start.";
+    return "Room " + online.room + " ready. Press Start, or wait for the host.";
   }
 
   function participantsCanStart(list) {
-    return Array.isArray(list) && list.length === 2 && list.every((p) => !!(p && p.ready));
+    return Array.isArray(list) && list.length >= 2 && list.every((p) => !!(p && p.ready));
   }
 
   function isLobbyReady() {
-    return isOnlineMode() && online.connected && online.participants.length === 2 && online.canStart;
+    return isOnlineMode() && online.connected && online.participants.length >= 2 && online.canStart;
   }
 
   function applyPlayerName(newName) {
@@ -826,6 +863,28 @@
       return;
     }
     sendOnline(Object.assign({ type: "lobby" }, payload || {}));
+  }
+
+  function syncRules() {
+    const guest = isOnlineGuest();
+    kindInputs.forEach((input) => { input.checked = input.value === rules.kind; });
+    ruleBotsInput.checked = rules.bots;
+    rulesBox.disabled = guest || run || pau;
+    ruleBotsInput.disabled = rules.kind !== "battle";
+    ruleBotsRow.classList.toggle("off", rules.kind !== "battle");
+    rulesNoteEl.textContent = !guest ? "" : "The host picked " + (rules.kind === "battle"
+      ? "battle" + (rules.bots ? ", with bots in empty corners." : ".") : "team against bots.");
+  }
+
+  // Who stands on the board: seat order is joining order, the host first.
+  function roster() {
+    if (gameMode === "single") { return [{ id: "host", name: "" }]; }
+    const list = online.connected && online.participants.length ? online.participants : [{ id: "host" }, { id: "guest" }];
+    return list.slice(0, SEATS.length);
+  }
+
+  function rosterChanged() {
+    return roster().map((p) => p.id).join() !== players.map((p) => p.cid).join();
   }
 
   function updateReadyButton() {
@@ -850,7 +909,8 @@
       const p = list[i];
       const li = document.createElement("li");
       const nameSpan = document.createElement("span");
-      const role = p && p.role === "host" ? "Host" : "Guest";
+      const wins = p && roomWins[p.id] ? ", " + roomWins[p.id] + (roomWins[p.id] === 1 ? " win" : " wins") : "";
+      const role = "P" + (i + 1) + (p && p.role === "host" ? ", host" : "") + wins;
       const name = normalizePlayerName((p && p.name) || ("P" + (i + 1)));
       nameSpan.textContent = name + " (" + role + ")";
       const readySpan = document.createElement("span");
@@ -869,9 +929,11 @@
     if (!online.connected) {
       lobbyStateEl.textContent = "Connect to a room.";
     } else if (list.length < 2) {
-      lobbyStateEl.textContent = "Waiting for second player.";
+      lobbyStateEl.textContent = "Waiting for more players.";
+    } else if (run && !myPlayer()) {
+      lobbyStateEl.textContent = "Round in progress. You're in the next one.";
     } else if (!online.canStart) {
-      lobbyStateEl.textContent = "Both players must be Ready.";
+      lobbyStateEl.textContent = "Everyone must be Ready.";
     } else if (online.role === "host") {
       lobbyStateEl.textContent = "All set. Host can start.";
     } else {
@@ -920,11 +982,11 @@
     }
     if (singleActive) {
       bombBtn.textContent = "Place Bomb";
-    } else if (isOnlineGuest()) {
-      bombBtn.textContent = "Place Bomb (P2)";
     } else {
-      bombBtn.textContent = "Place Bomb (P1)";
+      const mine = myPlayer();
+      bombBtn.textContent = mine ? "Place Bomb (" + mine.name + ")" : "Place Bomb";
     }
+    syncRules();
     if (noteEl) {
       noteEl.textContent = modeHelpText();
     }
@@ -947,18 +1009,40 @@
     return "B" + Math.max(0, p.mb - activeBombsFor(p.id)) + " R" + p.rg + " S" + speedScale + shield;
   }
 
+  function myCid() {
+    return gameMode === "single" ? "host" : online.clientId;
+  }
+
+  function myPlayer() {
+    const cid = myCid();
+    return cid ? players.find((p) => p.cid === cid) || null : null;
+  }
+
+  // "Ana", or "P2" for someone who never picked a name
+  function labelOf(p) {
+    return p.label && p.label !== DEFAULT_PLAYER_NAME ? p.label : p.name;
+  }
+
   function hud() {
-    const p1 = players[0];
-    const p2 = players[1];
-    if (scEl) { scEl.textContent = String(sc); }
+    const battling = roundKind === "battle";
+    if (scLabelEl) { scLabelEl.textContent = battling ? "Wins" : "Score"; }
+    if (scEl) { scEl.textContent = String(battling ? roomWins[myCid()] || 0 : sc); }
     if (bsEl) { bsEl.textContent = String(bs); }
     if (enEl) { enEl.textContent = String(aliveEnemies()); }
     if (modeEl) { modeEl.textContent = modeLabel(); }
-    if (p1kEl) { p1kEl.textContent = p1 ? kitText(p1) : "-"; }
-    if (p2kEl) { p2kEl.textContent = p2 ? kitText(p2) : "-"; }
+    kitRows.forEach((row, i) => {
+      const p = players[i];
+      row.hidden = !p;
+      row.style.display = p ? "" : "none";
+      if (!p) { return; }
+      row.firstElementChild.textContent = labelOf(p) === p.name ? p.name : p.name + " " + labelOf(p);
+      row.lastElementChild.textContent = p.a ? kitText(p) : "Out";
+    });
     if (puEl) { puEl.textContent = String(powerups.length); }
     if (stEl) { stEl.textContent = statusText(); }
     syncActionBar();
+    // the room panel follows the round: rules are locked while one is on
+    if (rulesBox.disabled !== (isOnlineGuest() || run || pau)) { syncModeButtons(); }
   }
 
   function syncActionBar() {
@@ -1019,7 +1103,9 @@
       m: m.map((row) => row.slice()),
       players: players.map((p) => ({
         id: p.id,
+        cid: p.cid,
         name: p.name,
+        label: p.label,
         x: p.x,
         y: p.y,
         a: p.a,
@@ -1047,6 +1133,11 @@
       bombs: bb.map((b) => ({ x: b.x, y: b.y, t: b.t, r: b.r, owner: b.owner })),
       explosions: ex.map((e) => ({ x: e.x, y: e.y, t: e.t })),
       powerups: powerups.map((p) => ({ x: p.x, y: p.y, type: p.type })),
+      kind: roundKind,
+      rules: { kind: rules.kind, bots: rules.bots },
+      winner: battle.winner,
+      result: battle.result,
+      wins: roomWins,
       sc: sc,
       run: run,
       pau: pau,
@@ -1130,9 +1221,11 @@
       m = state.m.map((row) => Array.isArray(row) ? row.slice() : []);
     }
     if (Array.isArray(state.players)) {
-      players = state.players.map((p) => ({
+      players = state.players.slice(0, SEATS.length).map((p) => ({
         id: p.id || "",
+        cid: String(p.cid || ""),
         name: p.name || "",
+        label: normalizePlayerName(p.label),
         x: Number.isFinite(p.x) ? p.x : 1,
         y: Number.isFinite(p.y) ? p.y : 1,
         a: !!p.a,
@@ -1173,17 +1266,33 @@
     if (Number.isFinite(state.sc)) {
       sc = state.sc;
     }
+    roundKind = state.kind === "battle" ? "battle" : "team";
+    if (state.rules) {
+      rules.kind = state.rules.kind === "battle" ? "battle" : "team";
+      rules.bots = !!state.rules.bots;
+    }
+    battle.winner = String(state.winner || "");
+    battle.result = String(state.result || "");
+    roomWins = state.wins && typeof state.wins === "object" ? state.wins : {};
     const wasOver = over;
     run = !!state.run;
     pau = !!state.pau;
     over = !!state.over;
-    win = !!state.win;
-    if (run && !guestRoundStart) guestRoundStart = Date.now();
+    win = roundKind === "battle" ? over && !!battle.winner && battle.winner === online.clientId : !!state.win;
+    const playing = !!myPlayer();
+    if (run && playing && !guestRoundStart) guestRoundStart = Date.now();
     if (over && !wasOver && guestRoundStart && isOnlineGuest()) {
-      reportBomberResult(win ? "win" : "loss", Math.round((Date.now() - guestRoundStart) / 1000));
+      if (playing) {
+        reportBomberResult(roundKind === "battle" ? battleOutcome(online.clientId) : win ? "win" : "loss",
+          Math.round((Date.now() - guestRoundStart) / 1000));
+      }
       guestRoundStart = 0;
     }
-    if (typeof state.overlay === "string") {
+    if (over && roundKind === "battle") {
+      msg(battleText(online.clientId));
+    } else if (!run && !pau && !over) {
+      msg(modeStartText());                       // the host's own text is about the host
+    } else if (typeof state.overlay === "string") {
       msg(state.overlay);
       if (state.overlayHidden) {
         ov.classList.add("hide");
@@ -1193,6 +1302,9 @@
     }
     syncGuestRenderTargets(shouldSnapRender);
     hud();
+    // the room panel is only redrawn when something it shows has changed
+    const shown = JSON.stringify([run, pau, over, roundKind, rules, roomWins, players.map((p) => p.cid)]);
+    if (shown !== panelShown) { panelShown = shown; syncModeButtons(); }
   }
 
   function sendOnline(payload) {
@@ -1275,6 +1387,20 @@
       syncModeButtons();
       return;
     }
+    if (isOnlineHost()) {
+      const here = new Set(participants.map((p) => p.id));
+      players.forEach((p) => {                    // someone may have changed their name
+        const person = participants.find((q) => q.id === p.cid);
+        if (person) { p.label = normalizePlayerName(person.name); }
+      });
+      if (run || pau) {
+        players.forEach((p) => {                  // whoever left is out of the round
+          if (p.a && p.cid && !here.has(p.cid)) { p.a = false; }
+        });
+      } else if (!over && rosterChanged()) {
+        reset();                                  // everyone in the room stands on the board
+      }
+    }
     if (participants.length < 2) {
       setNetStatus("Room " + online.room + " waiting", "warn");
       online.pendingRemoteActions = [];
@@ -1314,6 +1440,7 @@
     online.canStart = false;
     online.room = "";
     online.participants = [];
+    roomWins = {};
     online.lastSnapshotSeq = -1;
     online.pendingRemoteActions = [];
     remoteRender.players = {};
@@ -1345,20 +1472,18 @@
     if (!payload || typeof payload !== "object") {
       return;
     }
-    const p2 = players[1];
-    if (!p2) {
-      return;
-    }
+    // the server says which guest this came from
+    const p = payload.player_id ? players.find((q) => q.cid === payload.player_id) : null;
 
     if (payload.kind === "input") {
-      if (payload.key && Object.prototype.hasOwnProperty.call(p2.k, payload.key)) {
-        setDir(p2, payload.key, !!payload.pressed);
+      if (p && payload.key && Object.prototype.hasOwnProperty.call(p.k, payload.key)) {
+        setDir(p, payload.key, !!payload.pressed);
       }
       return;
     }
 
     if (payload.kind === "bomb") {
-      placeBomb(p2);
+      if (p) { placeBomb(p); }
       return;
     }
 
@@ -1367,7 +1492,7 @@
         begin();
       } else if (payload.action === "pause") {
         pauseToggle();
-      } else if (payload.action === "restart") {
+      } else if (payload.action === "restart" && !run) {   // only the host cuts a live round short
         reset();
         begin();
       }
@@ -1598,75 +1723,21 @@
       m.push(row);
     }
 
-    const p1Spawn = { x: 1, y: 1 };
-    const p2Spawn = { x: W - 2, y: H - 2 };
-    const seedEnemySpawns = gameMode === "single"
-      ? [
-        { x: W - 2, y: H - 2 },
-        { x: W - 2, y: 1 },
-        { x: 1, y: H - 2 }
-      ]
-      : [
-        { x: W - 2, y: 1 },
-        { x: 1, y: H - 2 },
-        { x: 6, y: 5 }   // the middle, as far from both players as it gets
-      ];
-    const enemySpawns = [];
-    const playerSpawns = gameMode === "multi" ? [p1Spawn, p2Spawn] : [p1Spawn];
+    const people = roster();
+    const empty = SEATS.slice(people.length);
+    roundKind = gameMode === "single" ? "single" : rules.kind;
+    let enemySpawns;
+    if (roundKind === "single") {
+      enemySpawns = empty;
+    } else if (roundKind === "battle") {
+      enemySpawns = rules.bots ? empty : [];
+    } else {
+      // one more bot than people, up to 4: empty corners first, then the middle
+      const middle = Math.min(4, people.length + 1) - empty.length;
+      enemySpawns = empty.concat(middle === 1 ? [{ x: 6, y: 5 }]
+        : [{ x: 6, y: 3 }, { x: 6, y: 7 }, { x: 9, y: 5 }, { x: 3, y: 5 }].slice(0, Math.max(0, middle)));
+    }
     const safe = new Set();
-
-    function nearAnyPlayerSpawn(x1, y1) {
-      if (gameMode !== "multi") {
-        return false;
-      }
-      for (let i = 0; i < playerSpawns.length; i += 1) {
-        const sp = playerSpawns[i];
-        if (Math.abs(sp.x - x1) + Math.abs(sp.y - y1) <= 6) {
-          return true;
-        }
-      }
-      return false;
-    }
-
-    function addEnemySpawn(x1, y1) {
-      if (!inb(x1, y1) || tile(x1, y1) !== "floor") {
-        return false;
-      }
-      if (nearAnyPlayerSpawn(x1, y1)) {
-        return false;
-      }
-      for (let i = 0; i < enemySpawns.length; i += 1) {
-        if (enemySpawns[i].x === x1 && enemySpawns[i].y === y1) {
-          return false;
-        }
-      }
-      enemySpawns.push({ x: x1, y: y1 });
-      return true;
-    }
-
-    for (let i = 0; i < seedEnemySpawns.length; i += 1) {
-      addEnemySpawn(seedEnemySpawns[i].x, seedEnemySpawns[i].y);
-    }
-
-    if (enemySpawns.length < seedEnemySpawns.length) {
-      const fallback = [];
-      for (let y = 1; y < H - 1; y += 1) {
-        for (let x1 = 1; x1 < W - 1; x1 += 1) {
-          if (tile(x1, y) !== "floor") { continue; }
-          if (nearAnyPlayerSpawn(x1, y)) { continue; }
-          let score = 99;
-          for (let i = 0; i < playerSpawns.length; i += 1) {
-            const sp = playerSpawns[i];
-            score = Math.min(score, Math.abs(sp.x - x1) + Math.abs(sp.y - y));
-          }
-          fallback.push({ x: x1, y: y, score: score });
-        }
-      }
-      fallback.sort((a, b) => b.score - a.score || b.y - a.y || b.x - a.x);
-      for (let i = 0; i < fallback.length && enemySpawns.length < seedEnemySpawns.length; i += 1) {
-        addEnemySpawn(fallback[i].x, fallback[i].y);
-      }
-    }
 
     function mark(x1, y1) {
       const pts = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -1677,10 +1748,7 @@
       }
     }
 
-    mark(p1Spawn.x, p1Spawn.y);
-    if (gameMode === "multi") {
-      mark(p2Spawn.x, p2Spawn.y);
-    }
+    people.forEach((_p, i) => mark(SEATS[i].x, SEATS[i].y));
     for (let i = 0; i < enemySpawns.length; i += 1) {
       mark(enemySpawns[i].x, enemySpawns[i].y);
     }
@@ -1693,31 +1761,13 @@
       }
     }
 
-    setTile(p1Spawn.x, p1Spawn.y, "floor");
-    if (gameMode === "multi") {
-      setTile(p2Spawn.x, p2Spawn.y, "floor");
-    }
-    for (let i = 0; i < enemySpawns.length; i += 1) {
-      setTile(enemySpawns[i].x, enemySpawns[i].y, "floor");
-    }
-
-    players = [
-      {
-        id: "p1", name: "P1", x: p1Spawn.x, y: p1Spawn.y, a: true,
-        mb: 1, rg: 2, md: 110, cd: 0, sh: 0,
-        color: "#6fd1ff", eye: "#10324c",
-        k: { u: false, d: false, l: false, r: false }, ord: "r"
-      }
-    ];
-
-    if (gameMode === "multi") {
-      players.push({
-        id: "p2", name: "P2", x: p2Spawn.x, y: p2Spawn.y, a: true,
-        mb: 1, rg: 2, md: 110, cd: 0, sh: 0,
-        color: "#8dff9a", eye: "#1d4f29",
-        k: { u: false, d: false, l: false, r: false }, ord: "l"
-      });
-    }
+    players = people.map((person, i) => ({
+      id: "p" + (i + 1), cid: String(person.id), name: "P" + (i + 1), label: normalizePlayerName(person.name),
+      x: SEATS[i].x, y: SEATS[i].y, a: true,
+      mb: 1, rg: 2, md: 110, cd: 0, sh: 0,
+      color: SEATS[i].color, eye: SEATS[i].eye,
+      k: { u: false, d: false, l: false, r: false }, ord: SEATS[i].ord
+    }));
 
     en = enemySpawns.map((s, i) => ({
       id: "e" + i,
@@ -1743,6 +1793,7 @@
     pau = false;
     over = false;
     win = false;
+    battle = { wait: 0, winner: "", result: "" };
     gameStartTime = null;
     for (let i = 0; i < players.length; i += 1) {
       clearPlayerInput(players[i]);
@@ -1772,7 +1823,7 @@
         return;
       }
     }
-    if (over || win) { reset(); }
+    if (over || win || (isOnlineHost() && !pau && rosterChanged())) { reset(); }
     run = true;
     pau = false;
     if (!gameStartTime) gameStartTime = Date.now();
@@ -1807,8 +1858,10 @@
   function reportBomberResult(result, dur) {
     if (!window.CartofiaGame) return;
     const onlineGame = isOnlineMode() && online.connected;
-    CartofiaGame.reportResult({ slug: "bomber-raid", result: result, score: sc, duration_seconds: dur,
-                                extra: { mode: onlineGame ? "online" : "single" } });
+    const extra = { mode: onlineGame ? "online" : "single" };
+    if (onlineGame) { extra.variant = roundKind === "battle" ? "battle" : "team"; extra.players = players.length; }
+    CartofiaGame.reportResult({ slug: "bomber-raid", result: result, score: roundKind === "battle" ? 0 : sc,
+                                duration_seconds: dur, extra: extra });
   }
 
   function roundLoss(text) {
@@ -1848,6 +1901,39 @@
     maybeBroadcastState(true);
   }
 
+  function battleOutcome(cid) {
+    return battle.winner && battle.winner === cid ? "win" : battle.result === "draw" ? "draw" : "loss";
+  }
+
+  function battleText(cid) {
+    if (battle.winner && battle.winner === cid) { return "You win the round! Press Restart for another."; }
+    const w = players.find((p) => p.cid === battle.winner);
+    if (battle.winner && w) { return labelOf(w) + " wins the round. Press Restart for another."; }
+    return battle.result === "bots" ? "The bots win this one. Press Restart for another." : "Nobody made it out: a draw. Press Restart for another.";
+  }
+
+  function battleEnd(winner) {
+    if (over || win) { return; }
+    run = false;
+    pau = false;
+    over = true;
+    battle.winner = winner ? winner.cid : "";
+    battle.result = winner ? "won" : aliveEnemies() > 0 ? "bots" : "draw";
+    win = !!winner && winner.cid === myCid();
+    if (winner) { roomWins[winner.cid] = (roomWins[winner.cid] || 0) + 1; }
+    const _dur = gameStartTime ? Math.round((Date.now() - gameStartTime) / 1000) : 0;
+    gameStartTime = null;
+    if (myPlayer()) { reportBomberResult(battleOutcome(myCid()), _dur); }
+    msg(battleText(myCid()));
+    hud();
+    syncModeButtons();
+    maybeBroadcastState(true);
+  }
+
+  function addScore(n) {
+    if (roundKind !== "battle") { sc += n; }
+  }
+
   function maybeSpawnPowerup(x1, y1) {
     if (powerupAt(x1, y1)) { return; }
     if (Math.random() > 0.38) { return; }
@@ -1877,7 +1963,7 @@
     } else if (type === "shield") {
       p.sh = Math.min(2, p.sh + 1);
     }
-    sc += 25;
+    addScore(25);
   }
 
   function collectPowerups() {
@@ -1894,14 +1980,7 @@
   }
 
   function placeBomb(p) {
-    if (!p || !p.a || pau || over || win) { return; }
-    if (isOnlineGuest()) {
-      if (p.id !== "p2") {
-        return;
-      }
-      sendGuestAction({ type: "bomb", kind: "bomb" });
-      return;
-    }
+    if (!p || !p.a || pau || over || win || isOnlineGuest()) { return; }
     if (!run) { begin(); }
     if (activeBombsFor(p.id) >= p.mb) { return; }
     if (bombAt(p.x, p.y)) { return; }
@@ -1919,8 +1998,8 @@
 
     p.a = false;
 
-    if (alivePlayers() === 0) {
-      roundLoss(gameMode === "single" ? "You were eliminated. Press Restart." : "Both players eliminated. Press Restart.");
+    if (alivePlayers() === 0 && roundKind !== "battle") {
+      roundLoss(gameMode === "single" ? "You were eliminated. Press Restart." : "Everyone was eliminated. Press Restart.");
     } else {
       msg(text);
       window.setTimeout(() => {
@@ -1939,7 +2018,7 @@
     for (let i = 0; i < players.length; i += 1) {
       const p = players[i];
       if (p.a && hit.has(key(p.x, p.y))) {
-        damagePlayer(p, p.name + " was caught in an explosion.");
+        damagePlayer(p, labelOf(p) + " was caught in an explosion.");
       }
     }
 
@@ -1948,7 +2027,7 @@
       if (!o.a) { continue; }
       if (hit.has(key(o.x, o.y))) {
         o.a = false;
-        sc += 120;
+        addScore(120);
       }
     }
   }
@@ -2026,7 +2105,7 @@
     for (let i = 0; i < players.length; i += 1) {
       const p = players[i];
       if (p.a && cells.has(key(p.x, p.y))) {
-        damagePlayer(p, p.name + " was caught in an explosion.");
+        damagePlayer(p, labelOf(p) + " was caught in an explosion.");
       }
     }
 
@@ -2035,7 +2114,7 @@
       if (!o.a) { continue; }
       if (cells.has(key(o.x, o.y))) {
         o.a = false;
-        sc += 120;
+        addScore(120);
       }
     }
   }
@@ -2394,8 +2473,16 @@
 
   function checkWin() {
     if (over || win) { return; }
+    if (roundKind === "battle") {
+      const left = players.filter((p) => p.a);
+      if (left.length && left.length + aliveEnemies() > 1) { battle.wait = 0; return; }
+      // a moment for the last flames: if they catch the survivor too, it is a draw
+      battle.wait += STEP;
+      if (battle.wait >= 700) { battleEnd(left.length === 1 ? left[0] : null); }
+      return;
+    }
     if (alivePlayers() <= 0) {
-      roundLoss(gameMode === "single" ? "You were eliminated. Press Restart." : "Both players eliminated. Press Restart.");
+      roundLoss(gameMode === "single" ? "You were eliminated. Press Restart." : "Everyone was eliminated. Press Restart.");
       return;
     }
     if (aliveEnemies() === 0) {
@@ -2595,7 +2682,8 @@
       artView.over = over;
       artView.win = win;
       artView.mode = gameMode;
-      artView.localId = guest ? "p2" : "p1";
+      const mine = myPlayer();
+      artView.localId = mine ? mine.id : "";
       artView.guestInterp = guest && online.interpolationEnabled;
       artView.guestNoInterp = guest && !online.interpolationEnabled;
       artView.remotePlayers = remoteRender.players;
@@ -2780,7 +2868,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) { return; }
     const field = e.target && e.target.closest ? e.target.closest("input, select, textarea, dialog, [role=dialog]") : null;
-    if (field) { return; }
+    if (field && !(run && /^(radio|checkbox)$/.test(e.target.type || ""))) { return; }
     const q = e.key.toLowerCase();
     const dir = Object.prototype.hasOwnProperty.call(MOVE_KEYS, q) ? MOVE_KEYS[q] : null;
 
@@ -2824,6 +2912,20 @@
       clearPlayerInput(players[i]);
     }
   });
+
+  function setRules() {
+    if (isOnlineGuest()) { return; }
+    rules.kind = kindInputs.some((i) => i.checked && i.value === "battle") ? "battle" : "team";
+    rules.bots = ruleBotsInput.checked;
+    try {
+      window.localStorage.setItem("cartofia_bomber_raid_rules", rules.kind + (rules.bots ? "+bots" : ""));
+    } catch (_e) {
+      // ignore storage errors
+    }
+    if (isOnlineMode() && !run && !pau) { reset(); }
+    syncModeButtons();
+  }
+  kindInputs.concat(ruleBotsInput).forEach((input) => input.addEventListener("change", setRules));
 
   modeSingleBtn.addEventListener("click", () => {
     setGameMode("single");
@@ -2998,6 +3100,13 @@
   }, HEARTBEAT_INTERVAL_MS);
 
   loadOnlinePrefs();
+  try {
+    const saved = window.localStorage.getItem("cartofia_bomber_raid_rules") || "";
+    rules.kind = saved.indexOf("battle") === 0 ? "battle" : "team";
+    rules.bots = saved.indexOf("+bots") > 0;
+  } catch (_e) {
+    // ignore storage errors
+  }
   loadBest();
   syncModeButtons();
   reset();
