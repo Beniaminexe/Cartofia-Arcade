@@ -288,6 +288,39 @@
    }
   },
   {
+   "id": "turn-close-by-add",
+   "note": "Opened earlier, add the last tile to a formation on the table: closes with no closing tile",
+   "state": {
+    "opened": true,
+    "opened_this_turn": false,
+    "rack_size_after": 0
+   },
+   "action": {
+    "type": "add"
+   },
+   "expect": {
+    "ok": true,
+    "closed": true,
+    "closing_tile": null
+   }
+  },
+  {
+   "id": "turn-opening-turn-add-last",
+   "note": "Opened this turn: adding the last tile would close, so it is refused",
+   "state": {
+    "opened": true,
+    "opened_this_turn": true,
+    "rack_size_after": 0
+   },
+   "action": {
+    "type": "add"
+   },
+   "expect": {
+    "ok": false,
+    "error": "must_keep_tile"
+   }
+  },
+  {
    "id": "turn-keep-after-opening",
    "note": "Even after the opening turn, a meld must leave a discard",
    "state": {

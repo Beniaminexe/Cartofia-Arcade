@@ -88,7 +88,7 @@ async function run() {
     assert.equal(welcome.guest, !signed);
     const guide = await p.evaluate('document.querySelector("#how-to-play").textContent');
     assert.match(guide, /at least two tiles from your own rack/);
-    assert.match(guide, /discard your last tile face down/);
+    assert.match(guide, /discard your last tile face down or add it to any formation/);
     assert.doesNotMatch(guide, /play or discard your last tile/i);
     await p.wait('document.querySelectorAll("#room-home [aria-busy=false]").length === 4 && document.querySelector(".rr-shelf img")', 'data and tile art');
     clean(p);

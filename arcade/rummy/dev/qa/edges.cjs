@@ -27,7 +27,22 @@ async function reserveDiscard(kind){
       if(add){
         await go(a,{type:'add',tile:'K11.0',meld:'f4'},'bad_add');
         await go(a,{type:'add',tile:'K10.0',meld:'f4'});
-        action={type:'add',tile:'K11.0',meld:'f4'};
+        // RULES 7: the last tile may be added instead of discarded. Through the real page: a tap asks, then closes.
+        await render(a);
+        assert.match(await a.evaluate('document.querySelector(".rt-message small").textContent'),/add your last tile/i);
+        await a.click('.rt-slot:has(img[data-tile="K11.0"])');
+        await a.click('[data-form="f4"]');
+        await a.wait('/Close by adding/.test(document.querySelector("dialog[open]")?.textContent||"")','close question');
+        await shot(a,'edges/close-by-add');
+        const count=a.messages.length;
+        await a.click('dialog[open] .rt-btn:last-of-type');
+        const end=await waitFor(()=>a.messages.slice(count).find(m=>m.events?.some(e=>e.type==='closed')),'closed by add');
+        assert.deepEqual(end.events.slice(0,3).map(e=>e.type),['added','closed','hand_ended']);
+        assert.equal(end.state.last_hand.closing_tile,null);
+        assert.equal(end.state.last_hand.closer,end.you_seat);
+        assert.equal(end.state.phase,'finished');
+        console.log('PASS close by adding the last tile, by tap');clean(pages);
+        return;
       }
       if(swap){
         await go(a,{type:'add',tile:'B5.0',meld:'f3'});

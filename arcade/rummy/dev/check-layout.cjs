@@ -395,7 +395,7 @@ async function interactions(page) {
   await page.click('[aria-label="How to play"]');
   const help = await run('document.querySelector("dialog[open]").textContent');
   assert.match(help, /at least two tiles from your own rack/);
-  assert.match(help, /discard your last tile face down/);
+  assert.match(help, /discard your last tile face down or add it to any formation/);
   await page.click('dialog .rt-btn');
   for (let i = 0; i < 4; i++) await page.click('.rt-coach .rt-btn');
   assert.ok(await run('!document.querySelector(".rt-coach")'));

@@ -22,6 +22,8 @@ window.RummyView = (() => {
   const groupAt = id => groups.find(g => g.tiles.includes(id));
   const available = () => view.you.rack.length + (pending?.type === 'take' ? pending.ids.length : 0);
   const keepsTile = n => n < available();
+  // RULES 7: after the opening turn, adding your last tile to a formation closes the hand.
+  const closesByAdd = () => !pending && available() === 1 && !me.opened_this_turn;
   const spec = g => g.jokers ? { tiles: g.tiles, jokers: g.jokers } : { tiles: g.tiles };
   const actions = {};
   function node(tag, cls, text) {
@@ -218,7 +220,7 @@ window.RummyView = (() => {
       if (!me.opened) return 'Open first: groups worth ' + view.settings.opening_min + (view.settings.opening_needs_run ? ' with a run.' : '.');
       if (staged.length) return 'Open or cancel your staged groups first.';
       if (kind === 'group') return 'Add one tile at a time.';
-      if (!keepsTile(1)) return 'Keep one tile to discard.';
+      if (!keepsTile(1) && !closesByAdd()) return 'Keep one tile to discard.';
       return rules().explainAdd(actions.forms.get(formEl), id) || 'That tile doesn’t fit there.';
     }
     if (!target.closest('.rt-mine')) return 'Drop on a formation to add to it, or on your side to lay a group.';
@@ -316,12 +318,19 @@ window.RummyView = (() => {
       };
     }
     if (pending ? !me.opened || id !== held() || pending.index != null : !can('add')) return;
-    if (!keepsTile(1)) return;
+    const closing = closesByAdd();
+    if (!keepsTile(1) && !closing) return;
     const add = jokers => {
       const body = { meld: formation.id };
       if (!pending) body.tile = id;
       if (jokers) body.jokers = jokers;
-      use('add', body);
+      if (!closing) return use('add', body);
+      const sheet = modal('Close by adding ' + face(id) + '?');
+      sheet.append(tile(id));
+      if (id.startsWith('JK') && view.settings.joker_close_doubles) {
+        sheet.append(node('p', '', 'Discard the joker instead to double your score.'));
+      }
+      sheet.append(button('Close', () => { sheet.close(); use('add', body); }));
     };
     return addAction(formation, id, add);
   }
@@ -689,7 +698,8 @@ window.RummyView = (() => {
       : pending ? 'Use ' + face(held()) + (me.opened ? ' in a group or add it to a formation.' : ' in your opening.')
       : state.phase === 'first_discard' ? 'Discard one tile. Nobody can take the first discard.'
       : canOpen() ? 'Open with your groups, or tap a tile to discard.'
-      : can('meld') ? 'Lay a group, add a tile or discard.' : 'Tap a tile to discard.';
+      : can('meld') ? 'Lay a group, add a tile or discard.'
+      : closesByAdd() && can('add') ? 'Close: add your last tile to a formation or discard it.' : 'Tap a tile to discard.';
     if (canOpen()) {
       const plan = openPlan();
       buttons.push({ act: 'open', text: 'Open ' + (plan.valid ? plan.total : view.settings.opening_min),
@@ -914,7 +924,7 @@ window.RummyView = (() => {
       ' Count 5 for 2–9 and 10 for 10–13. A 1 counts 5 low, 10 high or 25 in a set.');
     line('After opening.', 'Lay groups or add to anyone’s formations for your own points. Swap a real tile for a joker and reuse the joker immediately. Each joker needs two numbered tiles.', ['R5','JK','R7']);
     line('Break the row.', 'After opening, take a glowing discard and everything after it instead of drawing. Immediately group it with at least two tiles from your own rack. A rack joker counts. You can include other tiles you took and keep the rest.');
-    line('Close.', 'Always keep a tile to discard. If you have just one left when you open, use End turn. On a later turn, discard your last tile face down for +' + s.close_bonus + '.' +
+    line('Close.', 'If you have just one tile left when you open, use End turn. On a later turn, discard your last tile face down or add it to any formation on the table for +' + s.close_bonus + '. You can’t lay your last tiles as a new group.' +
       (s.joker_close_doubles ? ' Discard a joker last to double your score.' : ''));
     line('Score.', 'Your table tiles minus your rack. Jokers score 50 and 1s always score 25. Never opened costs ' + s.no_meld_penalty + '.' +
       (s.atu ? ' If dealt the indicator’s twin, open to earn 50. A 1 or joker indicator doubles the hand.' : ''));
@@ -929,7 +939,7 @@ window.RummyView = (() => {
         : ['.rt-wall', 'Drag a tile from the wall to your rack.'],
       ['.rt-rack', 'Put tiles side by side to make a group. The gold bar shows its points.'],
       ['.rt-mine .rt-forms', 'Drag groups onto the felt and press Open when you reach ' + view.settings.opening_min + '.'],
-      ['.rt-discards', 'Once open, group a glowing discard with at least two rack tiles to break. To close, discard your last tile on a turn after opening.'],
+      ['.rt-discards', 'Once open, group a glowing discard with at least two rack tiles to break. To close, discard your last tile or add it to a formation, on a turn after opening.'],
     ];
     root.querySelector('.rt-focus')?.classList.remove('rt-focus');
     if (coach < 0) return;

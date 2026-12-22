@@ -127,7 +127,7 @@ const rummyRooms = (() => {
             <article><div data-faces="Y7* B4" data-note="Take both. Add 8 and 9 from your rack"></div><h3>Break the row</h3>
               <p>After opening, take an older live discard and everything after it. Immediately group it with at least two tiles from your own rack. Other taken tiles can join in. Keep the rest.</p></article>
             <article><div data-faces="JK"></div><h3>Close for +50</h3>
-              <p>Keep one tile to discard. On a turn after opening, discard your last tile face down to close. Close with Tofi, the joker, to double your hand score.</p></article>
+              <p>On a turn after opening, discard your last tile face down or add it to any formation on the table. You can’t lay your last tiles as a new group. Discard Tofi, the joker, last to double your hand score.</p></article>
           </div>
         </section>
       </div>`;

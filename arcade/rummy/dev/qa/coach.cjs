@@ -32,7 +32,7 @@ usingStack(async(b,o)=>{
     }
     const last=await p.evaluate('document.querySelector(".rt-coach").textContent');
     assert.match(last,/at least two.*rack/i);
-    assert.match(last,/discard your last tile/i);
+    assert.match(last,/discard your last tile or add it to a formation/i);
     await checkButton(p);
     await shot(p,'retest/coach-discard');
     await p.click('.rt-coach .rt-btn');

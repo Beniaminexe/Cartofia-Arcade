@@ -61,9 +61,10 @@ The full rules are in `RULES.md`. This is what "How to play" shows:
   later tiles. Immediately lay the chosen tile with at least two tiles from
   your pre-take rack. Rack jokers count. Other taken tiles may join the
   group. Keep any extras.
-- **Close** by discarding your last tile face down on a turn after opening.
-  Always leave a tile when playing. On the opening turn, use End turn if
-  only one remains. Closing earns +50 and a joker discard doubles your hand.
+- **Close** on a turn after opening by discarding your last tile face down,
+  or by adding it to any formation on the table. Your last tiles can't go
+  down as a new group. On the opening turn, use End turn if only one
+  remains. Closing earns +50 and a joker discard doubles your hand.
 - **Scoring:** what you put on the table, minus what's left on your rack
   (jokers 50, 1s 25). Never opened: −100. Holding the atu: +50.
 
@@ -173,7 +174,8 @@ always does the same thing as the drag, for anyone who prefers tapping.
      intent once the joker goes into a formation; until then, Cancel undoes it.
 5. **End.** Drag a tile onto the discard row, or select it and press
    Discard. If it's your last tile and you may close, the drop asks once:
-   "Close with R4?". On your opening turn with one tile left, the button says
+   "Close with R4?". Adding your last tile to a formation asks "Close by
+   adding R4?". On your opening turn with one tile left, the button says
    **End turn (keep R4)**.
 
 A drop on anything that doesn't glow sends nothing; the tile slides back.
