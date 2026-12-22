@@ -231,3 +231,7 @@ dialog::backdrop,#shade{background:#080617bb;backdrop-filter:blur(4px)}
 .mc-directory+.line:empty{display:none}
 .mc-directory .actions button{min-height:36px;padding:7px 12px}
 @media(max-width:540px){.mc-directory .actions{flex-basis:100%}.mc-directory .actions button{flex:auto;padding:8px 6px}}
+
+.mc-op-list .mc-owner{flex:1 1 115px}
+.mc-op-list .mc-ban{color:#ffb6ad}
+.mc-directory button.mc-op{color:var(--lilac)}
