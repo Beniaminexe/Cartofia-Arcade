@@ -323,7 +323,10 @@ function inspectBoardLayout(dockOnly, onTop) {
       const title = tile.querySelector('.square-name');
       const label = title.textContent.replaceAll('\u00ad', '');
       check(lines.length > 0 && lines.every(line => onTop(title, line)), `space ${index} (${label}) keeps its name at desktop width`);
-      if (label === 'Tractor' && Number(tile.dataset.occupants) === 2) {
+      const badge = tile.querySelector('.square-owner')?.getBoundingClientRect();
+      check(!badge || lines.every(line => !overlap(line, badge)), `space ${index} (${label}) keeps its name clear of the owner's badge`);
+      // In a short laptop window the street name and both pawns come before the word Station.
+      if (label === 'Tractor' && Number(tile.dataset.occupants) === 2 && boardRect.width >= 660) {
         for (const caption of ['.square-role', '.square-price']) {
           const node = tile.querySelector(caption);
           check(onTop(node), `Tractor keeps its ${node.textContent} caption with two pawns`);

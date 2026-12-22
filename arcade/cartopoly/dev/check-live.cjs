@@ -2095,9 +2095,10 @@ async function assertThreePawns(page, view) {
   await page.evaluate(`cartopolyGame.render(${JSON.stringify({ ...view, board: undefined })}, ${JSON.stringify(view.board)})`);
 }
 
-async function playUntil(players, host, start, description, reached, limit) {
+async function playUntil(players, host, start, description, reached, limit, inspect) {
   let view = start;
   for (let move = 0; move < limit; move++) {
+    await inspect?.({ ...view, board: start.board });
     if (reached(view.state)) return { ...view, board: start.board };
     const page = players[view.state.decision_seat];
     const sequence = view.seq;
@@ -2112,6 +2113,36 @@ async function playUntil(players, host, start, description, reached, limit) {
     view = await waitMessage(host, (message) => matchView(message) && message.seq > sequence, 'live move', mark);
   }
   throw new Error(`The four-player match did not reach ${description}.`);
+}
+
+// A short laptop window: every position that the match itself reaches keeps its street names, title and pawns.
+async function assertLaptopBoard(page, view) {
+  await page.wait(`document.querySelector('.game:not([data-playing])')?.dataset.seq === '${view.seq}'`, 'board settles');
+  if (await page.evaluate(`!document.querySelector('#overlay').hidden`)) return false;
+  for (const [width, height] of [[1366, 650], [1440, 700], [1536, 730], [1366, 768]]) {
+    await settleBoard(page, width, height);
+    const context = `Laptop ${width}x${height}, turn ${view.state.turn}, move ${view.seq}`;
+    await assertBoardLayout(page, context);
+    await assertTextLayout(page, context);
+    const corners = view.board.spaces.length / 4;
+    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.board-piece')].filter(piece =>
+      piece.hidden && piece.dataset.pieceSpace % ${corners}).map(piece => piece.dataset.pieceSpace)`), [], `${context} shows every pawn`);
+  }
+  await settleBoard(page, 1280, 800);
+  return true;
+}
+
+// Four plants on every street, after capturing the actual live match.
+async function assertPlants(page, view) {
+  const properties = Object.fromEntries(Object.entries(view.state.properties).map(([index, property]) =>
+    [index, view.board.spaces[index].kind === 'property' ? { ...property, owner: property.owner ?? 0, level: 4, mortgaged: false } : property]));
+  await page.evaluate(`cartopolyGame.render(${JSON.stringify({ ...view, board: undefined, state: { ...view.state, properties } })},
+    ${JSON.stringify(view.board)})`);
+  for (const [width, height] of [[1366, 650], [1280, 800], [1366, 768]]) {
+    await settleBoard(page, width, height);
+    await assertBoardLayout(page, `Four plants on every street at ${width}x${height}`);
+  }
+  await page.evaluate(`cartopolyGame.render(${JSON.stringify({ ...view, board: undefined })}, ${JSON.stringify(view.board)})`);
 }
 
 async function assertDeed(page, view, index) {
@@ -2294,13 +2325,15 @@ async function boardV2(origin, newPage) {
   await Promise.all(players.map(dismissOnboarding));
   assert.equal(await host.evaluate(`localStorage.getItem('cartopoly-how-to-play')`), 'seen');
   const goldenTitles = start.board.spaces.flatMap(({ group }, index) => group === 'Golden Fry Heights' ? [index] : []);
+  let laptopBoards = 0;
   const spread = await playUntil(players, host, start, 'two players sharing the host’s title', state => {
     const ownSpace = state.players[start.you_seat].position;
     return state.phase === 'roll' && start.board.spaces[ownSpace].kind === 'transport' &&
       state.properties[ownSpace]?.owner === start.you_seat &&
       state.players.filter(player => player.position === ownSpace).length === 2 &&
       goldenTitles.some(index => state.properties[index].owner === start.you_seat);
-  }, 64);
+  }, 64, async view => { laptopBoards += await assertLaptopBoard(host, view); });
+  assert.ok(laptopBoards >= 10, 'Enough live positions were checked in a laptop window');
   const sharedSpace = spread.state.players[spread.you_seat].position;
   const ownership = new Set(Object.values(spread.state.properties).map(({ owner }) => owner).filter(owner => owner !== null));
   assert.equal(ownership.size, 4, 'Every player owns titles in the live capture');
@@ -2424,6 +2457,7 @@ async function boardV2(origin, newPage) {
   await saveSheet(host, 'board-v2/how-to-play-390x844');
   await host.click(close);
   await assertThreePawns(host, spread);
+  await assertPlants(host, spread);
   const resumeMark = host.messages.length;
   await host.call('Page.reload');
   await waitMessage(host, ({ type }) => type === 'match_start', 'resume the board-v2 match', resumeMark);

@@ -1101,6 +1101,32 @@
   .board .square[data-pawn-room][data-edge="right"] .square-owner { left: 2px; }
 }
 
+/* A short laptop window makes the Compact board smaller than its fixed desktop pawns and owner badges allow for. */
+@media (min-width: 1280px) and (orientation: landscape) {
+  /* Four plants need a row of their own under the price, or they push the name off the tile. */
+  .board[data-spaces="32"] .square-footer { flex-wrap: wrap; }
+  @container (470px <= width < 600px) {
+    .board[data-spaces="32"] .buildings .mark { width: 1.45cqw; }
+    .board[data-spaces="32"] .square.vertical-side {
+      &[data-occupants="1"] { --wide-pawn-lane: 6cqw; }
+      &[data-occupants="2"] { --wide-pawn-lane: 8.15cqw; }
+    }
+  }
+  @container (470px <= width < 660px) {
+    /* Shorter cards keep the title on the table when the location card is at its tallest. */
+    .board[data-spaces="32"] .deck { height: 8.5cqw; }
+    .board[data-spaces="32"] .square.vertical-side {
+      /* Keep the badge on the colour bar, clear of the name. */
+      & .square-owner { width: min(2.35cqw, calc(var(--group-depth) - 5px)); }
+      &[data-edge="left"] .square-owner { right: 4px; }
+      &[data-edge="right"] .square-owner { left: 4px; }
+    }
+  }
+  @container (470px <= width < 500px) {
+    .board[data-spaces="32"] .square.vertical-side[data-occupants="2"] { --wide-pawn-lane: 34px; }
+  }
+}
+
 /* The table centre keeps the current location and recent play in view. */
 .board .bank {
   grid-template-rows: auto auto;
