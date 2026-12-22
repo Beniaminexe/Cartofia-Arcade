@@ -235,3 +235,14 @@ dialog::backdrop,#shade{background:#080617bb;backdrop-filter:blur(4px)}
 .mc-op-list .mc-owner{flex:1 1 115px}
 .mc-op-list .mc-ban{color:#ffb6ad}
 .mc-directory button.mc-op{color:var(--lilac)}
+
+.mc-op-server{display:grid;grid-template-columns:minmax(135px,23%) 1fr;align-items:center;gap:12px;padding:10px 0}
+.mc-op-server+.mc-op-server{border-top:1px solid var(--line)}
+.mc-op-server:last-child{padding-bottom:0}
+.mc-op-server h3{font:800 1rem/1.35 Nunito,system-ui,sans-serif;overflow-wrap:anywhere}
+.mc-op-names{display:flex;gap:7px;flex-wrap:wrap;min-width:0}
+.mc-op-name{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:10px;color:var(--lilac);background:#a389ff15;max-width:100%;overflow-wrap:anywhere}
+.mc-op-name strong{font-size:.92rem}
+.mc-op-name.review{background:#ffcb8012;color:var(--gold)}
+.mc-op-name small{font-size:.8rem;color:inherit;font-weight:600}
+@media(max-width:620px){.mc-op-server{grid-template-columns:minmax(0,1fr);gap:7px}.mc-op-name{flex-wrap:wrap;gap:3px 7px}}

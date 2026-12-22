@@ -785,6 +785,30 @@
         return action==='stop'?waitForStop(data):nice(action)+' confirmed for '+target+'.';
       },destroy?target:'',destroy),destroy?'danger':'');
   }
+  const worldTitle=key=>key.startsWith('personal-')?'Personal · '+key.slice(9):nice(key);
+  function operatorOverview() {
+    const summary=small(''), list=div('mc-operators');
+    const labels={on_join:'OP on join',removing:'Removal pending',stale:'Registration changed',unverified:'Registration unavailable'};
+    function serverRow(server) {
+      const names=div('mc-op-names');
+      if (!server.players) names.append(chip('Unavailable',true));
+      else if (!server.players.length) names.append(small('No operators'));
+      else for (const {name,state} of server.players) {
+        const text=labels[state];
+        const flag=state==='removing'||state==='stale'||state==='unverified';
+        names.append(el('span','mc-op-name'+(flag?' review':''),strong(name),text&&small(text)));
+      }
+      return div('mc-op-server',el('h3','',worldTitle(server.world)),names);
+    }
+    return {
+      element:panel('Operators by server',list,summary),
+      refresh(servers) {
+        summary.textContent=servers?.length?servers.length+(servers.length===1?' server':' servers'):'';
+        list.replaceChildren(...(servers?.length?servers.map(serverRow):
+          [div('warning','Operator lists unavailable. Retrying on the next refresh.')]));
+      }
+    };
+  }
   async function operatorAccess(player) {
     const epochAtOpen=epoch;
     const path='minecraft/operators/'+encodeURIComponent(player.operator_ref);
@@ -793,7 +817,7 @@
     if (current.name!==player.minecraft) throw Error('Minecraft registration changed. Refresh the directory.');
     const name=current.name;
     function worldRow(w) {
-      const title=w.world.startsWith('personal-')?'Personal · '+w.world.slice(9):nice(w.world);
+      const title=worldTitle(w.world);
       const label=w.stale?'Registration changed':w.conflict?'Name conflict':
         w.enabled?(w.native?'Operator':'OP on join'):w.native?'Removal pending':'Player';
       const op=w.enabled?'revoke':'grant';
@@ -862,6 +886,7 @@
   }
   function minecraft(mc,data,rosterData) {
     const directory=playerDirectory();
+    const operators=allowed('owner')?operatorOverview():null;
     const network=div('mc-grid'), storage=div('mc-storage'), personal=div('');
     const search=input('Search world or owner');
     const filter=select({all:'All worlds',live:'Running',off:'Stopped',other:'Needs attention'},'all','World status');
@@ -928,6 +953,7 @@
     }
     function update(info,d,directoryData) {
       directory.refresh(directoryData);
+      operators?.refresh(directoryData?.operators);
       data=d;
       network.replaceChildren(...Object.entries({main:'Main',public:'Public',hub:'Hub',proxy:'Proxy'})
         .map(([key,title])=>service(key,title,info,d)));
@@ -958,7 +984,8 @@
     redraw=update;
     update(mc,data,rosterData);
     root.replaceChildren(panel('Network health',div('',network,storage,small('CPU uses 100% per core. Player names may be incomplete.')),
-      small('Refreshes every 10s')),directory.element,panel('Personal worlds',div('',div('toolbar',search,filter),personal,access,canManage && create)));
+      small('Refreshes every 10s')),...(operators?[operators.element]:[]),
+      directory.element,panel('Personal worlds',div('',div('toolbar',search,filter),personal,access,canManage && create)));
     if (allowed('owner')) root.append(mainAccess(),terminal());
   }
   const mcInfo=()=>api('/api/minecraft/info');

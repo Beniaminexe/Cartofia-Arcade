@@ -66,6 +66,10 @@ mkdirSync(output,{recursive:true});
         }
         await capture(key+'-'+w);
         if(key==='minecraft'){
+          assert(await page.evaluate("document.querySelectorAll('.mc-op-server').length===5 && !document.querySelector('.mc-operators button')"));
+          assert(await page.evaluate("['HubKeeper','Mira','OP on join','Removal pending','No operators','Personal · alex'].every(s=>document.querySelector('.mc-operators').textContent.includes(s))"));
+          await page.evaluate("document.querySelector('.mc-operators').closest('.panel').scrollIntoView({behavior:'instant',block:'center'})");
+          await capture('mc-by-server-'+w);
           await page.evaluate("document.querySelector('.mc-directory').closest('.panel').scrollIntoView({behavior:'instant',block:'center'})");
           await capture('mc-players-'+w);
           assert(await page.evaluate("document.querySelectorAll('.mc-directory .line').length===5 && !document.querySelector('.mc-directory .line:first-child .mc-ban')"));
@@ -169,7 +173,8 @@ mkdirSync(output,{recursive:true});
       if(sections.includes('minecraft'))allowed.push('players');
       assert(requests.every(path=>allowed.includes(path.split('/').pop())),actor+' unexpected requests '+requests.join(', '));
       const buttons=await page.evaluate("[...document.querySelectorAll('#content button')].map(b=>b.textContent)");
-      if(actor==='Luca'){
+      if(actor==='Luca'||actor==='Noah')assert(await page.evaluate("!document.querySelector('.mc-operators')"));
+        if(actor==='Luca'){
         assert(buttons.includes('Mute')&&buttons.includes('Ban')&&buttons.includes('Kick'));
         assert(buttons.every(t=>['History','Kick','Ban','Mute'].includes(t)));
         assert(await page.evaluate("!document.querySelector('#content .actions .danger, .mc-policy, #content pre, .mc-create')"));
@@ -256,7 +261,7 @@ mkdirSync(output,{recursive:true});
     await asUser('Andrei');
     await page.navigate(origin+'/admin/?fixture=global#minecraft');
     await page.wait("location.search==='?fixture=global' && document.querySelector('#updated.live') && !!document.querySelector('#content .actions button')");
-    assert(await page.evaluate("!document.querySelector('#content pre, #content .danger, .mc-policy, .mc-op')"));
+    assert(await page.evaluate("!document.querySelector('#content pre, #content .danger, .mc-policy, .mc-op, .mc-operators')"));
     await page.evaluate('location.hash="staff"');
     await page.wait("!!document.querySelector('.staff-picker')");
     await asUser('Sofia');

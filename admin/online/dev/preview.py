@@ -104,6 +104,14 @@ with TemporaryDirectory() as tmp:
             conflict=False,stale=False,revision="native" if i==0 else "none")
             for i,key in enumerate(["main","hub","public","personal-mira","personal-alex"])]},200
     minecraft_directory.operators=operator_list
+    minecraft_directory.operator_overview=lambda *_: [
+        dict(world=key,players=[dict(name=n,state=s) for n,s in entries])
+        for key,entries in [
+            ("main",[("HubKeeper","native"),("Mira","native"),("Stonegate","on_join")]),
+            ("public",[("Mira","native"),("RiverOak","removing")]),
+            ("hub",[("Andrei","native")]),
+            ("personal-mira",[("Mira","native")]),
+            ("personal-alex",[])]]
     import minecraft_monitor
     minecraft_monitor.main_access=lambda *args: ({"visitors":"spectator","grants":{"mira":"survival","andrei":"adventure"}},200)
     real_games=api.game_rooms
