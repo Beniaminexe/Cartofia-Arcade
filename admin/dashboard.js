@@ -325,7 +325,9 @@
     if (section==='moderation') return show();
     location.hash='moderation';
   }
-  function newCase(player) {
+  function newCase(player,preferred) {
+    const caption=player.standalone?player.minecraft:'@'+player.username;
+    const confirmation=player.standalone?player.minecraft:player.username;
     const options=player.options;
     const areas=Object.keys(options);
     const scope=select(Object.fromEntries(areas.map(k=>[k,areaName[k]])),areas.includes('forum')?'forum':areas[0],'Area');
@@ -341,14 +343,14 @@
       if (body.scope==='minecraft' && ['kick','ban','mute'].includes(body.kind)) body.binding=options.minecraft.binding;
       if (!period.hidden) body.hours=Number(hours.value);
       const title=actionName[body.kind]+' · '+areaName[body.scope];
-      const text='@'+player.username+' · '+(period.hidden?'':hourName[body.hours]+' · ')+help.textContent+' “'+body.reason+'”';
+      const text=caption+' · '+(period.hidden?'':hourName[body.hours]+' · ')+help.textContent+' “'+body.reason+'”';
       confirmAction(title,text,async()=>{
         const result=await api('moderation/'+encodeURIComponent(player.username),'POST',body);
         queries.moderation={player:player.username};
         if (result.minecraft_pending) return 'Case saved. Minecraft enforcement is waiting for the server. Delivery will retry automatically.';
         if (body.binding) return 'Case #'+result.id+' saved. Minecraft confirmed the action.';
         return 'Case #'+result.id+' saved.'+(body.kind==='kick'?' '+result.closed+' game connections closed. '+result.signed_out+' sessions revoked.':'');
-      },['kick','ban'].includes(body.kind)?player.username:'');
+      },['kick','ban'].includes(body.kind)?confirmation:'');
     },'primary');
     function update() {
       const k=action.value, s=scope.value;
@@ -368,7 +370,7 @@
       help.textContent=s!=='minecraft'?impact[k]:game[k]?'Minecraft · '+player.minecraft+' · '+game[k]:
         impact[k]+(player.minecraft?' No in-game action.':' No verified Minecraft link. Only warnings and notes are available.');
       period.hidden=!['mute','ban'].includes(k);
-      reasonField.firstChild.textContent=k==='note'?'Private note':'Reason shown to player';
+      reasonField.firstChild.textContent=k==='note'?'Private note':player.standalone?'Reason visible after linking':'Reason shown to player';
       next.disabled=Array.from(reason.value.trim()).length<3 || /[\r\n]/.test(reason.value.trim());
     }
     scope.onchange=()=>{
@@ -379,11 +381,12 @@
     };
     action.onchange=reason.oninput=update;
     scope.onchange();
-    dialog('New case · @'+player.username,div('tiles',label('Area',scope),label('Action',action)),help,period,
+    if (preferred) {action.value=preferred;update();}
+    dialog('New case · '+caption,div('tiles',label('Area',scope),label('Action',action)),help,period,
       reasonField,label('Staff evidence · optional',evidence),div('actions',next));
   }
   function caseRow(item) {
-    const area=areaName[item.scope], kind=actionName[item.kind];
+    const area=areaName[item.scope], kind=actionName[item.kind], caption=item.game_name||'@'+item.username;
     const status=item.pending?(item.appeal?'Appeal waiting':'Awaiting review'):item.lifted?'Lifted':
       item.active?'Active':item.expires?'Expired':decisions[item.decision]||'Recorded';
     const buttons=div('actions');
@@ -391,7 +394,7 @@
       const effect=action==='accept' && item.active?' Accepting also lifts this restriction.':'';
       const visibility=item.kind==='report'?' Staff can see the reason.':' The player will see your reason.';
       return btn(actionName[action],()=>confirmAction(actionName[action],
-        'Case #'+item.id+' · @'+item.username+' · '+kind+'.'+effect+visibility,
+        'Case #'+item.id+' · '+caption+' · '+kind+'.'+effect+visibility,
         async reason=>{
           const result=await api('moderation/cases/'+item.id,'POST',{action,reason});
           if (result.minecraft_pending) return 'Review saved. Waiting for Minecraft to confirm the change.';
@@ -401,7 +404,7 @@
     if (item.can_lift && !item.pending) buttons.append(review('lift'));
     const meta=small('#'+item.id+' · '+area+' · '+when(item.created)+' · '+(item.kind==='report'?'Reported by ':'By ')+'@'+item.actor);
     return div('case-row',
-      div('case-title',btn('@'+item.username,()=>playerCases(item.username),'case-user'),strong(kind),
+      div('case-title',btn(caption,()=>playerCases(item.username),'case-user'),strong(kind),
         chip(status,!!item.pending||!!item.active)),
       meta,el('p','copy',item.reason),
       !!item.evidence && small('Staff evidence · '+item.evidence),
@@ -436,7 +439,7 @@
       btn('View history',()=>playerCases(p.username)))):[empty('No matching players.')]));
     if (data.player) {
       const p=data.player;
-      top.replaceChildren(div('case-title',person(p.name,'@'+p.username+(p.minecraft?' · Minecraft '+p.minecraft:''),p.username),
+      top.replaceChildren(div('case-title',person(p.name,p.standalone?'Unlinked Minecraft player':'@'+p.username+(p.minecraft?' · Minecraft '+p.minecraft:''),p.standalone?undefined:p.username),
         Object.keys(p.options).length?btn('New case',()=>newCase(p),'primary'):chip('Protected account'),
         btn('All players',()=>{queries.moderation={};return show();})));
     }
@@ -782,7 +785,55 @@
         return action==='stop'?waitForStop(data):nice(action)+' confirmed for '+target+'.';
       },destroy?target:'',destroy),destroy?'danger':'');
   }
-  function minecraft(mc,data) {
+  function playerDirectory() {
+    const search=input('Search players');
+    search.setAttribute('aria-label','Search by Minecraft or Cartofia name');
+    search.type='search';
+    const filter=select({all:'All players',online:'Online',offline:'Offline',unlinked:'Unlinked',restricted:'Restricted'},'all','Player status');
+    const summary=small(''), rows=div('mc-directory'), nav=div('line');
+    let players=[], pending=false, offset=0;
+    const limit=6;
+    function row(player) {
+      const id=player.key, nick=player.minecraft, options=player.options;
+      const buttons=div('actions');
+      if (id) buttons.append(btn('History',()=>playerCases(id)));
+      const entry={username:id,standalone:!player.username,minecraft:nick,options};
+      for (const action of options.minecraft?.actions||[]) {
+        buttons.append(btn(actionName[action],()=>newCase(entry,action),action==='ban'?'mc-ban':''));
+      }
+      return line(div('mc-player',div('row',strong(nick),chip(player.online?'Online':'Offline',!player.online)),
+        small(player.username?'@'+player.username:'Unlinked')),
+        player.protected&&chip('Protected'),player.restriction&&chip(player.restriction==='ban'?'Banned':'Muted',true),buttons);
+    }
+    function render() {
+      nav.replaceChildren();
+      if (!players) {
+        summary.textContent='Unavailable';
+        rows.replaceChildren(div('warning','Cannot verify registered players. Actions will return when the directory refreshes.'));
+        return;
+      }
+      const query=search.value.trim().replace(/^@/,'').toLowerCase();
+      const filtered=players.filter(p=>(p.minecraft+' '+(p.username||'')).toLowerCase().includes(query)&&
+        ({all:true,online:p.online,offline:!p.online,unlinked:!p.username,restricted:!!p.restriction})[filter.value]);
+      summary.textContent=players.filter(p=>p.online).length+' online · '+players.length+' registered';
+      if (offset>=filtered.length) offset=0;
+      rows.replaceChildren(...(pending?[div('warning','Waiting for Minecraft to confirm the latest restrictions.')]:[]),
+        ...(filtered.length?filtered.slice(offset,offset+limit).map(row):[empty('No matching players.')]));
+      if (filtered.length>limit) {
+        const move=step=>{offset+=step;render();};
+        const previous=btn('Previous',()=>move(-limit)), next=btn('Next',()=>move(limit));
+        previous.disabled=!offset;next.disabled=offset+limit>=filtered.length;
+        nav.append(previous,small((offset+1)+'–'+Math.min(offset+limit,filtered.length)+' of '+filtered.length),next);
+      }
+    }
+    search.oninput=filter.onchange=()=>{offset=0;render();};
+    return {
+      element:panel('Registered players',div('',div('toolbar',search,filter),rows,nav),summary),
+      refresh(data) {players=data?.players;pending=data?.pending;render();}
+    };
+  }
+  function minecraft(mc,data,rosterData) {
+    const directory=playerDirectory();
     const network=div('mc-grid'), storage=div('mc-storage'), personal=div('');
     const search=input('Search world or owner');
     const filter=select({all:'All worlds',live:'Running',off:'Stopped',other:'Needs attention'},'all','World status');
@@ -847,7 +898,8 @@
             !data.unavailable && w.state==='pending' && w.owner && w.manageable && data.creation && createButton(w.owner,'Retry creation'));
         }),...(!items.length?[empty(data?.worlds.length?'No matching worlds.':'No personal worlds.')]:[]));
     }
-    function update(info,d) {
+    function update(info,d,directoryData) {
+      directory.refresh(directoryData);
       data=d;
       network.replaceChildren(...Object.entries({main:'Main',public:'Public',hub:'Hub',proxy:'Proxy'})
         .map(([key,title])=>service(key,title,info,d)));
@@ -876,14 +928,13 @@
     search.type='search';
     search.oninput=filter.onchange=renderWorlds;
     redraw=update;
-    update(mc,data);
+    update(mc,data,rosterData);
     root.replaceChildren(panel('Network health',div('',network,storage,small('CPU uses 100% per core. Player names may be incomplete.')),
-      small('Refreshes every 10s')),panel('Personal worlds',div('',div('toolbar',search,filter),personal,access,canManage && create)));
-    if (allowed('moderation')) root.append(panel('Player moderation',div('',small('Search by linked Minecraft name or Cartofia username. Open a player’s history to issue a kick, ban or mute.')),
-      link('Find player','#moderation','button')));
+      small('Refreshes every 10s')),directory.element,panel('Personal worlds',div('',div('toolbar',search,filter),personal,access,canManage && create)));
     if (allowed('owner')) root.append(mainAccess(),terminal());
   }
   const mcInfo=()=>api('/api/minecraft/info');
+  const gamePlayers=()=>allowed('minecraft')?api('minecraft/players').catch(()=>null):null;
   const worlds=()=>auth.rights.minecraft?api('minecraft'):null;
   async function show() {
     if (!auth) return;
@@ -917,7 +968,7 @@
       const result=await Promise.all([api('overview'),api('online'),mcInfo()]);
       if (v===epoch) overview(...result);
     } else if (section==='minecraft') {
-      const result=await Promise.all([mcInfo(),worlds()]);
+      const result=await Promise.all([mcInfo(),worlds(),gamePlayers()]);
       if (v===epoch) minecraft(...result);
     } else {
       const data=await api(section==='visitors'?'online':'settings');
@@ -942,7 +993,7 @@
         const online=await api(section==='games'?'rooms':'online');
         if (v===epoch) redraw?.(online);
       } else if (section==='minecraft') {
-        const data=await Promise.all([mcInfo(),worlds()]);
+        const data=await Promise.all([mcInfo(),worlds(),gamePlayers()]);
         if (v===epoch) redraw?.(...data);
       } else return;
       if (v===epoch) updated();

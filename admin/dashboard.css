@@ -222,3 +222,12 @@ dialog::backdrop,#shade{background:#080617bb;backdrop-filter:blur(4px)}
 @media(max-width:1180px){.mc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){.mc-service{padding:11px}.mc-grid{gap:8px}.mc-service .row{gap:3px}.mc-service .row strong{font-size:.81rem}.mc-service h3{font-size:1.06rem}.mc-service .chip{padding:3px 6px}.mc-service small{font-size:.79rem}.mc-storage .track{order:3;flex-basis:100%}}
 @media(max-width:355px){.mc-grid{grid-template-columns:minmax(0,1fr)}}
+
+.mc-directory .mc-player{min-width:150px;flex:1}
+.mc-directory .mc-player .row{justify-content:flex-start;flex-wrap:wrap;gap:8px}
+.mc-directory .mc-player small{margin-top:3px}
+.mc-directory .actions{gap:7px}
+.mc-directory .mc-ban{color:#ffb6ad}
+.mc-directory+.line:empty{display:none}
+.mc-directory .actions button{min-height:36px;padding:7px 12px}
+@media(max-width:540px){.mc-directory .actions{flex-basis:100%}.mc-directory .actions button{flex:auto;padding:8px 6px}}
