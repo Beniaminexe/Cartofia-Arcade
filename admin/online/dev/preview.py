@@ -73,8 +73,20 @@ with TemporaryDirectory() as tmp:
     with sqlite3.connect(api.ARCHIVE_DB_PATH) as archive:
         for i,name in enumerate(["Tournament rules.pdf","Town square.png","Arcade scores.csv"]):
             archive.execute("INSERT INTO archive_files(original_name,stored_name,size_bytes,uploaded_by,uploaded_at) VALUES(?,?,?,?,?)",(name,str(i),643027*(1+i),"Mira",stamp(130+i*25)))
-    api._mc_controller=lambda *args,**kwargs: ({"running":True,"players":["Andrei","Mira"],"version":"Java Edition"},None)
-    api._controller_server=lambda *args,**kwargs: ({"servers":[dict(slug=s,port=25600+i,running=i!=1) for i,s in enumerate(["mira","andrei","alex"])]},None)
+    api._mc_controller=lambda *args,**kwargs: ({"running":True,"players":{"online":3,"max":20},"version":"Java 1.21.8"},None)
+    def controller(method, path, **kwargs):
+        if path=="/admin/health":
+            return dict(services={
+                "main":dict(state="active",players=dict(online=3,max=20,names=["Andrei","Mira"]),cpu=8.6,memory=2150000000,uptime=7890),
+                "hub":dict(state="active",players=dict(online=0,max=20,names=[]),cpu=2.1,memory=958000000,uptime=10420),
+                "public":dict(state="inactive"),
+                "proxy":dict(state="active",cpu=0.4,memory=453000000,uptime=11433)},
+                disk=dict(total=40*2**30,free=29*2**30)),None
+        if path=="/servers":
+            return {"servers":[dict(slug=s,port=25600+i,running=i==0,route_ready=True,players=dict(online=0,max=10,names=[]))
+                               for i,s in enumerate(["mira","andrei","alex"])]},None
+        return None,"Preview only"
+    api._controller_server=controller
     real_games=api.game_rooms
     def games():
         games=real_games()

@@ -55,6 +55,15 @@ mkdirSync(output,{recursive:true});
           if (w<900) await page.evaluate("window.scrollTo(0,0)");
           assert(await page.evaluate("document.querySelector('.staff-details').textContent.includes('owner console')"));
         }
+        if(key==='minecraft'){
+          await page.wait("document.querySelectorAll('.mc-service').length===4");
+          const content=await page.evaluate("document.querySelector('#content').innerText");
+          assert(content.includes('3 / 20 players')&&content.includes('Andrei, Mira · 1 more')&&!content.includes('[object Object]'));
+          assert(await page.evaluate("!document.querySelector('.mc-service:first-child button') && document.querySelector('.mc-service:nth-child(2) button')?.textContent==='Start'"));
+          await page.evaluate("var query=document.querySelector('input[type=search]');query.value='@mira';query.dispatchEvent(new Event('input'))");
+          assert.equal(await page.evaluate("document.querySelectorAll('.mc-owner').length"),1);
+          await page.evaluate("query.value='';query.dispatchEvent(new Event('input'))");
+        }
         await capture(key+'-'+w);
         if(key==='staff'){
           await page.click('#actions button');

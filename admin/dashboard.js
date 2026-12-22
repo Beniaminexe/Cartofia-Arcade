@@ -701,7 +701,7 @@
   }
   async function waitForStop(data) {
     const url=data.status_url;
-    if (!/^\/api\/(minecraft|admin\/minecraft\/worlds\/\d+)\/stop\/[a-f0-9]{32}$/.test(url)) throw Error('Unknown stop job.');
+    if (!/^\/api\/(minecraft|admin\/minecraft\/(?:worlds\/\d+|public))\/stop\/[a-f0-9]{32}$/.test(url)) throw Error('Unknown stop job.');
     for (let n=0;n<100;n++) {
       const job=data.job;
       if (job.state==='completed'&&job.save_verified&&job.exited) return 'World saved and stopped.';
@@ -714,9 +714,9 @@
     }
     throw Error('Stop still unconfirmed. Check server status before retrying.');
   }
-  function control(action,world) {
-    const target=world?.slug||'main';
-    const path=world?'worlds/'+world.id:'main';
+  function control(action,world,shared='main') {
+    const target=world?.slug||shared;
+    const path=world?'worlds/'+world.id:shared;
     const destroy=action==='delete';
     return btn(nice(action),()=>confirmAction(nice(action)+' world',
       nice(action)+' '+target+(world?' for @'+(world.owner||'unknown'):'')+'?'+(destroy?' This permanently removes the world.':''),
@@ -726,19 +726,85 @@
       },destroy?target:'',destroy),destroy?'danger':'');
   }
   function minecraft(mc,data) {
-    const main=div(''), personal=div('');
+    const network=div('mc-grid'), storage=div('mc-storage'), personal=div('');
+    const search=input('Search world or owner');
+    const filter=select({all:'All worlds',live:'Running',off:'Stopped',other:'Needs attention'},'all','World status');
+    const user=input('Cartofia username');
+    const create=div('toolbar mc-create',user,createButton(user,'Create world'));
+    const access=small('');
+    const canManage=allowed('server_control');
+    function roster(p) {
+      if (!p) return small('Player count unknown');
+      const names=p.names||[];
+      const missing=p.online-names.length;
+      return div('mc-players',strong(count(p.online)+' / '+count(p.max)+' players'),
+        p.online>0 && small(names.length?names.join(', ')+(missing>0?' · '+missing+' more':''):'Names unavailable'));
+    }
+    function actions(w,active,players,target='main') {
+      if (!canManage || (w&&!w.manageable) || active==null) return;
+      if (active && players?.online!==0) return small(players?'Occupied · stop locked':'Waiting for player count');
+      return div('actions',control(active?'stop':'start',w,target),
+        !active && w && allowed('owner') && w.deletable && control('delete',w));
+    }
+    function service(key,title,info,d) {
+      const row=d?.health?.services[key];
+      const state=row?.state||'unknown', up=state==='active', off=state==='inactive';
+      const gateway=key==='proxy', game=key==='main'||key==='public';
+      const p=row?.players;
+      const label=up?(gateway||p?'Online':'No ping'):off?(game?'Asleep':'Offline'):nice(state);
+      const node=div('mc-service',div('row',el('h3','',title),chip(label,label!=='Online')),
+        small({main:info.version||'Shared world',public:'Shared world slot',hub:'Arrival lobby',proxy:'Velocity'}[key]));
+      if (up) {
+        node.append(div('mc-stats',...[
+          ['Uptime',row.uptime==null?'—':duration(row.uptime)],
+          ['RAM',row.memory==null?'—':size(row.memory)],
+          ['CPU',row.cpu==null?'—':row.cpu+'%']
+        ].map(([name,value])=>div('row',small(name),strong(value)))));
+        if (!gateway) node.append(roster(p));
+      } else if (off && game) {
+        node.append(small('Starts on demand'));
+      } else if (key==='main' && !row && info.players) {
+        node.append(roster(info.players));
+      } else if (!row) {
+        node.append(small('Service data unavailable'));
+      }
+      if (game && (up||off)) {
+        const controls=actions(null,up,p,key);
+        if (controls) node.append(controls);
+      }
+      return node;
+    }
+    function renderWorlds() {
+      const q=search.value.trim().replace(/^@/,'').toLowerCase();
+      const items=(data?.worlds||[]).filter(w=>{
+        const state=w.state!=='ready'||w.running==null?'other':w.running?'live':'off';
+        return (filter.value==='all'||filter.value===state) && (w.slug+' '+(w.owner||'')).toLowerCase().includes(q);
+      });
+      personal.replaceChildren(...(data?.unavailable?[div('warning','World status unavailable. Controls are paused.')]:[]),
+        ...items.map(w=>{
+          const ready=w.state==='ready';
+          return line(div('mc-owner',strong(w.slug),small('@'+(w.owner||'unknown')+(w.address?' · '+w.address:'')),
+            small('Created '+date(w.created_at)+' · Last active '+date(w.last_active_at))),
+            w.running===true && roster(w.players),chip(ready?status(w):nice(w.state),!w.running),
+            !data.unavailable && ready && actions(w,w.running,w.players),
+            !data.unavailable && w.state==='pending' && w.owner && w.manageable && data.creation && createButton(w.owner,'Retry creation'));
+        }),...(!items.length?[empty(data?.worlds.length?'No matching worlds.':'No personal worlds.')]:[]));
+    }
     function update(info,d) {
-      main.replaceChildren(line(div('',strong('Main world'),small('Version '+(info.version||'unknown'))),
-        chip(status(info),!info.running),d&&allowed('server_control')&&div('actions',info.running!==true&&control('start'),info.running!==false&&control('stop'))),
-        small(Array.isArray(info.players)?'Players · '+(info.players.join(', ')||'None'):'Players · '+(info.players??'Unknown')));
-      if (!d) return;
-      personal.replaceChildren(...(d.unavailable?[div('warning','Controller unavailable. Live states could not be verified.')]:[]),
-        ...d.worlds.length?d.worlds.map(w=>line(div('',strong(w.slug),small('@'+(w.owner||'unknown')+' · '+(w.address||w.state)),
-          small('Created '+date(w.created_at)+' · Last active '+date(w.last_active_at))),
-          chip(w.state==='ready'?status(w):nice(w.state),!w.running),allowed('server_control')&&div('actions',
-            w.state==='ready'&&w.running!==true&&control('start',w),w.state==='ready'&&w.running!==false&&control('stop',w),
-            w.state==='pending'&&w.owner&&createButton(w.owner,'Retry creation'),
-            allowed('owner')&&w.deletable&&w.state!=='pending'&&w.running!==true&&control('delete',w)))):[empty('No personal worlds.')]);
+      data=d;
+      network.replaceChildren(...Object.entries({main:'Main',public:'Public',hub:'Hub',proxy:'Proxy'})
+        .map(([key,title])=>service(key,title,info,d)));
+      const disk=d?.health?.disk;
+      storage.replaceChildren();
+      if (disk) {
+        const bar=el('span');
+        bar.style.width=(100-100*disk.free/disk.total)+'%';
+        storage.append(strong('Storage'),div('track',bar),small(size(disk.free)+' free of '+size(disk.total)));
+      }
+      if (!d?.health) storage.append(div('warning','Service metrics unavailable. Main and Public controls are paused.'));
+      create.hidden=!d?.creation||d.unavailable||!canManage;
+      access.textContent=!canManage?'View only. Minecraft admins manage worlds.':!d?.creation?'World creation is paused.':'';
+      renderWorlds();
     }
     function createButton(name,title) {
       return btn(title,async()=>{
@@ -750,14 +816,12 @@
         });
       },'primary');
     }
-    const user=input('Cartofia username');
+    search.type='search';
+    search.oninput=filter.onchange=renderWorlds;
     redraw=update;
     update(mc,data);
-    root.replaceChildren(panel('Minecraft server',main));
-    if (data) root.append(panel('Personal worlds',div('',allowed('server_control')?
-      (data.creation?div('toolbar',user,createButton(user,'Create world')):small('World creation is paused by server configuration.')):
-      small('You can view server status. Minecraft admins manage worlds.'),personal)));
-    else root.append(small('Minecraft controls require the Minecraft admin role.'));
+    root.replaceChildren(panel('Network health',div('',network,storage,small('CPU uses 100% per core. Player names may be incomplete.')),
+      small('Refreshes every 10s')),panel('Personal worlds',div('',div('toolbar',search,filter),personal,access,canManage && create)));
     if (allowed('owner')) root.append(terminal());
   }
   const mcInfo=()=>api('/api/minecraft/info');

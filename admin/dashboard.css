@@ -202,3 +202,23 @@ dialog::backdrop,#shade{background:#080617bb;backdrop-filter:blur(4px)}
   .session-marker{width:27px;height:27px}
   .session-marker svg{width:16px}
 }
+
+/* Minecraft */
+.mc-grid{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.mc-service{display:flex;flex-direction:column;align-items:stretch;padding:16px;gap:7px;background:linear-gradient(145deg,#251d41,#151128);border:1px solid var(--line);border-radius:15px}
+.mc-service .row{flex-wrap:wrap;gap:4px}
+.mc-service h3{font-size:1.25rem}
+.mc-service .actions{margin-top:auto}
+.mc-service .actions button{width:100%}
+.mc-stats{display:grid;gap:4px;border-top:1px solid var(--line);padding:11px 0 5px;margin-top:3px;font-size:.91rem;font-variant-numeric:tabular-nums}
+.mc-players strong{color:var(--lilac);font-size:.93rem}
+.mc-owner{flex:1 1 300px}
+.mc-storage{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0 8px}
+.mc-storage .track{flex:1 1 100px}
+.mc-storage .track span{background:linear-gradient(90deg,#8d6bff,#63e6c5)}
+.mc-storage:empty{margin-top:0}
+.mc-grid~small{font-size:.8rem}
+.mc-create{margin:20px 0 0}
+@media(max-width:1180px){.mc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.mc-service{padding:11px}.mc-grid{gap:8px}.mc-service .row{gap:3px}.mc-service .row strong{font-size:.81rem}.mc-service h3{font-size:1.06rem}.mc-service .chip{padding:3px 6px}.mc-service small{font-size:.79rem}.mc-storage .track{order:3;flex-basis:100%}}
+@media(max-width:355px){.mc-grid{grid-template-columns:minmax(0,1fr)}}
