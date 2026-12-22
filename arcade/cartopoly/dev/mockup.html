@@ -20,6 +20,12 @@
     @media (min-width: 1080px) {
       .game:has(.social-chat[open]) { grid-template-columns: minmax(0, 1.55fr) minmax(270px, 1fr) minmax(240px, .82fr); }
     }
+    /* The live board is at least 660px wide on a 1280 by 800 screen. Drop the headers here so this one can match it. */
+    @media (min-width: 1280px) and (min-height: 700px) {
+      .cartopoly[data-scene="board"] { --board-size: calc(100dvh - var(--dock) - 50px); }
+      .cartopoly[data-scene="board"] :is(.site-bar, .page-head) { display: none; }
+      .cartopoly[data-scene="board"] .layout { padding-block: 8px 0; }
+    }
     /* Keep the phone chat above this page's own toolbar, which the game doesn't have. */
     .cartopoly:has(.social-chat[data-layout="portrait"][open]) .preview-dock { z-index: 0; }
   </style>
