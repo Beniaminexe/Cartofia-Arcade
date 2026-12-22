@@ -573,7 +573,7 @@ async function run() {
           if (document.getElementById('screenshot-styles')) return;
           const style = document.createElement('style');
           style.id = 'screenshot-styles';
-          style.textContent = '.sheet, .social-chat { animation: none; } ' +
+          style.textContent = '.sheet, .social-chat { animation: none !important; } ' +
             '.board, .board *, .board *::before, .board *::after { transition: none !important; } ' +
             '.bank::before, .board::after { animation-play-state: paused; }';
           document.head.append(style);
