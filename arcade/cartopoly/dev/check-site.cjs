@@ -237,7 +237,7 @@ async function main() {
   const browser = await startBrowser();
   const stack = await startStack();
   try {
-    const files = execFileSync('git', ['ls-files', '*.html', ':!arcade/ludo/**'], { cwd: root, encoding: 'utf8' }).trim().split(/\r?\n/);
+    const files = execFileSync('git', ['ls-files', '*.html', ':!arcade/ludo/**', ':!**/dev/**'], { cwd: root, encoding: 'utf8' }).trim().split(/\r?\n/);
     let menus = 0;
     for (const file of files) {
       const source = readFileSync(join(root, file), 'utf8');
@@ -255,7 +255,7 @@ async function main() {
           await page.wait('document.readyState === "complete"');
           if (url === cartopoly) await checkHome(page, name, width, height);
           else await save(page, `site/${name}-${width}x${height}`);
-          if (/assets\/site\.js\?v=11/.test(source)) {
+          if (/assets\/site\.js\?v=\d+/.test(source) && /class="nav-links\b/.test(source)) {
             await checkSiteMenu(page, url, name, width, height);
             menus++;
           }
@@ -264,6 +264,7 @@ async function main() {
         await page.dispose();
       }
     }
+    assert.ok(menus > 0, 'phone menus were checked');
     const page = await browser.newPage();
     await checkInstall(page, stack.origin);
     await checkWorker(page, stack);

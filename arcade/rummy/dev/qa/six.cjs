@@ -1,4 +1,16 @@
 // Ordinary random deals. Six local players cooperate to set up a legal use of the retained tile.
+// Every run logs its match seeds and deals (INBOX #38): qa/seed/sitecustomize.py appends them to
+// QA_SEED_LOG (default qa/tmp/six-<time>.seeds). Replay a deal with QA_SEED=<seed>.
+{
+  const path = require('node:path'), fs = require('node:fs');
+  if (!process.env.QA_SEED_LOG) {
+    fs.mkdirSync(path.join(__dirname, 'tmp'), { recursive: true });
+    process.env.QA_SEED_LOG = path.join(__dirname, 'tmp', 'six-' + new Date().toISOString().replace(/\D/g, '').slice(0, 14) + '.seeds');
+  }
+  process.env.PYTHONPATH = [path.join(__dirname, 'seed'), process.env.PYTHONPATH].filter(Boolean).join(path.delimiter);
+  console.log('seed log', process.env.QA_SEED_LOG);
+  process.on('exit', () => { try { console.log(fs.readFileSync(process.env.QA_SEED_LOG, 'utf8').split('\n').filter(l => l.startsWith('seed ')).join(' | ')); } catch {} });
+}
 const {assert,delay,usingStack,shot,drag,waitFor,view,seen,render,act,room,clean,dispose,after,rack}=require('./play.cjs');
 const rules=require('../../validate.js');
 function plan(hand,offers){

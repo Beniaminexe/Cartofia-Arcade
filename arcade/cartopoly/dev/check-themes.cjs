@@ -382,9 +382,11 @@ function inspectSocial(view, onTop) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 1;
     const pixel = canvas.getContext('2d', { colorSpace: 'srgb' });
-    const luminance = (color) => {
-      pixel.fillStyle = color;
-      pixel.fillRect(0, 0, 1, 1);
+    const luminance = (...layers) => {
+      for (const color of layers) {
+        pixel.fillStyle = color;
+        pixel.fillRect(0, 0, 1, 1);
+      }
       const [r, g, b] = [...pixel.getImageData(0, 0, 1, 1).data].slice(0, 3).map((value) => {
         const component = value / 255;
         return component <= .04045 ? component / 12.92 : ((component + .055) / 1.055) ** 2.4;
@@ -392,12 +394,15 @@ function inspectSocial(view, onTop) {
       return .2126 * r + .7152 * g + .0722 * b;
     };
     const a = luminance(getComputedStyle(target).color);
-    const b = luminance(getComputedStyle(parent).backgroundColor);
+    // A line can be see-through, so paint every background behind it, from the back forwards.
+    const behind = [];
+    for (let node = parent; node; node = node.parentElement) behind.unshift(getComputedStyle(node).backgroundColor);
+    const b = luminance('#000', ...behind);
     return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
   }
   return {
     visible: [...document.querySelectorAll(selectors[view])].map((node) => rect(node).visible),
-    chat: rect(chat), playerRight: players.right, modal: chat.matches(':modal'), unread: !badge.hidden,
+    chat: rect(chat), playerRight: players.right, modal: chat.matches(':modal'), page: document.documentElement.clientWidth, unread: !badge.hidden,
     events: [...new Set([...chat.querySelectorAll('[data-event]')].map((line) => line.dataset.event))].sort(),
     counter: chat.querySelector('#chat-limit').textContent,
     slow: [...document.querySelectorAll('.social-chat-status, .social-cooldown, .social-notice')]
@@ -421,10 +426,14 @@ function checkSocial(view, width, height, state) {
   }
   if (view === 'chat' || view === 'chat-slow') {
     assert.equal(state.unread, false);
-    assert.equal(state.modal, width < 1080);
+    // Portrait phones get a sheet over the lower part of the table, and the table stays usable.
+    assert.equal(state.modal, width < 1080 && width > height);
     assert.deepEqual(state.events, ['accepted']);
     if (width >= 1080) assert.ok(state.chat.left > state.playerRight);
-    else if (height > width) assert.deepEqual([state.chat.left, state.chat.top, state.chat.width], [0, 0, width]);
+    else if (height > width) {
+      assert.deepEqual([state.chat.left, state.chat.width], [0, state.page]);
+      assert.ok(state.chat.top > height * .4, 'The chat sheet leaves the board in view');
+    }
     else assert.ok(state.chat.left > 0 && state.chat.width < width);
     assert.equal(state.counter, view === 'chat' ? '0 / 200' : '39 / 200');
   }

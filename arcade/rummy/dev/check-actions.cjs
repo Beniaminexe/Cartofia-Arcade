@@ -51,6 +51,8 @@ async function arrange(p, slots) {
   const width = await p.evaluate('matchMedia("(orientation: portrait)").matches ? 9 : 15');
   const full = ids(slots.join(' ').replace(/_/g, 'X')).map(t => t.startsWith('X') ? null : t);
   while (full.length < (width === 9 ? 27 : 30)) full.push(null);
+  // The page saves its own layout when it draws the last event, so let it finish first.
+  await render(p);
   const count = p.messages.length;
   await p.evaluate(`sessionStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify({ width, slots: full }))})`);
   await p.call('Page.reload', { ignoreCache: true });
