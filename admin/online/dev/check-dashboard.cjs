@@ -60,11 +60,21 @@ mkdirSync(output,{recursive:true});
           const content=await page.evaluate("document.querySelector('#content').innerText");
           assert(content.includes('3 / 20 players')&&content.includes('Andrei, Mira · 1 more')&&!content.includes('[object Object]'));
           assert(await page.evaluate("!document.querySelector('.mc-service:first-child button') && document.querySelector('.mc-service:nth-child(2) button')?.textContent==='Start'"));
-          await page.evaluate("var query=document.querySelector('input[type=search]');query.value='@mira';query.dispatchEvent(new Event('input'))");
+          await page.evaluate("var query=document.querySelector('.panel:has(.mc-owner) input[type=search]');query.value='@mira';query.dispatchEvent(new Event('input'))");
           assert.equal(await page.evaluate("document.querySelectorAll('.mc-owner').length"),1);
           await page.evaluate("query.value='';query.dispatchEvent(new Event('input'))");
         }
         await capture(key+'-'+w);
+        if(key==='minecraft'){
+          await page.evaluate("document.querySelector('.mc-directory').closest('.panel').scrollIntoView({behavior:'instant',block:'center'})");
+          await capture('mc-players-'+w);
+          assert(await page.evaluate("document.querySelectorAll('.mc-directory .line').length===5 && !document.querySelector('.mc-directory .line:first-child .mc-ban')"));
+          assert(await page.evaluate("!document.querySelector('.mc-directory .line:nth-child(3)').innerText.includes('Kick')"));
+          await page.click('.mc-directory .line:nth-child(2) .mc-ban');
+          assert.equal(await page.evaluate("document.querySelector('dialog select[aria-label=Action]').value"),'ban');
+          assert(await page.evaluate("document.querySelector('dialog').innerText.includes('RiverOak')&&!document.querySelector('dialog').innerText.includes('mc~')"));
+          await page.click('#close');
+        }
         if(key==='staff'){
           await page.click('#actions button');
           await page.wait("document.querySelectorAll('.role-guide details').length===13");
@@ -149,9 +159,14 @@ mkdirSync(output,{recursive:true});
       assert.equal(await page.evaluate("location.hash.slice(1)"),sections[0]);
       const requests=await page.evaluate("performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname).filter(p=>p.startsWith('/api/admin/'))");
       const allowed=['access',...sections.map(x=>x==='visitors'?'online':x)];
+      if(sections.includes('minecraft'))allowed.push('players');
       assert(requests.every(path=>allowed.includes(path.split('/').pop())),actor+' unexpected requests '+requests.join(', '));
       const buttons=await page.evaluate("[...document.querySelectorAll('#content button')].map(b=>b.textContent)");
-      if(actor==='Luca')assert.deepEqual(buttons,[]);
+      if(actor==='Luca'){
+        assert(buttons.includes('Mute')&&buttons.includes('Ban')&&buttons.includes('Kick'));
+        assert(buttons.every(t=>['History','Kick','Ban','Mute'].includes(t)));
+        assert(await page.evaluate("!document.querySelector('#content .actions .danger, .mc-policy, #content pre, .mc-create')"));
+      }
       if(actor==='Noah')assert(buttons.includes('Stop')&&!buttons.includes('Delete')&&!buttons.includes('Run'));
       if(actor==='Alex')assert(buttons.includes('Lock')&&!buttons.some(t=>/pin/i.test(t)));
       if(actor==='David')assert(await page.evaluate("document.getElementById('content').innerText.includes('LIME')"));
@@ -282,6 +297,22 @@ mkdirSync(output,{recursive:true});
     await capture('minecraft-moderation-390');
     await page.click('#close');
     console.log('PASS game link, in-game confirmation, Minecraft search and scoped actions');
+    await page.navigate(origin+'/admin/?fixture=unlinked#minecraft');
+    await page.wait("!!document.querySelector('.mc-directory .line')");
+    await page.click('.panel:has(.mc-directory) input[type=search]');
+    await page.call('Input.insertText',{text:'Stonegate'});
+    await page.wait("document.querySelectorAll('.mc-directory .line').length===1");
+    await page.click('.mc-directory .actions button:nth-child(2)');
+    await page.click('#detail textarea');
+    await page.call('Input.insertText',{text:'Test offline mute'});
+    await page.click('#detail .primary');
+    await page.wait("document.querySelector('#dialogTitle').textContent.includes('Mute')");
+    await page.click('#detail .primary');
+    await page.wait("document.querySelector('.mc-directory')?.innerText.includes('Muted')");
+    await page.evaluate("[...document.querySelectorAll('.mc-directory .line')].find(e=>e.innerText.includes('Stonegate')).querySelector('button').click()");
+    await page.wait("document.querySelector('.case-row')?.innerText.includes('Stonegate')");
+    assert(await page.evaluate("!document.querySelector('#content').innerText.includes('mc~')"));
+    console.log('PASS offline game moderation and unlinked player history');
     await page.navigate(origin+'/admin/?fixture=reset');
     await page.wait("location.search==='?fixture=reset' && !!document.querySelector('#updated.live')");
     // Open a case, send an appeal from the affected account, then review as another role.
