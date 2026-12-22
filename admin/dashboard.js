@@ -338,12 +338,15 @@
     const help=div('notice'), period=label('Duration',hours), reasonField=label('Reason',reason);
     const next=btn('Review action',()=>{
       const body={scope:scope.value,kind:action.value,reason:reason.value.trim(),evidence:evidence.value.trim()};
+      if (body.scope==='minecraft' && ['kick','ban','mute'].includes(body.kind)) body.binding=options.minecraft.binding;
       if (!period.hidden) body.hours=Number(hours.value);
       const title=actionName[body.kind]+' · '+areaName[body.scope];
       const text='@'+player.username+' · '+(period.hidden?'':hourName[body.hours]+' · ')+help.textContent+' “'+body.reason+'”';
       confirmAction(title,text,async()=>{
         const result=await api('moderation/'+encodeURIComponent(player.username),'POST',body);
         queries.moderation={player:player.username};
+        if (result.minecraft_pending) return 'Case saved. Minecraft enforcement is waiting for the server. Delivery will retry automatically.';
+        if (body.binding) return 'Case #'+result.id+' saved. Minecraft confirmed the action.';
         return 'Case #'+result.id+' saved.'+(body.kind==='kick'?' '+result.closed+' game connections closed. '+result.signed_out+' sessions revoked.':'');
       },['kick','ban'].includes(body.kind)?player.username:'');
     },'primary');
@@ -359,7 +362,11 @@
         ban:s==='site'?'Blocks account changes, staff tools, Archive, server controls and signed-in play. Public pages and appeals stay available.':
           s==='archive'?'Blocks Archive browsing, uploads and downloads.':'Blocks signed-in online games, invitations and result submissions.',
       };
-      help.textContent=impact[k]+(s==='minecraft'?' This does not affect the Minecraft server.':'');
+      const game={kick:'Disconnects this player from Minecraft. They can reconnect.',
+        ban:'Disconnects this player and prevents joining any gameplay world.',
+        mute:'Blocks chat and private messages in all gameplay worlds. The player can still play.'};
+      help.textContent=s!=='minecraft'?impact[k]:game[k]?'Minecraft · '+player.minecraft+' · '+game[k]:
+        impact[k]+(player.minecraft?' No in-game action.':' No verified Minecraft link. Only warnings and notes are available.');
       period.hidden=!['mute','ban'].includes(k);
       reasonField.firstChild.textContent=k==='note'?'Private note':'Reason shown to player';
       next.disabled=Array.from(reason.value.trim()).length<3 || /[\r\n]/.test(reason.value.trim());
@@ -385,7 +392,10 @@
       const visibility=item.kind==='report'?' Staff can see the reason.':' The player will see your reason.';
       return btn(actionName[action],()=>confirmAction(actionName[action],
         'Case #'+item.id+' · @'+item.username+' · '+kind+'.'+effect+visibility,
-        async reason=>{await api('moderation/cases/'+item.id,'POST',{action,reason});},'',true));
+        async reason=>{
+          const result=await api('moderation/cases/'+item.id,'POST',{action,reason});
+          if (result.minecraft_pending) return 'Review saved. Waiting for Minecraft to confirm the change.';
+        },'',true));
     }
     if (item.can_review) buttons.append(...(item.appeal?['accept','decline']:['resolve','dismiss']).map(review));
     if (item.can_lift && !item.pending) buttons.append(review('lift'));
@@ -406,7 +416,7 @@
     const v=epoch;
     const data=await api('moderation?'+new URLSearchParams(state));
     if(v!==epoch)return;
-    const search=input('Find a player by name or username');
+    const search=input(allowed('minecraft')?'Search Cartofia or Minecraft name':'Find a player by name or username');
     search.value=state.q||'';
     const form=el('form','toolbar',search,el('button','primary','Find player'));
     form.onsubmit=e=>{e.preventDefault();queries.moderation={q:search.value.trim()};run(show);};
@@ -422,14 +432,15 @@
       filters.append(tab);
     }
     const top=div('panel case-search',form);
-    if (data.players) top.append(...(data.players.length?data.players.map(p=>line(person(p.name,'@'+p.username),
+    if (data.players) top.append(...(data.players.length?data.players.map(p=>line(person(p.name,'@'+p.username+(p.minecraft?' · Minecraft '+p.minecraft:'')),
       btn('View history',()=>playerCases(p.username)))):[empty('No matching players.')]));
     if (data.player) {
       const p=data.player;
-      top.replaceChildren(div('case-title',person(p.name,'@'+p.username,p.username),
+      top.replaceChildren(div('case-title',person(p.name,'@'+p.username+(p.minecraft?' · Minecraft '+p.minecraft:''),p.username),
         Object.keys(p.options).length?btn('New case',()=>newCase(p),'primary'):chip('Protected account'),
         btn('All players',()=>{queries.moderation={};return show();})));
     }
+    if (data.minecraft_pending) top.append(div('warning','Minecraft has not confirmed the latest restrictions. Delivery will retry automatically.'));
     const list=div('case-list',...data.items.map(caseRow));
     if (!data.items.length) list.append(empty(({reports:'No reports waiting for review.',appeals:'No appeals waiting for review.',
       active:'No active restrictions.'})[state.state]||'No cases recorded. Find a player to review their history or open a case.'));
@@ -868,6 +879,8 @@
     update(mc,data);
     root.replaceChildren(panel('Network health',div('',network,storage,small('CPU uses 100% per core. Player names may be incomplete.')),
       small('Refreshes every 10s')),panel('Personal worlds',div('',div('toolbar',search,filter),personal,access,canManage && create)));
+    if (allowed('moderation')) root.append(panel('Player moderation',div('',small('Search by linked Minecraft name or Cartofia username. Open a player’s history to issue a kick, ban or mute.')),
+      link('Find player','#moderation','button')));
     if (allowed('owner')) root.append(mainAccess(),terminal());
   }
   const mcInfo=()=>api('/api/minecraft/info');

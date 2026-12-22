@@ -87,6 +87,11 @@ with TemporaryDirectory() as tmp:
                                for i,s in enumerate(["mira","andrei","alex"])]},None
         return None,"Preview only"
     api._controller_server=controller
+    import minecraft_links
+    def player_bridge(*fields):
+        return {"pair":"pending SkyFox", "collect":"linked e12a31a0-9461-4ae2-9c51-bd0938ce5752 1750000000000 SkyFox",
+                "verify":"verified", "sync":"synced", "kick":"kicked"}.get(fields[0])
+    minecraft_links.send=player_bridge
     import minecraft_monitor
     minecraft_monitor.main_access=lambda *args: ({"visitors":"spectator","grants":{"mira":"survival","andrei":"adventure"}},200)
     real_games=api.game_rooms
