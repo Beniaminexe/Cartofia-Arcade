@@ -3,6 +3,8 @@ body.rummy:has(#scene > .rr) { background: #0b1d19; }
 body.rummy:has(#scene > .rr)::before { background: radial-gradient(ellipse at 36% 0%, #173e31, transparent 75%); }
 .rummy .layout:has(#scene > .rr) { position: relative; display: block; max-width: 1300px; margin: auto; padding: 24px clamp(12px, 3vw, 40px) 50px; }
 .rummy .layout:has(.rr) .page-head, .rr [hidden], .rummy .game-feedback [hidden] { display: none !important; }
+/* In the lobby the site bar shows, so messages sit below it and don't cover the menu or account button. */
+.rummy:has(.rr) .game-feedback { top: calc(max(56px, env(safe-area-inset-top)) + 8px); }
 .rummy #game-error { border-radius: 12px; }
 .rummy #error-message { display: inline; }
 .rummy #dismiss-error { min-width: 40px; min-height: 40px; background: none; border: 0; color: inherit; cursor: pointer; }
