@@ -210,6 +210,35 @@ async function acrossShelves(p) {
   console.log('PASS portrait break across shelves');
 }
 
+// Chrome sometimes ends a clean touch tap without a click, so the tap itself must start the
+// break. A swipe (pointercancel) or a finger that moved must not, and a click must not count twice.
+async function lostClick(p) {
+  const touch = (events) => p.evaluate(`(async () => {
+    const el = document.querySelector('.rt-discards [data-index="1"]'), r = el.getBoundingClientRect();
+    for (const [type, dx] of ${JSON.stringify(events)}) {
+      if (type === 'click') el.click();
+      else el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 7,
+        pointerType: 'touch', isPrimary: true, button: 0, clientX: r.x + 10 + dx, clientY: r.y + 10 }));
+    }
+    await new Promise(done => setTimeout(done, 300));
+  })()`);
+  for (const [name, events, started] of [
+    ['tap without click', [['pointerdown', 0], ['pointerup', 2]], true],
+    ['tap with click', [['pointerdown', 0], ['pointerup', 0], ['click']], true],
+    ['swipe', [['pointerdown', 0], ['pointercancel', 30]], false],
+    ['moved finger', [['pointerdown', 0], ['pointerup', 30]], false],
+  ]) {
+    await table(p);
+    await reveal(p, 1);
+    await touch(events);
+    const s = await read(p);
+    assert.equal(s.pending, started, name);
+    assert.equal(s.tiles.length, RACK.length + (started ? LATER.length + 1 : 0), name + ': rack');
+    assert.equal(s.intents.length, 0, name + ': sends nothing yet');
+  }
+  console.log('PASS a touch tap starts the break even when the browser drops its click');
+}
+
 usingStack(async (b, origin) => {
   for (const [w, h] of sizes) {
     const p = await b.newPage();
@@ -217,6 +246,7 @@ usingStack(async (b, origin) => {
     await p.navigate(origin + '/arcade/rummy/dev/render-demo.html?shots&date=2026-06-10');
     await p.wait('!!window.RummyDemo', 'demo scripts');
     await p.evaluate('RummyDemo.ready');
+    await lostClick(p);
     await cases(p, `mouse ${w}x${h}`, false);
     await p.call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
     await cases(p, `touch ${w}x${h}`, true);

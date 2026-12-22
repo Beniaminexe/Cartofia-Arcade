@@ -628,6 +628,20 @@ window.RummyView = (() => {
       history.scrollLeft = drag.left + drag.x - e.clientX;
       review();
     });
+    // Chrome sometimes drops the click after a clean touch tap. Finish the tap ourselves; when the
+    // click did arrive, the break has already repainted the row and this element is gone.
+    let touched = null;
+    row.addEventListener('pointerdown', e => {
+      const el = e.pointerType === 'touch' && e.isPrimary && e.target.closest('.rt-breakable');
+      touched = el ? { el, pointer: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    });
+    row.addEventListener('pointercancel', () => { touched = null; });
+    row.addEventListener('pointerup', e => {
+      const tap = touched;
+      touched = null;
+      if (tap?.pointer !== e.pointerId || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) return;
+      setTimeout(() => { if (tap.el.isConnected && !pending) tap.el.click(); }, 80);
+    });
     const release = e => { if (drag?.pointer === e.pointerId) drag = null; };
     row.addEventListener('pointerup', release);
     row.addEventListener('pointercancel', release);
