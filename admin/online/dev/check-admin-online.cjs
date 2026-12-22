@@ -11,7 +11,7 @@ const python = process.env.RUMMY_PYTHON || [
   resolve(root, '../../.venv311/Scripts/python.exe'), resolve(root, '../.venv311/Scripts/python.exe'),
   resolve(root, '../.venv311/bin/python'),
 ].find(existsSync) || 'python3.11';
-const shots = join(__dirname, 'shots');
+const shots = process.env.ADMIN_SHOTS || join(__dirname, 'shots');
 const port = Number(process.env.ADMIN_ONLINE_PORT || 8831);
 assert(Number.isInteger(port) && port >= 8831 && port <= 8839);
 const origin = 'http://127.0.0.1:' + port;
@@ -67,7 +67,7 @@ async function check(browser, data) {
     'import sqlite3, sys, json',
     'with sqlite3.connect(sys.argv[1]) as db:',
     '    cur = db.execute("UPDATE sessions SET groups_json=? WHERE preferred_username=?",',
-    '                     (json.dumps(["member", "cartofia_site_admin"]), "stefan"))',
+    '                     (json.dumps(["member", "cartofia_global_admin"]), "stefan"))',
     '    assert cur.rowcount == 1',
   ].join('\n'), join(data, 'profiles.db')], { windowsHide: true });
 
@@ -144,9 +144,9 @@ async function check(browser, data) {
 async function main() {
   mkdirSync(shots, { recursive: true });
   const data = mkdtempSync(join(__dirname, '.devdata-'));
-  const child = spawn(python, [join(root, 'arcade/rummy/dev/serve.py'), '--port', String(port)], {
+  const child = spawn(python, [join(__dirname, 'local_auth.py'), '--port', String(port)], {
     windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PYTHONUTF8: '1', RUMMY_DEV_DATA_DIR: data, ADMIN_GROUPS: 'cartofia_site_admin' }
+    env: { ...process.env, PYTHONUTF8: '1', RUMMY_DEV_DATA_DIR: data }
   });
   const closed = new Promise(done => child.once('close', done));
   let output = '', failure, browser;

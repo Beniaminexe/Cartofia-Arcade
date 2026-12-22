@@ -9,13 +9,20 @@
     forum:'M3 4h18v13H9l-6 4z M8 9h8M8 13h5',
     archive:'M3 4h18v5H3z M5 9v11h14V9 M10 13h4',
     minecraft:'M12 2 2 7v10l10 5 10-5V7z M2 7l10 5 10-5M12 12v10',
+    staff:'M12 2l9 4v5c0 6-5 9-9 11-4-2-9-5-9-11V6z M8 12l3 3 5-6',
     settings:'M3 6h8m4 0h6M3 12h3m4 0h11M3 18h11m4 0h3 M11 4h4v4h-4zM6 10h4v4H6zM14 16h4v4h-4z',
     audit:'M3 11a9 9 0 1 1 2 7M3 5v6h5m4-4v6l4 2',
     back:'M10 5l-7 7 7 7M3 12h18', refresh:'M21 11a9 9 0 1 0-2 7M21 4v7h-7',
     menu:'M3 5h18M3 12h18M3 19h18',
   };
   const sections = {overview:'Overview',visitors:'Visitors',users:'Users',games:'Games',forum:'Forum',
-    archive:'Archive',minecraft:'Minecraft',settings:'Site settings',audit:'Audit log'};
+    archive:'Archive',minecraft:'Minecraft',settings:'Site settings',staff:'Staff & permissions',audit:'Audit log'};
+  const allowed = key => auth?.rights?.[key] === true;
+  const roleName = slug => nice(slug.replace(/^cartofia_/, ''));
+  function sameAccess(next) {
+    return next.name===auth.name && JSON.stringify(next.rights)===JSON.stringify(auth.rights)
+      && JSON.stringify(next.roles)===JSON.stringify(auth.roles);
+  }
   let auth, section, epoch = 0, timer, pending = false, busy = false;
   const compact = matchMedia('(max-width:900px)');
   const root = $('content');
@@ -100,12 +107,17 @@
     setMenu(false);
     clearInterval(timer);
     auth = null;
+    section = null;
+    selectedGame = 'chess';
+    document.title = 'Admin · Cartofia';
+    document.querySelector('h1').textContent = '';
+    $('updated').className = '';
     consoleHistory.main.length = consoleHistory.public.length = 0;
     $('dashboard').hidden = true;
     $('gate').hidden = false;
     $('gate').replaceChildren(message,signin?link('Sign in','/account/#login'):btn('Retry',start));
     $('dashboard').querySelector('nav').replaceChildren();
-    for (const id of ['content','identity','detail','feedback','actions']) $(id).replaceChildren();
+    for (const id of ['content','identity','detail','feedback','actions','section','dialogTitle','updated']) $(id).replaceChildren();
     $('dashboard').querySelector('dialog').close();
   }
   async function api(path,method='GET',body) {
@@ -119,8 +131,21 @@
       throw Error('Access changed.');
     }
     const data = await res.json();
+    if (res.status===403 && body && auth) {
+      // A protected target can also cause a 403. Only discard the screen on access loss.
+      await verifyAccess();
+    }
     if (!res.ok || data.ok === false) throw Error(data.error || data.msg || 'Request failed.');
     return data;
+  }
+  async function verifyAccess() {
+    const previous=auth;
+    if (!previous) return false;
+    const fresh=await api('access').catch(()=>null);
+    if (auth!==previous) return false;
+    if (fresh && sameAccess(fresh)) return true;
+    clear(fresh?'Your access has changed.':'Unable to verify access.');
+    return false;
   }
   async function run(fn) {
     try { await fn(); } catch (e) {
@@ -136,27 +161,31 @@
     $('detail').replaceChildren(...items);
     document.querySelector('dialog').showModal();
   }
-  function confirmAction(title,description,fn,required='') {
+  function confirmAction(title,description,fn,required='',explain=false) {
+    const reason = input('Why is this action needed?');
+    reason.maxLength = 240;
     const field = input('Enter '+required);
+    const valid = () => (!required || field.value===required) && (!explain || Array.from(reason.value.trim()).length>=3);
     const yes = btn(title,async () => {
-      if (busy || (required && field.value !== required)) return;
+      if (busy || !valid()) return;
       busy = true;
       const version = epoch;
       document.querySelector('dialog').close();
       feedback('Working…');
       try {
-        const result = await fn();
+        const result = await fn(reason.value.trim());
         if (version !== epoch) return;
         await show();
         feedback(result || 'Changes saved.');
       } finally { busy = false; }
     },'primary');
-    if (required) {
-      yes.disabled = true;
-      field.oninput = () => { yes.disabled = field.value !== required; };
-    }
+    yes.disabled = !valid();
+    field.oninput = reason.oninput = () => { yes.disabled = !valid(); };
     dialog(title,el('p','',description),...(required?[label('Type '+required+' to confirm',field)]:[]),
+      explain && label('Reason for the audit log · 3–240 characters',reason),
       div('actions',btn('Cancel',()=>document.querySelector('dialog').close()),yes));
+    if (required) field.focus();
+    else if (explain) reason.focus();
   }
   function setMenu(open) {
     document.body.classList.toggle('open',open);
@@ -167,11 +196,13 @@
   function sidebar() {
     const nav = document.querySelector('nav');
     nav.replaceChildren();
+    let group;
     for (const [key,name] of Object.entries(sections)) {
-      if (key === 'forum' && !auth.rights.forum) continue;
-      if (key==='overview') nav.append(small('Dashboard'));
-      if (key==='games') nav.append(small('Manage'));
-      if (key==='settings') nav.append(small('System'));
+      if (!allowed(key)) continue;
+      const category = ['overview','visitors'].includes(key)?'Dashboard':
+        ['settings','staff','audit'].includes(key)?'System':'Manage';
+      if (category!==group) nav.append(small(category));
+      group=category;
       const a = link(el('span','',name),'#'+key);
       a.title = name;
       a.setAttribute('aria-label',name);
@@ -180,7 +211,7 @@
       nav.append(a);
     }
     $('identity').replaceChildren(el('span','avatar',auth.name.charAt(0).toUpperCase()),
-      div('',strong(auth.name),small(auth.rights.owner?'Owner':'Site admin')));
+      div('',strong(auth.name),small(auth.roles.map(roleName).join(' · '))));
     $('back').replaceChildren(icon('back'),el('span','','Back to site'));
     setMenu(false);
   }
@@ -230,7 +261,8 @@
       small(nice(item.event_type))),small(date(item.created_at)))):[empty('No recent activity.')]);
   }
   function auditEntry(r) {
-    return line(div('',strong(nice(r.action)+' · '+r.target),small(r.actor+' · '+date(r.created_at))),
+    return line(div('',strong(nice(r.action)+' · '+r.target),small(r.actor+' · '+date(r.created_at)),
+      r.reason && el('p','audit-reason',r.reason)),
       chip(nice(r.outcome),r.outcome!=='success'));
   }
   const status = mc => mc.running==null?'Unknown':mc.running?'Running':'Stopped';
@@ -267,25 +299,27 @@
       latest = fresh;
       totals.replaceChildren(metric('Online',fresh.total,'Last three minutes','visitors'),
         metric('Signed in',fresh.signed_in,'Unique accounts','users'),
-        metric('Guests',fresh.guests,'Anonymous visitors','users'),
-        metric('Live rooms',Object.values(fresh.games).reduce((n,g)=>n+g.rooms.length,0),'Matches and lobbies','games'));
+        metric('Guests',fresh.guests,'Anonymous visitors','users'));
+      if (allowed('games')) totals.append(metric('Live rooms',Object.values(fresh.games).reduce((n,g)=>n+g.rooms.length,0),'Matches and lobbies','games'));
       filter();
-      rooms.replaceChildren(roomList(fresh));
+      if (allowed('games')) rooms.replaceChildren(roomList(fresh));
     };
-    root.replaceChildren(totals,div('columns',panel('People',div('',div('toolbar',q,kind),list)),panel('Live rooms',rooms)));
+    const people=panel('People',div('',div('toolbar',q,kind),list));
+    if (!allowed('games')) totals.classList.add('three');
+    root.replaceChildren(totals,allowed('games')?div('columns',people,panel('Live rooms',rooms)):people);
     redraw(data);
   }
 
   async function inspect(key) {
     const v = epoch;
     const data = await api('users/'+encodeURIComponent(key));
-    if (v!==epoch) return;
+    if (v!==epoch || document.hidden) return;
     const revoke = btn('Revoke sessions',()=>confirmAction('Revoke sessions',
-      'Sign @'+key+' out of all Cartofia browser sessions? They can sign in again.',async()=>{
-        const result = await api('users/'+encodeURIComponent(key)+'/revoke','POST',{});
+      'Sign @'+key+' out of all Cartofia browser sessions? They can sign in again.',async reason=>{
+        const result = await api('users/'+encodeURIComponent(key)+'/revoke','POST',{reason});
         return result.revoked+' sessions revoked.';
-      }),'danger');
-    const actions = div('actions',link('View profile','/u/'+encodeURIComponent(key),'button'),!data.protected && data.sessions>0 && revoke);
+      },'',true),'danger');
+    const actions = div('actions',link('View profile','/u/'+encodeURIComponent(key),'button'),allowed('revoke') && !data.protected && data.sessions>0 && revoke);
     dialog(data.name||key,small('@'+key+' · Joined '+date(data.joined)+' · '+data.sessions+' active sessions'),
       el('p','copy',data.bio||''),actions,
       panel('Games',div('',...data.games.length?data.games.map(x=>line(gameName(x.game),x.plays+' plays · '+x.wins+' wins'+(x.score!=null?' · Best '+x.score:''))):[empty('No games recorded.')])),
@@ -298,7 +332,7 @@
     const path = (file?'archive/':'forum/'+item.kind+'/')+item.id;
     return btn(verb,()=>confirmAction(verb+' '+item.kind,
       verb+' “'+(item.name||item.title)+'” ('+item.kind+' #'+item.id+')?',
-      async()=>{await api(path,'PATCH',{field,value:!item[field]});}),verb==='Hide'?'danger':'');
+      async reason=>{await api(path,'PATCH',{field,value:!item[field],reason});},'',true),verb==='Hide'?'danger':'');
   }
   function entry(key,r) {
     if (key==='audit') return auditEntry(r);
@@ -310,7 +344,7 @@
       !!r.locked && chip('Locked',true),!!r.pinned && chip('Pinned')),
       small((r.display_name||'Player')+' · '+date(r.created_at)),el('p','copy',r.body)),
       div('actions',r.kind==='thread' && moderation(r,'locked','Lock','Unlock'),
-        r.kind==='thread' && moderation(r,'pinned','Pin','Unpin'),moderation(r,'hidden','Hide','Restore')));
+        allowed('pin') && r.kind==='thread' && moderation(r,'pinned','Pin','Unpin'),moderation(r,'hidden','Hide','Restore')));
   }
   const queries = {};
   async function directory(key) {
@@ -341,11 +375,11 @@
     const game = select(auth.catalog,selectedGame,'Game');
     game.onchange = () => {selectedGame=game.value; run(show);};
     $('actions').replaceChildren(game);
-    const [data,online] = await Promise.all([api('games?game='+selectedGame),api('online')]);
+    const data = await api('games?game='+selectedGame);
     if (v!==epoch) return;
     const rooms = div('');
     redraw = fresh => rooms.replaceChildren(roomList(fresh));
-    redraw(online);
+    redraw(data);
     const title = auth.catalog[selectedGame];
     root.replaceChildren(div('columns',div('stack',
       panel('Popularity · player games',chart(data.totals)),
@@ -357,6 +391,87 @@
         div('',strong(r.display_name||title),small(date(r.created_at)+' · '+duration(r.duration_seconds))),
         chip(nice(r.result)+(r.score==null?'':' · '+r.score)))):[empty('No results recorded.')])))));
   }
+  const capabilities = {
+    overview:'View site overview', visitors:'See live visitors', users:'Inspect accounts', revoke:'Revoke user sessions',
+    games:'Inspect games and rooms', forum:'Moderate forum content', pin:'Pin threads', archive:'Moderate files',
+    minecraft:'View worlds', server_control:'Manage servers', settings:'Publish site settings',
+    staff:'Review staff access', audit:'Read audit history', owner:'Use owner console and delete eligible worlds',
+  };
+  function grants(keys) {
+    const list=el('ul','grants');
+    for (const [id,title] of Object.entries(capabilities)) {
+      if (keys.includes(id)) list.append(el('li','',title));
+    }
+    return list.childElementCount?list:empty('No dashboard permissions.');
+  }
+  function staff(data) {
+    const roles=Object.keys(data.role_permissions).sort((a,b)=>{
+      const tier=key=>key==='cartofia_owner'?0:key==='cartofia_global_admin'?1:2;
+      return tier(a)-tier(b)||a.localeCompare(b);
+    });
+    const summary=div('staff-source', icon('staff'), div('',strong('Last known access'),
+      small('Based on Cartofia sign-ins and permission checks. Manage memberships in Authentik.')));
+    const guide=btn('Role guide',()=>{
+      const list=div('role-guide');
+      for (const role of roles) {
+        const row=el('details','',el('summary','',roleName(role)),small(role),grants(data.role_permissions[role]));
+        if (role==='cartofia_owner') row.append(small('Ownership also requires the configured owner account.'));
+        list.append(row);
+      }
+      dialog('Role guide',list);
+    });
+    guide.classList.add('guide-button');
+    guide.prepend(icon('staff'));
+    $('actions').append(guide);
+
+    const query=input('Search staff');
+    const filter=select({all:'All roles', ...Object.fromEntries(roles.map(k=>[k,roleName(k)]))},'all','Filter by role');
+    const resultCount=chip('');
+    const members=div('staff-list');
+    const directory=panel('Staff accounts',div('',div('toolbar',query,filter),members),resultCount);
+    const details=div('staff-details');
+    const split=div('staff-split',directory,details);
+    root.replaceChildren(summary,split);
+
+    let selected;
+    function choose(member,scroll=false) {
+      selected=member;
+      for (const button of members.children) button.setAttribute('aria-pressed',String(button.dataset.user===member.username));
+      const profile=panel('Effective permissions',grants(member.permissions));
+      profile.prepend(div('staff-header',
+        person(member.name,'@'+member.username,member.username),
+        div('actions',...member.roles.map(role=>chip(roleName(role)))),
+        small('Last seen · '+date(member.last_seen_at))));
+      details.replaceChildren(profile, panel('Recent actions',div('',
+        ...member.recent.length?member.recent.map(auditEntry):[empty('No actions recorded.')])));
+      if (scroll && compact.matches) details.scrollIntoView({block:'start'});
+    }
+    function matches() {
+      const term=query.value.trim().toLowerCase();
+      const results=data.items.filter(m=>(filter.value==='all'||m.roles.includes(filter.value)) &&
+        [m.name,'@'+m.username,...m.roles.map(roleName)].join(' ').toLowerCase().includes(term));
+      members.replaceChildren();
+      resultCount.textContent=results.length===data.items.length?count(results.length):results.length+' of '+data.items.length;
+      details.hidden=!results.length;
+      if (!results.length) {
+        members.append(empty(data.items.length?'No matching staff accounts.':'No staff accounts recorded yet.'));
+        details.replaceChildren();
+        return;
+      }
+      for (const member of results) {
+        const b=btn('',()=>choose(member,true),'staff-picker');
+        b.dataset.user=member.username;
+        b.title='@'+member.username;
+        b.append(el('span','avatar',Array.from(member.name || member.username)[0]?.toUpperCase()),
+          el('span','',strong(member.name || member.username),small(member.roles.map(roleName).join(' · '))));
+        members.append(b);
+      }
+      choose(results.includes(selected)?selected:results[0]);
+    }
+    query.oninput=filter.onchange=matches;
+    matches();
+  }
+
   function settings(data) {
     const announcement = el('textarea'), warning = el('textarea'), enabled = el('input');
     announcement.maxLength=warning.maxLength=240;
@@ -442,34 +557,31 @@
     const destroy=action==='delete';
     return btn(nice(action),()=>confirmAction(nice(action)+' world',
       nice(action)+' '+target+(world?' for @'+(world.owner||'unknown'):'')+'?'+(destroy?' This permanently removes the world.':''),
-      async()=>{
-        const data=await api('minecraft/'+path+'/'+action,'POST',destroy?{confirm:target}:{});
+      async reason=>{
+        const data=await api('minecraft/'+path+'/'+action,'POST',destroy?{confirm:target,reason}:{});
         return action==='stop'?waitForStop(data):nice(action)+' confirmed for '+target+'.';
-      },destroy?target:''),destroy?'danger':'');
+      },destroy?target:'',destroy),destroy?'danger':'');
   }
   function minecraft(mc,data) {
     const main=div(''), personal=div('');
     function update(info,d) {
       main.replaceChildren(line(div('',strong('Main world'),small('Version '+(info.version||'unknown'))),
-        chip(status(info),!info.running),d&&div('actions',info.running!==true&&control('start'),info.running!==false&&control('stop'))),
+        chip(status(info),!info.running),d&&allowed('server_control')&&div('actions',info.running!==true&&control('start'),info.running!==false&&control('stop'))),
         small(Array.isArray(info.players)?'Players · '+(info.players.join(', ')||'None'):'Players · '+(info.players??'Unknown')));
       if (!d) return;
       personal.replaceChildren(...(d.unavailable?[div('warning','Controller unavailable. Live states could not be verified.')]:[]),
         ...d.worlds.length?d.worlds.map(w=>line(div('',strong(w.slug),small('@'+(w.owner||'unknown')+' · '+(w.address||w.state)),
           small('Created '+date(w.created_at)+' · Last active '+date(w.last_active_at))),
-          chip(w.state==='ready'?status(w):nice(w.state),!w.running),div('actions',
+          chip(w.state==='ready'?status(w):nice(w.state),!w.running),allowed('server_control')&&div('actions',
             w.state==='ready'&&w.running!==true&&control('start',w),w.state==='ready'&&w.running!==false&&control('stop',w),
             w.state==='pending'&&w.owner&&createButton(w.owner,'Retry creation'),
-            w.deletable&&w.state!=='pending'&&w.running!==true&&control('delete',w)))):[empty('No personal worlds.')]);
+            allowed('owner')&&w.deletable&&w.state!=='pending'&&w.running!==true&&control('delete',w)))):[empty('No personal worlds.')]);
     }
     function createButton(name,title) {
       return btn(title,async()=>{
         const key=typeof name==='string'?name:name.value.trim().replace(/^@/,'');
         if (!key) throw Error('Enter an existing username.');
-        const v=epoch;
-        const user=await api('users/'+encodeURIComponent(key));
-        if (v!==epoch) return;
-        confirmAction('Create world','Create and start a personal world for '+user.name+' (@'+key+')?',async()=>{
+        confirmAction('Create world','Create and start a personal world for @'+key+'?',async()=>{
           const result=await api('minecraft/create/'+encodeURIComponent(key),'POST',{});
           return 'Created '+result.server.slug+(result.start_error?' · '+result.start_error:'.');
         });
@@ -479,10 +591,11 @@
     redraw=update;
     update(mc,data);
     root.replaceChildren(panel('Minecraft server',main));
-    if (data) root.append(panel('Personal worlds',div('',data.creation?div('toolbar',user,createButton(user,'Create world')):
-      small('World creation is paused by server configuration.'),personal)));
+    if (data) root.append(panel('Personal worlds',div('',allowed('server_control')?
+      (data.creation?div('toolbar',user,createButton(user,'Create world')):small('World creation is paused by server configuration.')):
+      small('You can view server status. Minecraft admins manage worlds.'),personal)));
     else root.append(small('Minecraft controls require the Minecraft admin role.'));
-    if (auth.rights.owner) root.append(terminal());
+    if (allowed('owner')) root.append(terminal());
   }
   const mcInfo=()=>api('/api/minecraft/info');
   const worlds=()=>auth.rights.minecraft?api('minecraft'):null;
@@ -492,7 +605,9 @@
     $('updated').textContent='Updating…';
     $('updated').className='';
     const requested=location.hash.slice(1);
-    section=Object.hasOwn(sections,requested) && (requested!=='forum'||auth.rights.forum)?requested:'overview';
+    section=Object.hasOwn(sections,requested) && allowed(requested)?requested:Object.keys(sections).find(allowed);
+    if (!section) return clear('No dashboard sections are available for this account.');
+    if (requested!==section) history.replaceState(null,'','#'+section);
     for (const a of document.querySelectorAll('nav a')) {
       if (a.hash==='#'+section) a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
@@ -508,7 +623,10 @@
     window.scrollTo(0,0);
     if (['users','forum','archive','audit'].includes(section)) await directory(section);
     else if (section==='games') await games();
-    else if (section==='overview') {
+    else if (section==='staff') {
+      const data=await api('staff');
+      if (v===epoch) staff(data);
+    } else if (section==='overview') {
       const result=await Promise.all([api('overview'),api('online'),mcInfo()]);
       if (v===epoch) overview(...result);
     } else if (section==='minecraft') {
@@ -524,22 +642,17 @@
     $('updated').className='live';
     $('updated').textContent='Updated '+new Date().toLocaleTimeString('en-GB');
   }
-  async function poll() {
+  async function poll(verified=false) {
     if (document.hidden||!auth||pending) return;
     pending=true;
     const v=epoch;
     try {
-      const next=await api('access');
-      if (v!==epoch) return;
-      if (next.name!==auth.name||JSON.stringify(next.rights)!==JSON.stringify(auth.rights)) {
-        clear('Your access has changed.');
-        return;
-      }
+      if ((!verified && !await verifyAccess()) || v!==epoch) return;
       if (section==='overview') {
         const data=await Promise.all([api('overview'),api('online'),mcInfo()]);
         if (v===epoch) overview(...data);
       } else if (section==='visitors'||section==='games') {
-        const online=await api('online');
+        const online=await api(section==='games'?'rooms':'online');
         if (v===epoch) redraw?.(online);
       } else if (section==='minecraft') {
         const data=await Promise.all([mcInfo(),worlds()]);
@@ -567,7 +680,7 @@
   }
   $('refresh').append(icon('refresh'));
   $('menu').append(icon('menu'));
-  $('refresh').onclick=()=>run(show);
+  $('refresh').onclick=()=>run(async()=>{if(await verifyAccess()) await show();});
   $('menu').onclick=()=>{
     if (!compact.matches) document.body.classList.toggle('collapsed');
     setMenu(compact.matches&&!document.body.classList.contains('open'));
@@ -587,17 +700,10 @@
       $('detail').replaceChildren();
       return;
     }
-    const previous=auth;
-    try {
-      const fresh=await api('access');
-      if (previous!==auth) return;
-      if (fresh.name!==auth.name || JSON.stringify(fresh.rights)!==JSON.stringify(auth.rights)) {
-        clear('Your access has changed.');
-        return;
-      }
+    if (await verifyAccess() && !document.hidden) {
       $('dashboard').style.visibility='';
-      poll();
-    } catch { if (previous===auth) clear('Unable to verify access.'); }
+      poll(true);
+    }
   });
   window.addEventListener('pagehide',()=>clear('Checking access…'));
   window.addEventListener('pageshow',e=>{if(e.persisted) start();});

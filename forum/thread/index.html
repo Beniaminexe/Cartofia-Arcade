@@ -166,7 +166,7 @@
       return currentUser?.canModerateForum === true;
     }
     function canEdit(authorId) {
-      return currentUser && (currentUser.sub === authorId || isAdmin());
+      return !!currentUser?.sub && currentUser.sub === authorId;
     }
     function relative(ts) {
       if (!ts) return '';
@@ -212,15 +212,8 @@
       </div>`;
     }
 
-    // Admin-only pin/lock controls for the thread OP.
-    function adminTools(t) {
-      if (!isAdmin()) return '';
-      const pinLabel  = t.pinned ? 'Unpin' : 'Pin to top';
-      const lockLabel = t.locked ? 'Unlock' : 'Lock';
-      return `<div class="post-tools admin-tools">
-        <button class="post-tool" type="button" data-act="pin"  data-id="${t.id}">${ICON_PIN}${pinLabel}</button>
-        <button class="post-tool" type="button" data-act="lock" data-id="${t.id}">${ICON_LOCK}${lockLabel}</button>
-      </div>`;
+    function adminTools() {
+      return isAdmin() ? '<div class="post-tools admin-tools"><a href="/admin/#forum" class="post-tool">Moderate in Admin →</a></div>' : '';
     }
 
     function postMarkup(p) {
@@ -334,7 +327,7 @@
           </header>
           ${t.body ? '<div class="thread-op-body md-content">' + md(t.body) + '</div>' : ''}
           ${postToolbar(t.id, t.author_id, 'thread')}
-          ${adminTools(t)}
+          ${adminTools()}
         </article>
         <div class="th-replies-head"><h2 id="repliesHeading">Replies</h2></div>
         <div class="thread-posts${t.locked ? ' is-locked' : ''}" id="postsHost">${posts.map(postMarkup).join('')}</div>`;
@@ -466,21 +459,6 @@
         return;
       }
 
-      if (act === 'pin' || act === 'lock') {
-        const field = act === 'pin' ? 'pinned' : 'locked';
-        const value = !(currentThread && currentThread[field]);
-        try {
-          const r = await fetch('/api/forum/threads/' + id, {
-            method: 'PATCH',
-            credentials: 'include',
-            headers: Object.assign({ 'Content-Type': 'application/json' }, token() ? { 'Authorization': 'Bearer ' + token() } : {}),
-            body: JSON.stringify({ [field]: value })
-          });
-          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Toggle failed');
-          loadThread();   // re-render to pick up the new flag + label
-        } catch (e) { alert(e.message); }
-        return;
-      }
     });
 
     function beginEditThread(id) {

@@ -89,6 +89,9 @@
     }
     if (focused) [...people.querySelectorAll('a')].find(a => a.href === focused)?.focus({ preventScroll: true });
     const games = Object.keys(titles).filter(slug => data.games[slug]);
+    const rooms = byId('games').closest('section');
+    rooms.hidden = games.length === 0;
+    rooms.previousElementSibling.style.gridColumn = rooms.hidden ? '1 / -1' : '';
     byId('games').replaceChildren(...games.map(slug => gamePanel(slug, data.games[slug].rooms)));
     byId('updated').textContent = 'Updated ' + new Date(data.generated_at).toLocaleTimeString('en-GB');
     message.hidden = true;

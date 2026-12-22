@@ -1,6 +1,5 @@
 """Loopback-only, disposable dashboard fixture. No production credentials or controller."""
 from pathlib import Path
-import sys
 import os
 import time
 import sqlite3
@@ -9,10 +8,23 @@ from datetime import datetime, timezone, timedelta
 from tempfile import TemporaryDirectory
 from werkzeug.serving import make_server
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]/"arcade/rummy/dev"))
+roles = {
+    "stefan": ["cartofia_owner"],
+    "andrei": ["cartofia_global_admin"],
+    "alex": ["cartofia_forum_moderator"],
+    "ioana": ["cartofia_user_moderator"],
+    "luca": ["cartofia_minecraft_moderator"],
+    "sofia": ["cartofia_site_admin"],
+    "david": ["cartofia_arcade_admin"],
+    "elena": ["cartofia_user_admin", "cartofia_archive_moderator"],
+    "noah": ["cartofia_minecraft_admin"],
+    "riley": ["authentik Admins", "minecraft_admin", "cartofia_owner"],
+}
+
 with TemporaryDirectory() as tmp:
     os.environ.update(RUMMY_DEV_DATA_DIR=tmp, MC_WORLD_MUTATIONS="1")
-    import serve
+    from local_auth import local_auth, serve
+    local_auth(roles)
     dispatch = serve.make_app()
     import api_server as api
     import admin_identity
@@ -33,7 +45,8 @@ with TemporaryDirectory() as tmp:
             claims = dict(sub=uid, preferred_username=name.lower(),name=name,groups=["member"])
             _ensure_profile(db,uid,claims)
             _write_session(db,_session_row_from_tokens({"expires_in":3600}, claims),"sandbox","127.0.0.1")
-            db.execute("UPDATE profiles SET created_at=? WHERE user_id=?", (stamp(1440*(i+1)),uid))
+            db.execute("UPDATE profiles SET created_at=?,groups_json=?,last_seen_at=? WHERE user_id=?",
+                       (stamp(1440*(i+1)), json.dumps(["member", *roles.get(name.lower(), [])]), stamp(i*12+1), uid))
             for game,n in zip(["chess","snake","blackjack","zuma","mahjong","brick-blitz"],[32,26,20,14,7,6]):
                 db.execute("INSERT INTO arcade_player_stats(user_id,game,games_played,wins,total_playtime_seconds) VALUES(?,?,?,?,?)",(uid,game,n-i//2,(n-i)//2 if game in ('chess','blackjack') else 0,230*n))
             db.execute("INSERT INTO activity_log(user_id,event_type,metadata_json,created_at) VALUES(?,?,?,?)",(uid,["played_game","created_thread","unlocked_achievement"][i%3],"{}",stamp(70-i*6)))
@@ -42,7 +55,7 @@ with TemporaryDirectory() as tmp:
         for i,n in enumerate([4,3,5,3,2,1,3,1,3,5,6,9,7,10,8,11,7,4,6,4,6,8,10,6]):
             db.execute("INSERT INTO admin_presence VALUES(?,?)",(int(now//3600)-23+i,n))
         for a,t in [('publish','site'),('start','main'),('set pinned','thread #1')]:
-            db.execute("INSERT INTO admin_audit(actor,action,target,outcome) VALUES('Stefan',?,?,'success')",(a,t))
+            db.execute("INSERT INTO admin_audit(actor,action,target,outcome) VALUES('stefan',?,?,'success')",(a,t))
         db.execute("INSERT INTO forum_threads(author_id,title,body,created_at,updated_at,last_post_at,pinned) VALUES(?,?,?,?,?,?,1)",("rummy-dev:mira","Saturday game night","Who’s joining the next Rummy tournament?",stamp(90),stamp(90),stamp(90)))
         db.execute("INSERT INTO forum_threads(author_id,title,body,created_at,updated_at,last_post_at) VALUES(?,?,?,?,?,?)",("rummy-dev:alex","Show us your builds","Share your favourite Minecraft build here.",stamp(50),stamp(50),stamp(50)))
         db.commit()
@@ -51,7 +64,7 @@ with TemporaryDirectory() as tmp:
             db.execute("INSERT INTO user_servers(user_id,slug,port,created_at,last_active_at) VALUES(?,?,?,?,?)",("rummy-dev:"+name,name,25600+i,stamp(14200+i*642),stamp(23+i*5)))
     with sqlite3.connect(api.ARCHIVE_DB_PATH) as archive:
         for i,name in enumerate(["Tournament rules.pdf","Town square.png","Arcade scores.csv"]):
-            archive.execute("INSERT INTO archive_files(original_name,stored_name,size_bytes,uploaded_by,uploaded_at) VALUES(?,?,?,?,?)",(name,str(i),643027*(1+i),people[i],stamp(130+i*25)))
+            archive.execute("INSERT INTO archive_files(original_name,stored_name,size_bytes,uploaded_by,uploaded_at) VALUES(?,?,?,?,?)",(name,str(i),643027*(1+i),"Mira",stamp(130+i*25)))
     api._mc_controller=lambda *args,**kwargs: ({"running":True,"players":["Andrei","Mira"],"version":"Java Edition"},None)
     api._controller_server=lambda *args,**kwargs: ({"servers":[dict(slug=s,port=25600+i,running=i!=1) for i,s in enumerate(["mira","andrei","alex"])]},None)
     real_games=api.game_rooms

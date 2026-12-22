@@ -21,6 +21,18 @@ mkdirSync(output,{recursive:true});
     browser=await startBrowser();
     page=await browser.newPage();
     await page.call('Network.setCookie',{url:origin,name,value,path:'/',httpOnly:true});
+    async function asUser(who){
+      const r=await fetch(origin+'/__dev/login/'+who,{redirect:'manual'});
+      const cookie=r.headers.get('set-cookie').split(';')[0].split('=')[1];
+      await page.call('Network.setCookie',{url:origin,name,value:cookie,path:'/',httpOnly:true});
+    }
+    async function enterReason(reason){
+      assert(await page.evaluate("document.querySelector('dialog button.primary').disabled"));
+      await page.call('Input.insertText',{text:'  '});
+      assert(await page.evaluate("document.querySelector('dialog button.primary').disabled"));
+      await page.call('Input.insertText',{text:reason});
+      await page.wait("!document.querySelector('dialog button.primary').disabled");
+    }
     async function capture(id){
       await page.evaluate('document.fonts.ready.then(()=>Promise.all([...document.images].filter(i=>i.loading!=="lazy").map(i=>i.decode().catch(()=>{})))).then(()=>true)');
       assert(await page.evaluate('document.documentElement.scrollWidth<=innerWidth'),id+' overflow');
@@ -33,11 +45,29 @@ mkdirSync(output,{recursive:true});
       await page.wait('!!document.querySelector("#content .metrics")');
       await capture('overview-'+w);
       if(w<900){await page.click('#menu');await capture('menu-'+w);await page.click('#shade');}
-      for(const key of ['visitors','users','games','forum','archive','minecraft','settings','audit']){
+      for(const key of ['visitors','users','games','forum','archive','minecraft','settings','staff','audit']){
         await page.evaluate("location.hash='"+key+"'");
         await page.wait('document.querySelector("nav a[aria-current]")?.hash==="#'+key+'" && !!document.querySelector("#content .panel") && !document.querySelector("#content .empty:only-child")?.textContent?.includes("Loading")');
         if(['forum','archive','users','audit'].includes(key)) await page.wait('!!document.querySelector("#content .line")');
+        if(key==='staff'){
+          await page.wait("!!document.querySelector('.staff-picker[data-user=stefan]')");
+          await page.click('.staff-picker[data-user=stefan]');
+          if (w<900) await page.evaluate("window.scrollTo(0,0)");
+          assert(await page.evaluate("document.querySelector('.staff-details').textContent.includes('owner console')"));
+        }
         await capture(key+'-'+w);
+        if(key==='staff'){
+          await page.click('#actions button');
+          await page.wait("document.querySelectorAll('.role-guide details').length===13");
+          await page.click('.role-guide summary');
+          await capture('roles-'+w);
+          await page.click('#close');
+          await page.click('.staff-picker[data-user=alex]');
+          assert(await page.evaluate("document.querySelector('.staff-details .grants').textContent==='Moderate forum content'"));
+          await page.click('.staff-split input');
+          await page.call('Input.insertText',{text:'nobody-here'});
+          assert(await page.evaluate("document.querySelector('.staff-details').hidden && !document.querySelector('.staff-details').childElementCount"));
+        }
         if(key==='users'){
           await page.click('#content .line button');
           await page.wait('document.querySelector("dialog").open');
@@ -49,11 +79,16 @@ mkdirSync(output,{recursive:true});
     await page.evaluate('location.hash="archive"');
     await page.wait('!!document.querySelector("#content .danger")');
     await page.click('#content .danger');
+    await enterReason('Contains personal information');
+    await capture('reason-390');
     await page.click('dialog button.primary');
     await page.wait('document.querySelector("#content")?.innerText.includes("Restore")');
     await page.click('#content .line .actions button');
+    await enterReason('Reviewed and cleared');
     await page.click('dialog button.primary');
     await page.wait('document.querySelectorAll("#content .danger").length===3');
+    await page.evaluate('location.hash="audit"');
+    await page.wait("document.querySelector('#content .audit-reason')?.textContent==='Reviewed and cleared'");
     await page.evaluate('location.hash="minecraft"');
     await page.wait('!!document.querySelector("#content .danger")');
     await page.click('#content .danger');
@@ -84,6 +119,72 @@ mkdirSync(output,{recursive:true});
     await page.call('Network.deleteCookies',{url:origin,name});
     await page.evaluate("delete document.hidden;document.dispatchEvent(new Event('visibilitychange'))");
     await page.wait('document.querySelector("#dashboard").hidden && !document.querySelector("#content").childElementCount');
+    // Each restricted role visits an unauthorized deep link and lands on a permitted section.
+    for (const [actor,sections] of [
+      ['Alex',['forum']],['Luca',['minecraft']],['Noah',['minecraft']],
+      ['Sofia',['visitors','settings']],['David',['games']],['Ioana',['users']],['Elena',['users','archive']],
+    ]) {
+      await asUser(actor);
+      await page.navigate(origin+'/admin/?fixture='+actor+'#staff');
+      await page.wait("location.search==='?fixture="+actor+"' && document.querySelector('#updated.live') && !!document.querySelector('#content .panel')");
+      assert.deepEqual(await page.evaluate("[...document.querySelectorAll('nav a')].map(a=>a.hash.slice(1))"),sections);
+      assert.equal(await page.evaluate("location.hash.slice(1)"),sections[0]);
+      const requests=await page.evaluate("performance.getEntriesByType('resource').map(r=>new URL(r.name).pathname).filter(p=>p.startsWith('/api/admin/'))");
+      const allowed=['access',...sections.map(x=>x==='visitors'?'online':x)];
+      assert(requests.every(path=>allowed.includes(path.split('/').pop())),actor+' unexpected requests '+requests.join(', '));
+      const buttons=await page.evaluate("[...document.querySelectorAll('#content button')].map(b=>b.textContent)");
+      if(actor==='Luca')assert.deepEqual(buttons,[]);
+      if(actor==='Noah')assert(buttons.includes('Stop')&&!buttons.includes('Delete')&&!buttons.includes('Run'));
+      if(actor==='Alex')assert(buttons.includes('Lock')&&!buttons.some(t=>/pin/i.test(t)));
+      if(actor==='David')assert(await page.evaluate("document.getElementById('content').innerText.includes('LIME')"));
+      if(actor==='Sofia')assert(!await page.evaluate("document.getElementById('content').innerText.includes('Live rooms')"));
+      if(sections.includes('users')){
+        await page.click('#content .line button');
+        await page.wait('document.querySelector("dialog").open');
+        assert(await page.evaluate("document.querySelector('#dialogTitle').textContent==='Stefan' && !document.querySelector('dialog button.danger')"));
+        await page.click('#close');
+        // A regular account has a session to revoke, a protected account does not offer the control.
+        await page.click('#content form input');
+        await page.call('Input.insertText',{text:'mira'});
+        await page.click('#content form button');
+        await page.wait("document.querySelectorAll('#content .person').length===1 && document.querySelector('#content .person').textContent.includes('@mira')");
+        await page.click('#content .line button');
+        await page.wait('document.querySelector("dialog").open');
+        if(actor==='Elena') {
+          await page.click('dialog button.danger');
+          await enterReason('Lost device');
+          await page.click('dialog button.primary');
+          await page.wait("document.querySelector('#feedback').textContent.includes('sessions revoked')");
+        } else {
+          assert(await page.evaluate("!document.querySelector('dialog button.danger')"));
+          await page.click('#close');
+        }
+      }
+      await capture('limited-'+actor);
+    }
+    await asUser('Andrei');
+    await page.navigate(origin+'/admin/?fixture=global#minecraft');
+    await page.wait("location.search==='?fixture=global' && document.querySelector('#updated.live') && !!document.querySelector('#content .actions button')");
+    assert(await page.evaluate("!document.querySelector('#content pre, #content .danger')"));
+    await page.evaluate('location.hash="staff"');
+    await page.wait("!!document.querySelector('.staff-picker')");
+    await asUser('Sofia');
+    await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+    await page.wait("document.querySelector('#dashboard').hidden && !document.querySelector('.staff-picker')");
+    await asUser('Riley');
+    await page.navigate(origin+'/admin/');
+    await page.wait('document.getElementById("gate").textContent.includes("Admins only")');
+    await asUser('Alex');
+    await page.navigate(origin+'/forum/thread/?id=1');
+    await page.wait("!!document.querySelector('.admin-tools a[href=\"/admin/#forum\"]')");
+    assert(await page.evaluate("!document.querySelector('.post-tools button')"));
+    await asUser('Elena');
+    await page.navigate(origin+'/archive/');
+    await page.wait("document.querySelector('#arStatRole')?.textContent==='Viewer'");
+    await asUser('Stefan');
+    await page.navigate(origin+'/archive/');
+    await page.wait("document.querySelector('#arStatRole')?.textContent==='Uploader'");
+    console.log('PASS scoped dashboards, role changes, staff guide, forum redirect and archive access flags');
     const member=await fetch(origin+'/__dev/login/Mira',{redirect:'manual'});
     await page.call('Network.setCookie',{url:origin,name,value:member.headers.get('set-cookie').split(';')[0].split('=')[1],path:'/',httpOnly:true});
     await page.navigate(origin+'/admin/');

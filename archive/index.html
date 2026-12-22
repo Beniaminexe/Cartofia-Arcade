@@ -195,8 +195,8 @@
     var OIDC_USERINFO_URL = "/application/o/userinfo/";   // legacy-token path only
     var NOT_FOUND_URL     = "/404.html";
 
-    var ARCHIVE_VIEW_GROUPS   = ["archive_view", "archive_upload", "archive_admin"];
-    var ARCHIVE_UPLOAD_GROUPS = ["archive_upload", "archive_admin"];
+    var ARCHIVE_VIEW_GROUPS   = ["archive_view", "archive_upload"];
+    var ARCHIVE_UPLOAD_GROUPS = ["archive_upload"];
 
     /* Guests and signed-in accounts without an archive group both get the
        neutral 404, so the archive stays invisible (owner's Mar 2026 choice).
@@ -467,8 +467,8 @@
       }
 
       var groups = state.user.groups || [];
-      state.canView = hasAnyGroup(groups, ARCHIVE_VIEW_GROUPS);
-      state.canUpload = hasAnyGroup(groups, ARCHIVE_UPLOAD_GROUPS);
+      state.canView = state.user.canView ?? hasAnyGroup(groups, ARCHIVE_VIEW_GROUPS);
+      state.canUpload = state.user.canUpload ?? hasAnyGroup(groups, ARCHIVE_UPLOAD_GROUPS);
 
       if (!state.canView) {
         if (SHOW_NO_ACCESS_PANEL) showNoAccess(); else redirectNotFound();
@@ -477,7 +477,7 @@
 
       refs.archiveContent.classList.remove("hidden");
       document.body.classList.remove("hidden");
-      refs.statRole.textContent = groups.indexOf("archive_admin") !== -1 ? "Admin" : (state.canUpload ? "Uploader" : "Viewer");
+      refs.statRole.textContent = state.canUpload ? "Uploader" : "Viewer";
 
       if (state.canUpload) {
         refs.uploadSection.classList.remove("hidden");
@@ -507,6 +507,8 @@
             username: me.user.username || "",
             email: me.user.email || "",
             groups: me.user.groups || [],
+            canView: me.user.can_view_archive,
+            canUpload: me.user.can_upload_archive,
           });
           return;
         }

@@ -173,7 +173,7 @@
         <div class="my-server-actions">
           <button id="myServerStart"  class="btn btn-coral" type="button">Start</button>
           <button id="myServerStop"   class="btn btn-ghost" type="button">Stop</button>
-          <button id="myServerDelete" class="btn btn-danger-soft mc-danger" type="button">Delete</button>
+          <a id="myServerManage" class="btn btn-ghost hidden" href="/admin/#minecraft">Manage worlds</a>
         </div>
         <div class="my-server-note" id="myServerFeedback" role="status"></div>
       </div>
@@ -692,7 +692,7 @@
     })();
 
     /* ----------------------------------------------------------
-       MY SERVER panel — list / create / start / stop / delete
+       MY SERVER panel — list / create / start / stop
     ---------------------------------------------------------- */
     (function () {
       var section       = document.getElementById("myServerSection");
@@ -709,7 +709,7 @@
       var lastEl        = document.getElementById("myServerLastActive");
       var startBtn      = document.getElementById("myServerStart");
       var stopBtn       = document.getElementById("myServerStop");
-      var delBtn        = document.getElementById("myServerDelete");
+      var manageWorlds  = document.getElementById("myServerManage");
       var feedback      = document.getElementById("myServerFeedback");
       var lastError     = null;
 
@@ -782,8 +782,7 @@
         lastEl.textContent     = relative(s.last_active_at);
         startBtn.disabled      = s.running === true;
         stopBtn.disabled       = s.running !== true;
-        delBtn.disabled        = !data.can_delete;
-        delBtn.title = data.can_delete ? "" : "World deletion is paused for maintenance";
+        manageWorlds.classList.toggle("hidden", !data.manage_worlds);
         if (lastError) {
           setFeedbackCallout(feedback, lastError);
         } else if (s.running !== true && s.running !== false && !feedback.textContent) {
@@ -803,13 +802,6 @@
             headers: (token() ? { "Authorization": "Bearer " + token() } : {})
           });
           var data = await r.json().catch(function () { return {}; });
-          if (method === "DELETE" && r.status === 409 && data.pending === true) {
-            lastError = { tone: "warn", icon: "warn", title: "Your world is still saving",
-              body: "Refresh this page, then retry Delete once the world shows Offline." };
-            setFeedbackCallout(feedback, lastError);
-            await fetchState();
-            return;
-          }
           if (!r.ok) { var err = new Error(data.error || ("HTTP " + r.status)); err.status = r.status; throw err; }
           var message = r.status === 202
             ? await waitForMinecraftStop(data.status_url || "", token() ? { "Authorization": "Bearer " + token() } : {},
@@ -847,11 +839,6 @@
 
       startBtn.addEventListener("click", function () { call("/api/minecraft/servers/me/start", "POST"); });
       stopBtn.addEventListener("click",  function () { call("/api/minecraft/servers/me/stop",  "POST"); });
-      delBtn.addEventListener("click", function () {
-        if (!confirm("Delete your server? Your world will be archived on the host but removed from DNS and auto-start.")) return;
-        call("/api/minecraft/servers/me", "DELETE");
-      });
-
       fetchState();
     })();
 
