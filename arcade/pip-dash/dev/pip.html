@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#7ec8f0"><canvas id="c" width="1500" height="1000"></canvas><script src="../pip.js"></script><script>
+var c=document.getElementById("c").getContext("2d");function P(o){return Object.assign({t:.3,phase:0,vy:0,wind:1},o)}
+c.scale(2,2);c.fillStyle="#6b4";
+function row(y){c.fillStyle="#5a9e3c";c.fillRect(0,y,750,8)}
+row(120);for(var i=0;i<8;i++)PipArt.draw(c,60+i*90,120,P({mode:"run",phase:i/8,t:i*.04}));
+row(250);["idle","jump","double","fall","hit","cheer","dizzy","ride"].forEach(function(m,i){var o=P({mode:m,vy:m=="jump"?500:m=="fall"?-500:0,spin:m=="double"?.8:0,wind:m=="idle"?.35:1,t:.3});if(m=="ride")PipArt.chute(c,60+i*90,250,.2);PipArt.draw(c,60+i*90,m=="jump"||m=="fall"||m=="double"?230:250,o)});
+row(380);["idle","run","jump","fall","cheer"].forEach(function(m,i){PipArt.draw(c,60+i*90,380,P({mode:m,hat:1,phase:.2,vy:m=="jump"?500:m=="fall"?-500:0,blink:i==0}))});
+c.save();c.translate(560,470);c.scale(2.4,2.4);PipArt.draw(c,0,0,P({mode:"run",phase:.02}));c.restore();
+</script>

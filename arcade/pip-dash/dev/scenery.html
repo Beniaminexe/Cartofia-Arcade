@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#222"><script src="../pip.js"></script><script src="../props.js"></script><script src="../scenery.js"></script><script>
+var q=new URLSearchParams(location.search),zone=+q.get("z")||0,lap=+q.get("l")||0,x=+q.get("x")||0,xm=q.has("xmas"),W=innerWidth,H=innerHeight,asp=W/H,vw=Math.max(600,540*asp),s=W/vw,vh=H/s,up=vh*(asp<1?.775:.80),down=vh-up;
+var cv=document.createElement("canvas");cv.width=W;cv.height=H;document.body.append(cv);var c=cv.getContext("2d");
+var j=PipScenery.jobs(zone,lap,{w:vw,up:up,down:down,scale:s},xm);var t=performance.now();j.list.forEach(f=>f());console.log("bake ms",Math.round(performance.now()-t));
+c.scale(s,s);c.translate(0,up);var o=j.out;if(o.sky)c.drawImage(o.sky.cv,0,-o.sky.up,vw,o.sky.h);
+o.strips.forEach(r=>{for(var k=-((x*r.k)%r.w);k<vw;k+=r.w)c.drawImage(r.cv,k,-r.up,r.w,r.h)});
+var g=o.ground;for(var k=-(x%g.w);k<vw;k+=g.w)c.drawImage(g.cv,k,-g.up,g.w,g.h);
+var sp=PipProps.bake(s);function put(n,X,Y){c.save();c.translate(X,Y||0);PipProps.put(c,sp[n][0]);c.restore()}
+var set=[["rake","mound","thistle"],["bucket","bales","chicken"],["cat","bookpile","yarn"],["toaster","forks","pan"]][zone];set.forEach((n,i)=>put(n,vw*(.42+i*.22)));put(["crow","lantern","wasp","peeler"][zone],vw*.8,-150);
+PipArt.draw(c,vw*.18,0,{mode:"run",phase:.02,t:.2,hat:xm});
+</script>

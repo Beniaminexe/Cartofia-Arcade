@@ -6,7 +6,7 @@
   const titles = { rummy: 'Spud Rummy', cartopoly: 'Cartopoly', ludo: 'Ludo', blackjack: 'Blackjack' };
   const pages = { '': 'Home', 'admin/online': 'Who’s online', 'u': 'Profile',
     'account/profile': 'Edit profile', 'forum/thread': 'Forum thread', 'minecraft/console': 'Minecraft console',
-    'arcade/rummy': 'Spud Rummy', 'arcade/zuma': 'Zuma Temple', 'arcade/mahjong': 'Mahjong Solitaire' };
+    'arcade/rummy': 'Spud Rummy', 'arcade/zuma': 'Zuma Temple', 'arcade/mahjong': 'Mahjong Solitaire', 'arcade/pip-dash': 'Pip Dash' };
 
   function node(tag, text, className) {
     const el = document.createElement(tag);
