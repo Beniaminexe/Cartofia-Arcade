@@ -158,6 +158,12 @@
       .gx .gx-screen { width:fit-content; max-width:100%; }
       .gx canvas#g { max-height:calc(100svh - 28px); width:auto; aspect-ratio:13/11; margin:0 auto; display:block; }
     }
+    /* The bomb button goes beside the board, or it would sit on player 2's corner.
+       In full screen the frame is as wide as the phone, so it is beside it already. */
+    @media (orientation: landscape) and (max-height: 520px) and (min-aspect-ratio: 17/10) {
+      body:not(.pseudo-fs) .board-panel:not(:fullscreen) .board-frame { overflow:visible; }
+      body:not(.pseudo-fs) .board-panel:not(:fullscreen) .overlay-bomb-btn { right:-104px; }
+    }
 
     /* Full-screen "please rotate to landscape" wall on narrow portrait
        screens. The game is tuned for landscape play; portrait squeezes the
@@ -423,7 +429,7 @@
               <button id="bomb" class="btn btn-coral touch-bomb" type="button">Place Bomb</button>
             </section>
 
-            <p id="control-note" class="game-note">Singleplayer: WASD/Arrows + Space/Enter. Online: create/join room, mark Ready, host is P1, guest is P2. Powerups: +Bomb, +Range, +Speed, +Shield.</p>
+            <p id="control-note" class="game-note">Singleplayer: WASD/Arrows + Space/Enter. Online: create or join a room and mark Ready. Same keys for both players; the host is P1, the guest is P2. Powerups: +Bomb, +Range, +Speed, +Shield.</p>
 
           </aside>
         </div>
@@ -779,7 +785,7 @@
     if (gameMode === "single") {
       return "Singleplayer: WASD or Arrow keys to move, Space/Enter to place bomb. Powerups: +Bomb, +Range, +Speed, +Shield.";
     }
-    return "Online multiplayer: set room + optional password, choose a player name, then both players mark Ready in the lobby. Host controls P1 with WASD + Space, guest controls P2 with Arrow keys + Enter.";
+    return "Online multiplayer: set room + optional password, choose a player name, then both players mark Ready in the lobby. Both players move with WASD or Arrows and bomb with Space or Enter. The host is P1, the guest is P2.";
   }
 
   function modeStartText() {
@@ -1316,6 +1322,7 @@
       setNetStatus(reasonText, "warn");
     }
     endJoystickGesture();
+    guestHeld.clear();
     syncModeButtons();
   }
 
@@ -1497,6 +1504,13 @@
         return;
       }
 
+      if (msgData.type === "room_closed") {
+        closeOnlineSocket("Room closed");
+        reset();
+        msg("The host left, so the room is closed. Create or join another room to keep playing.");
+        return;
+      }
+
       if (msgData.type === "heartbeat_ack") {
         return;
       }
@@ -1595,7 +1609,7 @@
       : [
         { x: W - 2, y: 1 },
         { x: 1, y: H - 2 },
-        { x: W - 2, y: H - 4 }
+        { x: 6, y: 5 }   // the middle, as far from both players as it gets
       ];
     const enemySpawns = [];
     const playerSpawns = gameMode === "multi" ? [p1Spawn, p2Spawn] : [p1Spawn];
@@ -1607,7 +1621,7 @@
       }
       for (let i = 0; i < playerSpawns.length; i += 1) {
         const sp = playerSpawns[i];
-        if (Math.abs(sp.x - x1) <= 1 && Math.abs(sp.y - y1) <= 1) {
+        if (Math.abs(sp.x - x1) + Math.abs(sp.y - y1) <= 6) {
           return true;
         }
       }
@@ -2631,8 +2645,12 @@
     setDir(p, d, false);
   }
 
+  // Directions player 2 is holding: the host has to hear about every release.
+  const guestHeld = new Set();
+
   function movePress(d) {
     if (isOnlineGuest()) {
+      guestHeld.add(d);
       sendGuestAction({ type: "input", kind: "input", key: d, pressed: true });
       return;
     }
@@ -2643,6 +2661,7 @@
 
   function moveRelease(d) {
     if (isOnlineGuest()) {
+      guestHeld.delete(d);
       sendGuestAction({ type: "input", kind: "input", key: d, pressed: false });
       return;
     }
@@ -2750,54 +2769,39 @@
     reset();
   }
 
+  // Everyone has their own keyboard, so WASD and arrows both move you, and
+  // Space and Enter both drop a bomb, whichever player you are.
+  const MOVE_KEYS = { w: "u", arrowup: "u", s: "d", arrowdown: "d", a: "l", arrowleft: "l", d: "r", arrowright: "r" };
+
+  function canPlay() {
+    return gameMode === "single" || isOnlineHost() || isOnlineGuest();
+  }
+
   document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) { return; }
+    const field = e.target && e.target.closest ? e.target.closest("input, select, textarea, dialog, [role=dialog]") : null;
+    if (field) { return; }
     const q = e.key.toLowerCase();
-    const p1 = players[0];
-    const p2 = players[1];
+    const dir = Object.prototype.hasOwnProperty.call(MOVE_KEYS, q) ? MOVE_KEYS[q] : null;
 
-    if (gameMode === "single") {
-      if (p1 && (q === "w" || q === "a" || q === "s" || q === "d" || q === "arrowup" || q === "arrowdown" || q === "arrowleft" || q === "arrowright")) {
-        e.preventDefault();
-        if (q === "w" || q === "arrowup") { press(p1, "u"); return; }
-        if (q === "s" || q === "arrowdown") { press(p1, "d"); return; }
-        if (q === "a" || q === "arrowleft") { press(p1, "l"); return; }
-        if (q === "d" || q === "arrowright") { press(p1, "r"); return; }
-      }
-      if ((q === " " || q === "enter") && p1) {
-        e.preventDefault();
-        placeBomb(p1);
-        return;
-      }
-    } else {
-      if (isOnlineHost() && p1 && (q === "w" || q === "a" || q === "s" || q === "d")) {
-        e.preventDefault();
-        if (q === "w") { press(p1, "u"); return; }
-        if (q === "s") { press(p1, "d"); return; }
-        if (q === "a") { press(p1, "l"); return; }
-        if (q === "d") { press(p1, "r"); return; }
-      }
+    if (dir && canPlay()) {
+      e.preventDefault();
+      movePress(dir);
+      return;
+    }
 
-      if (isOnlineGuest() && (q === "arrowup" || q === "arrowdown" || q === "arrowleft" || q === "arrowright")) {
-        e.preventDefault();
-        if (q === "arrowup") { sendGuestAction({ type: "input", kind: "input", key: "u", pressed: true }); return; }
-        if (q === "arrowdown") { sendGuestAction({ type: "input", kind: "input", key: "d", pressed: true }); return; }
-        if (q === "arrowleft") { sendGuestAction({ type: "input", kind: "input", key: "l", pressed: true }); return; }
-        if (q === "arrowright") { sendGuestAction({ type: "input", kind: "input", key: "r", pressed: true }); return; }
+    if ((q === " " || q === "enter") && canPlay()) {
+      // before a round, Space and Enter still work the buttons
+      const control = e.target && e.target.closest ? e.target.closest("button, a, [role=button]") : null;
+      if (control && !run) { return; }
+      e.preventDefault();
+      if (e.repeat) { return; }
+      if (isOnlineGuest()) {
+        sendGuestAction({ type: "bomb", kind: "bomb" });
+      } else if (players[0]) {
+        placeBomb(players[0]);
       }
-
-      if (q === " " && isOnlineHost() && p1) {
-        e.preventDefault();
-        placeBomb(p1);
-        return;
-      }
-
-      if (q === "enter") {
-        e.preventDefault();
-        if (isOnlineGuest()) {
-          sendGuestAction({ type: "bomb", kind: "bomb" });
-        }
-        return;
-      }
+      return;
     }
 
     if (q === "p") {
@@ -2808,34 +2812,14 @@
 
   document.addEventListener("keyup", (e) => {
     const q = e.key.toLowerCase();
-    const p1 = players[0];
-    const p2 = players[1];
-
-    if (gameMode === "single") {
-      if (p1) {
-        if (q === "w" || q === "arrowup") { release(p1, "u"); return; }
-        if (q === "s" || q === "arrowdown") { release(p1, "d"); return; }
-        if (q === "a" || q === "arrowleft") { release(p1, "l"); return; }
-        if (q === "d" || q === "arrowright") { release(p1, "r"); return; }
-      }
-    } else {
-      if (isOnlineHost() && p1) {
-        if (q === "w") { release(p1, "u"); return; }
-        if (q === "s") { release(p1, "d"); return; }
-        if (q === "a") { release(p1, "l"); return; }
-        if (q === "d") { release(p1, "r"); return; }
-      }
-      if (isOnlineGuest()) {
-        if (q === "arrowup") { sendGuestAction({ type: "input", kind: "input", key: "u", pressed: false }); return; }
-        if (q === "arrowdown") { sendGuestAction({ type: "input", kind: "input", key: "d", pressed: false }); return; }
-        if (q === "arrowleft") { sendGuestAction({ type: "input", kind: "input", key: "l", pressed: false }); return; }
-        if (q === "arrowright") { sendGuestAction({ type: "input", kind: "input", key: "r", pressed: false }); return; }
-      }
+    if (Object.prototype.hasOwnProperty.call(MOVE_KEYS, q) && canPlay()) {
+      moveRelease(MOVE_KEYS[q]);
     }
   });
 
   window.addEventListener("blur", () => {
     endJoystickGesture();
+    Array.from(guestHeld).forEach(moveRelease);
     for (let i = 0; i < players.length; i += 1) {
       clearPlayerInput(players[i]);
     }
