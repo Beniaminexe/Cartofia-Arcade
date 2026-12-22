@@ -96,6 +96,14 @@ with TemporaryDirectory() as tmp:
         return {"pair":"pending SkyFox", "collect":"linked e12a31a0-9461-4ae2-9c51-bd0938ce5752 1750000000000 SkyFox",
                 "verify":"verified", "sync":"synced", "kick":"kicked"}.get(fields[0])
     minecraft_links.send=player_bridge
+    import minecraft_directory
+    def operator_list(server,player,change):
+        if change:
+            return {"error":"Read-only preview"},409
+        return {"name":player["name"],"worlds":[dict(world=key,enabled=i==0,native=i==0,managed=False,
+            conflict=False,stale=False,revision="native" if i==0 else "none")
+            for i,key in enumerate(["main","hub","public","personal-mira","personal-alex"])]},200
+    minecraft_directory.operators=operator_list
     import minecraft_monitor
     minecraft_monitor.main_access=lambda *args: ({"visitors":"spectator","grants":{"mira":"survival","andrei":"adventure"}},200)
     real_games=api.game_rooms

@@ -785,6 +785,33 @@
         return action==='stop'?waitForStop(data):nice(action)+' confirmed for '+target+'.';
       },destroy?target:'',destroy),destroy?'danger':'');
   }
+  async function operatorAccess(player) {
+    const epochAtOpen=epoch;
+    const path='minecraft/operators/'+encodeURIComponent(player.operator_ref);
+    const current=await api(path);
+    if (epochAtOpen!==epoch||!allowed('owner')) return;
+    if (current.name!==player.minecraft) throw Error('Minecraft registration changed. Refresh the directory.');
+    const name=current.name;
+    function worldRow(w) {
+      const title=w.world.startsWith('personal-')?'Personal · '+w.world.slice(9):nice(w.world);
+      const label=w.stale?'Registration changed':w.conflict?'Name conflict':
+        w.enabled?(w.native?'Operator':'OP on join'):w.native?'Removal pending':'Player';
+      const op=w.enabled?'revoke':'grant';
+      const verb=w.enabled?'Remove OP':'Grant OP';
+      const text=w.enabled?'Remove operator access for '+name+' on '+title+'? This applies when the world is running.':
+        'Grant '+name+' full Minecraft operator permissions on '+title+'? This includes destructive commands and the ability to make other players operators. Applies while this registered player is in that world.';
+      const apply=()=>confirmAction(verb+' · '+title,text,async reason=>{
+        const result=await api(path,'POST',{action:op,world:w.world,revision:w.revision,confirm:name,reason});
+        if (!result.saved) throw Error('Change not confirmed. Reload access.');
+        return name+' · '+title+' · '+(w.enabled?'Removal saved. Paper applies it when running.':'OP saved. Applies on a verified session in this world.');
+      },name,true);
+      return line(div('mc-owner',strong(title),small(label)),
+        !w.enabled&&player.restriction?small('Restriction active'):!w.enabled&&w.conflict?small('Check operator list'):
+          btn(verb,apply,w.enabled?'mc-ban':''));
+    }
+    dialog('Operator access · '+name,div('notice','Owner only · OP gives full command access in the selected world. It does not grant website or Authentik permissions.'),
+      div('mc-op-list',...current.worlds.map(worldRow)));
+  }
   function playerDirectory() {
     const search=input('Search players');
     search.setAttribute('aria-label','Search by Minecraft or Cartofia name');
@@ -797,6 +824,7 @@
       const id=player.key, nick=player.minecraft, options=player.options;
       const buttons=div('actions');
       if (id) buttons.append(btn('History',()=>playerCases(id)));
+      if (allowed('owner')&&player.operator_ref) buttons.append(btn('OP access',()=>operatorAccess(player),'mc-op'));
       const entry={username:id,standalone:!player.username,minecraft:nick,options};
       for (const action of options.minecraft?.actions||[]) {
         buttons.append(btn(actionName[action],()=>newCase(entry,action),action==='ban'?'mc-ban':''));
