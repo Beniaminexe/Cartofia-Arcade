@@ -16,3 +16,16 @@
 #safetyStatus{color:#d3c4ff}
 #safetyStatus:empty{display:none}
 @media(max-width:590px){#safety form>*{width:100%}}
+
+#ownSessions{padding:12px clamp(16px,3vw,22px);border-top:1px solid #ffffff1f;overflow-wrap:anywhere}
+#ownSessions summary{cursor:pointer;padding:5px 0;font-weight:700;color:#ccb9ff}
+#personalDevices{max-height:24rem;overflow:auto;scrollbar-width:thin}
+#personalDevices article{border-top:1px solid #ffffff1f;padding:14px 0;margin-top:10px}
+#personalDevices strong,#personalDevices small{display:block}
+#personalDevices small{opacity:.8;margin:4px 0;font-size:.9rem}
+#personalDevices b{display:block;color:#77e2c5;font-size:.85rem;margin-bottom:5px}
+#personalDevices button{margin:8px 0 0;max-width:100%;box-sizing:border-box}
+#personalDevices article>div{display:flex;flex-wrap:wrap;gap:6px}
+#personalDevices article>div p{flex-basis:100%}
+#personalDevices p{margin:8px 0 0}
+#deviceStatus:empty{display:none}

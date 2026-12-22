@@ -16,8 +16,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Cartofia">
-  <link rel="stylesheet" href="/account/safety.css?v=1">
-  <script defer src="/account/safety.js?v=1"></script>
+  <link rel="stylesheet" href="/account/safety.css?v=2">
+  <script defer src="/account/safety.js?v=2"></script>
 </head>
 <body class="pf pf-account">
 
@@ -266,6 +266,12 @@
               </div>
               <a class="btn btn-ghost btn-sm" href="https://accounts.cartofia.com/if/user/" target="_blank" rel="noopener noreferrer">Open settings ↗</a>
             </div>
+            <details id="ownSessions">
+              <summary>Cartofia browser sessions</summary>
+              <p class="setting-desc">Sign out other browsers here. Use Open settings above to manage Authentik sign-ins.</p>
+              <div id="personalDevices"></div>
+              <p id="deviceStatus" class="setting-desc" role="status"></p>
+            </details>
             <div class="setting-row ac-signout-row">
               <span class="setting-icon" aria-hidden="true">🚪</span>
               <div>

@@ -46,6 +46,13 @@ with TemporaryDirectory() as tmp:
             claims = dict(sub=uid, preferred_username=name.lower(),name=name,groups=["member"])
             _ensure_profile(db,uid,claims)
             _write_session(db,_session_row_from_tokens({"expires_in":3600}, claims),"sandbox","127.0.0.1")
+            if name == "Mira":
+                for agent, minutes in [("Mozilla/5.0 (iPhone) Version/18 Mobile Safari/604.1",7),
+                                       ("Mozilla/5.0 (Windows) Chrome/130.0 Edg/130.0",165)]:
+                    row = _session_row_from_tokens({"expires_in":3600}, claims)
+                    row.update(created_at=stamp(minutes+1300),last_used_at=stamp(minutes))
+                    _write_session(db,row,agent,"127.0.0.1")
+                db.execute("DELETE FROM sessions WHERE user_id=? AND user_agent='sandbox'", (uid,))
             db.execute("UPDATE profiles SET created_at=?,groups_json=?,last_seen_at=? WHERE user_id=?",
                        (stamp(1440*(i+1)), json.dumps(["member", *roles.get(name.lower(), [])]), stamp(i*12+1), uid))
             for game,n in zip(["chess","snake","blackjack","zuma","mahjong","brick-blitz"],[32,26,20,14,7,6]):

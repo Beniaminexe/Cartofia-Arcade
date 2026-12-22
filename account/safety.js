@@ -14,8 +14,8 @@
     return el;
   };
   let serial=0;
-  async function api(body) {
-    const res=await fetch('/api/safety/me',{method:body?'POST':'GET',cache:'no-store',
+  async function api(body, path='me') {
+    const res=await fetch('/api/safety/'+path,{method:body?'POST':'GET',cache:'no-store',
       headers:body?{'Content-Type':'application/json','X-Cartofia-Safety':'1'}:{},
       body:body?JSON.stringify(body):undefined});
     const json=await res.json();
@@ -91,6 +91,68 @@
     if(document.hidden){serial++;list.replaceChildren();}
     else refresh();
   });
+  const sessions=document.getElementById('ownSessions');
+  const devices=document.getElementById('personalDevices');
+  const message=document.getElementById('deviceStatus');
+  const date=t=>new Date(t).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'});
+  let requestId=0;
+  function deviceCard(d){
+    const card=node('article');
+    card.append(node('strong',d.device),node('small','Last used '+date(d.last_used)),
+      node('small','Signed in '+date(d.created)),node('small','Expires '+date(d.expires)));
+    if(d.current){
+      card.prepend(node('b','This browser'));
+      return card;
+    }
+    const end=node('button','Sign out');
+    end.className='btn btn-ghost btn-sm';
+    end.type='button';
+    end.setAttribute('aria-label','Sign out '+d.device+' last used '+date(d.last_used));
+    end.onclick=()=>{
+      const confirm=node('div');
+      const yes=node('button','Sign out session'), back=node('button','Cancel');
+      yes.className='btn btn-danger-soft btn-sm';
+      back.className='btn btn-ghost btn-sm';
+      confirm.append(node('p','Close this session and any games using it?'),yes,back);
+      back.onclick=()=>{confirm.replaceWith(end);end.focus();};
+      yes.onclick=async()=>{
+        const v=requestId;
+        yes.disabled=back.disabled=true;
+        try{
+          await api({ref:d.ref},'sessions');
+          if(v!==requestId)return;
+          message.textContent='Session signed out.';
+          card.remove();
+        }catch(err){
+          if(v!==requestId)return;
+          message.textContent=err.message;
+          confirm.replaceWith(end);
+        }
+      };
+      end.replaceWith(confirm);
+      back.focus();
+    };
+    card.append(end);
+    return card;
+  }
+  async function loadDevices(){
+    const v=++requestId;
+    devices.replaceChildren();
+    message.textContent='';
+    if(!sessions.open || document.hidden)return;
+    message.textContent='Loading sessions…';
+    try{
+      const data=await api(null,'sessions');
+      if(requestId!==v)return;
+      devices.replaceChildren(...data.devices.map(deviceCard));
+      message.textContent='';
+    }catch(err){
+      if(requestId===v)message.textContent=err.message;
+    }
+  }
+  sessions.addEventListener('toggle',loadDevices);
+  document.addEventListener('visibilitychange',loadDevices);
+  addEventListener('pagehide',()=>{sessions.open=false;requestId++;devices.replaceChildren();});
   const dash=document.getElementById('dashView');
   const ready=new MutationObserver(start);
   function start() {

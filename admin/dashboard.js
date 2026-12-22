@@ -2,6 +2,8 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const paths = {
+    phone:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M10 18h4',
+    session:'M4 3h16a1 1 0 0 1 1 1v11H3V4a1 1 0 0 1 1-1z M2 18h20v1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z',
     moderation:'M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6z M12 7v6m0 3v1',
     overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
     visitors:'M2 12h5l3-9 4 18 3-9h5',
@@ -161,6 +163,7 @@
     $('dialogTitle').textContent = title;
     $('detail').replaceChildren(...items);
     document.querySelector('dialog').showModal();
+    document.querySelector('dialog').scrollTop=0;
   }
   function confirmAction(title,description,fn,required='',explain=false) {
     const reason = input('Why is this action needed?');
@@ -435,18 +438,46 @@
     root.replaceChildren(top,panel(data.player?'Player history':'Case history',div('',filters,list),scope));
   }
 
+  function sessionPanel(key, devices) {
+    const end = d => {
+      const title=d?'Sign out session':'Sign out all sessions';
+      const target=d?d.device+' (last used '+date(d.last_used)+')':'every Cartofia browser session';
+      confirmAction(title,'Sign @'+key+' out of '+target+'? This closes any games using '+
+        (d?'this session.':'these sessions.')+' They can sign in again through Authentik.',async reason=>{
+        const result=await api('users/'+encodeURIComponent(key)+(d?'/revoke-session':'/revoke'),
+          'POST',d?{reason,ref:d.ref}:{reason});
+        return (d?'Session signed out.':result.revoked+' sessions revoked.')+
+          (result.closed?' Game connections closed · '+result.closed:'');
+      },!d && devices.length>1?key:'',true);
+    };
+    const list=div('session-list');
+    for(const device of devices){
+      const title=device.device;
+      const signout=btn('Sign out',()=>end(device),'danger session-end');
+      signout.setAttribute('aria-label','Sign out '+title+' last used '+date(device.last_used));
+      list.append(div('session-entry',
+        div('session-marker',icon(/iPhone|iPad|Android/.test(title)?'phone':'session')),
+        div('session-description',strong(title),small('Last used '+date(device.last_used)),
+          small('Signed in '+date(device.created)),small('Expires '+date(device.expires))),signout));
+    }
+    if(!devices.length)list.append(empty('No unexpired Cartofia sessions.'));
+    if(devices.length>1)list.append(div('session-footer',btn('Sign out all sessions',()=>end(null),'danger end-all')));
+    return panel('Browser sessions · '+devices.length,list);
+  }
   async function inspect(key) {
     const v = epoch;
     const data = await api('users/'+encodeURIComponent(key));
     if (v!==epoch || document.hidden) return;
-    const revoke = btn('Revoke sessions',()=>confirmAction('Revoke sessions',
-      'Sign @'+key+' out of all Cartofia browser sessions? They can sign in again.',async reason=>{
-        const result = await api('users/'+encodeURIComponent(key)+'/revoke','POST',{reason});
-        return result.revoked+' sessions revoked.';
-      },'',true),'danger');
-    const actions = div('actions',link('View profile','/u/'+encodeURIComponent(key),'button'),allowed('moderation') && key!==auth.name && btn('Case history',()=>playerCases(key)),allowed('revoke') && !data.protected && data.sessions>0 && revoke);
-    dialog(data.name||key,small('@'+key+' · Joined '+date(data.joined)+' · '+data.sessions+' active sessions'),
-      el('p','copy',data.bio||''),actions,
+    const actions = div('actions',link('View profile','/u/'+encodeURIComponent(key),'button'),
+      allowed('moderation') && key!==auth.name && btn('Case history',()=>playerCases(key)));
+    const summary=div('session-description',
+      small('@'+key+' · Joined '+date(data.joined)),small('Last seen '+date(data.last_seen)),
+      data.bio && el('p','copy',data.bio));
+    const canManage=allowed('revoke') && !data.protected && Array.isArray(data.devices);
+    dialog(data.name||key,summary,actions,
+      canManage?sessionPanel(key,data.devices):div('staff-source',icon('session'),
+        div('',strong(data.sessions+' active '+(data.sessions===1?'session':'sessions')),
+          small(data.protected?'Protected account.':'Only user administrators can manage sessions.'))),
       panel('Games',div('',...data.games.length?data.games.map(x=>line(gameName(x.game),x.plays+' plays · '+x.wins+' wins'+(x.score!=null?' · Best '+x.score:''))):[empty('No games recorded.')])),
       panel('Achievements · '+data.achievements.length,div('',...data.achievements.map(a=>line(nice(a.achievement_id),small(date(a.unlocked_at)))))),
       panel('Recent activity',activity(data.activity)));
@@ -462,7 +493,7 @@
   function entry(key,r) {
     if (key==='audit') return auditEntry(r);
     if (key==='users') return line(person(r.display_name,'@'+r.username+' · '+r.visibility),
-      small(r.sessions+' active sessions'),small('Joined '+date(r.created_at)),btn('Inspect',()=>inspect(r.username)));
+      small(r.sessions+' active '+(r.sessions===1?'session':'sessions')),small('Joined '+date(r.created_at)),btn('Inspect',()=>inspect(r.username)));
     if (key==='archive') return line(div('',strong(r.name),small(r.uploaded_by+' · '+size(r.size_bytes)+' · '+date(r.uploaded_at))),
       div('actions',chip(r.hidden?'Hidden':'Visible',r.hidden),moderation({...r,kind:'file'},'hidden','Hide','Restore')));
     return line(div('',div('actions',strong(r.title),chip(nice(r.kind)),!!r.hidden && chip('Hidden',true),
@@ -480,11 +511,17 @@
       archive:'Search file or uploader',forum:'Search titles, replies or authors'}[key]);
     q.value = state.q;
     const form = el('form','toolbar',q,el('button','primary','Search'));
+    if (key==='users') {
+      const filter=select({all:'All accounts',active:'Signed in',multiple:'Multiple sessions',none:'No sessions'},
+        state.sessions||'all','Filter by browser sessions');
+      filter.onchange=()=>{state.sessions=filter.value;form.requestSubmit();};
+      form.insertBefore(filter,form.lastChild);
+    }
     const list = div(''), pages = div('line');
     let serial = 0;
     async function load(offset) {
       const token = ++serial;
-      const data = await api(key+'?'+new URLSearchParams({q:state.q,offset}));
+      const data = await api(key+'?'+new URLSearchParams({...state,offset}));
       if (v!==epoch || token!==serial) return;
       state.offset = offset;
       list.replaceChildren(...data.items.length?data.items.map(r=>entry(key,r)):[empty('No matching records.')]);

@@ -187,3 +187,18 @@ dialog::backdrop,#shade{background:#080617bb;backdrop-filter:blur(4px)}
   .case-search .toolbar input{flex-basis:100%}
   .panel:has(.case-tabs) .title{flex-wrap:wrap}
 }
+
+.session-description{display:grid;gap:3px;min-width:0}
+.session-entry{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:start;padding:16px 0;border-top:1px solid var(--line)}
+.session-entry:first-child{border-top:0;padding-top:0}
+.session-marker{display:grid;place-items:center;width:35px;height:35px;color:var(--mint);background:#63e6c511;border-radius:10px}
+.session-entry small{font-variant-numeric:tabular-nums;font-size:.84rem}
+.session-end{align-self:center}
+.session-footer{border-top:1px solid var(--line);padding-top:16px;display:flex;justify-content:flex-end}
+@media(max-width:530px){
+  .session-entry{grid-template-columns:auto minmax(0,1fr);gap:9px}
+  .session-end{grid-column:2;justify-self:start;padding:6px 12px}
+  .session-footer>*{width:100%}
+  .session-marker{width:27px;height:27px}
+  .session-marker svg{width:16px}
+}
