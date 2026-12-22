@@ -48,16 +48,19 @@
 
   function ell(c, x, y, rx, ry) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, TAU); c.fill(); }
 
-  /* one foot of the run cycle: phase 0..1 -> F (x, y lift, turn) */
+  /* One foot of the run cycle: phase 0..1 -> F (x, y lift, turn). Each foot is down
+     for less than half the cycle, so twice a cycle both are in the air: that is
+     what makes it a run and not a walk. */
+  var DOWN = 0.32;
   var F = { x: 0, y: 0, r: 0 };
   function foot(ph) {
     ph -= Math.floor(ph);
-    if (ph < 0.44) {                               // on the ground, sliding back
-      var t = ph / 0.44;
-      F.x = 48 - 98 * t; F.y = 0; F.r = -0.28 + 0.28 * Math.min(1, t * 4) + Math.max(0, t - 0.72) * 1.7;
+    if (ph < DOWN) {                               // on the ground, driving back
+      var t = ph / DOWN;
+      F.x = 50 - 112 * t; F.y = 0; F.r = -0.3 + 0.3 * Math.min(1, t * 4) + Math.max(0, t - 0.6) * 1.9;
     } else {                                       // kicks up behind, swings through
-      var s = (ph - 0.44) / 0.56, e = s * s * (3 - 2 * s);
-      F.x = -50 + 98 * e; F.y = -Math.sin(Math.PI * Math.pow(s, 0.8)) * 40; F.r = 0.48 + Math.sin(Math.min(1, s * 1.9) * Math.PI) * 0.9 - e * 0.76;
+      var s = (ph - DOWN) / (1 - DOWN), e = s * s * (3 - 2 * s);
+      F.x = -62 + 112 * e + Math.sin(Math.PI * s) * 10; F.y = -Math.sin(Math.PI * Math.pow(s, 0.72)) * 58; F.r = 0.76 + Math.sin(Math.min(1, s * 1.9) * Math.PI) * 0.85 - e * 1.06;
     }
   }
   function set(x, y, r) { F.x = x; F.y = y; F.r = r; }
@@ -117,9 +120,11 @@
       foot(ph); b1x = F.x; b1y = F.y; b1r = F.r;
       foot(ph + 0.5); f1x = F.x; f1y = F.y; f1r = F.r;
       var sw = Math.cos(ph * TAU);
-      bob = -Math.abs(Math.sin(ph * TAU + 0.35)) * 9; lean = 0.07 + 0.02 * Math.sin(ph * 2 * TAU);
-      LX = 50 + sw * 21; LY = 146 - Math.abs(sw) * 7; LR = -sw * 0.35;
-      RX = 230 - sw * 17; RY = 134 - (1 - sw) * 9; RR = sw * 0.3;
+      var half = (ph * 2) % 1, down = DOWN * 2;       // one step: foot down, then flight
+      bob = half < down ? Math.sin(Math.PI * half / down) * 6 : 0; lean = 0.17 + 0.03 * Math.sin(ph * 2 * TAU);
+      if (half > down) c.translate(0, -Math.sin(Math.PI * (half - down) / (1 - down)) * 22);
+      LX = 48 + sw * 34; LY = 140 - Math.abs(sw) * 4 - sw * 14; LR = -sw * 0.6;
+      RX = 230 - sw * 28; RY = 126 + sw * 16; RR = sw * 0.5;
     } else if (m === "jump" || m === "ride") {
       var tuck = m === "ride" ? 0.4 : 1;
       b1x = -34; b1y = -24 * tuck + 4 + (m === "ride" ? Math.sin(t * 6) * 4 : 0); b1r = 0.75 * tuck; f1x = 34; f1y = -30 * tuck; f1r = -0.32;

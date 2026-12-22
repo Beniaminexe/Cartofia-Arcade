@@ -20,7 +20,7 @@
 
   var K = {
     DT: DT, M: M,
-    V0: 300, V1: 600, VD: 1000,  // start speed, speed cap, ramp length (m)
+    V0: 400, V1: 690, VD: 800,   // start speed, speed cap, ramp length (m); arcade_stats.py checks results against these
     JUMP: 760, JUMP2: 690,       // take-off speeds
     G_RISE: 1900,                // rising, button held
     G_CUT: 6000,                 // rising, button released: quick stop
@@ -49,6 +49,8 @@
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
   function ramp(m) { return 1 - Math.exp(-Math.max(0, m) / K.VD); }
+  /* how hard the course is, 0..1; it grows more slowly than the speed */
+  function tough(m) { return 1 - Math.exp(-Math.max(0, m) / 1300); }
   function speedAt(m) { return K.V0 + (K.V1 - K.V0) * ramp(m); }
 
   /* zone index, lap and the metres where it starts and ends */
@@ -356,7 +358,7 @@
     while (this.nextX < this.x + K.AHEAD) this.layNext();
   };
   P.layNext = function () {
-    var x = this.nextX, m = x / M, v = speedAt(m), diff = ramp(m), self = this;
+    var x = this.nextX, m = x / M, v = speedAt(m), diff = tough(m), self = this;
     var z = zoneAt(m), edge = z.to * M, i;
     var rnd = function () { return self.rnd(); };
 
@@ -725,7 +727,7 @@
 
   var api = {
     K: K, HAZ: HAZ, ROLE: ROLE, ZONES: ZONES, MULT_AT: MULT_AT, PATTERNS: PATTERNS, CURVE: CURVE,
-    Run: Run, Builder: Builder, speedAt: speedAt, ramp: ramp, zoneAt: zoneAt, multFor: multFor,
+    Run: Run, Builder: Builder, speedAt: speedAt, ramp: ramp, tough: tough, zoneAt: zoneAt, multFor: multFor,
     boxes: boxes, swingAngle: swingAngle, pattern: function (id) { return BY_ID[id]; }
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
