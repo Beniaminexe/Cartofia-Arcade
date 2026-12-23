@@ -234,24 +234,26 @@
   /* Render avatar: uses <img> when a URL is available, initials text otherwise. */
   function setAvatarVisual(target, initials, avatarUrl) {
     if (!target) return;
-    /* Remove any previously injected avatar img */
-    var existingImg = target.querySelector("img.avatar-img");
-    if (existingImg) existingImg.remove();
-
-    target.style.backgroundImage = "";
-
-    if (avatarUrl) {
-      target.classList.add("has-image");
-      target.textContent = "";
-      var img = document.createElement("img");
-      img.className = "avatar-img";
-      img.src = String(avatarUrl);
-      img.alt = initials || "Avatar";
-      target.appendChild(img);
-      return;
-    }
+    if (avatarUrl && target.querySelector('img')?.getAttribute('src') === avatarUrl) return;
     target.classList.remove("has-image");
     target.textContent = initials || "CA";
+    if (!avatarUrl) return;
+    // Initials stay visible while the image is in flight, or if it fails.
+    const img = new Image();
+    img.className = "avatar-img";
+    img.alt = initials || "Avatar";
+    img.hidden = true;
+    img.style.display = "none";
+    img.onload = () => {
+      if (img.parentNode !== target) return;
+      target.classList.add("has-image");
+      img.hidden = false;
+      img.style.display = "";
+      target.replaceChildren(img);
+    };
+    img.onerror = () => img.remove();
+    target.appendChild(img);
+    img.src = avatarUrl;
   }
 
   function setExpanded(button, dropdown, expanded) {
@@ -259,34 +261,20 @@
     dropdown.classList.toggle("hidden", !expanded);
   }
 
-  async function fetchSession() {
-    /* Preferred path: ask the backend who we are via the session cookie.
-       No token round-trip, works even if localStorage is empty. */
+  // One request per document. Only its result can enable cookie-session UI.
+  async function readSession() {
     try {
-      var meResp = await fetch("/api/auth/me", { credentials: "include" });
-      if (meResp.ok) {
-        var meData = await meResp.json();
-        if (meData && meData.authenticated && meData.user) {
-          return {
-            authenticated: true,
-            user: {
-              username: meData.user.username || meData.user.user_id || "",
-              email:    meData.user.email || "",
-              groups:   meData.user.groups || [],
-              is_admin: meData.user.is_admin === true,
-            },
-          };
-        }
-        /* /api/auth/me returned {authenticated:false} — user has no cookie
-           session. Fall through to legacy Bearer flow for backward compat. */
-      }
-    } catch (_e) {
-      /* network error — fall through to legacy flow */
-    }
+      const response = await fetch("/api/auth/me", {credentials: "include", cache: "no-store"});
+      if (response.status === 401) return {authenticated: false};
+      if (!response.ok) return null;
+      const me = await response.json();
+      if (me?.authenticated === false || (me?.authenticated === true && me.user)) return me;
+    } catch (_) {}
+    return null;
+  }
 
+  async function legacySession(token) {
     try {
-      var token = getStoredToken("oidc_access_token");
-      if (!token) return { authenticated: false };
       var headers = { "Authorization": "Bearer " + token };
       var response = await fetch(OIDC_USERINFO_URL, {
         credentials: "include",
@@ -347,24 +335,129 @@
     }
   }
 
-  var sessionPromise = null;
-  function fetchSessionBundle() {
-    if (!sessionPromise) {
-      sessionPromise = (async function () {
-        var session = await fetchSession();
-        if (!session || !session.authenticated || !session.user) {
-          return { authenticated: false };
-        }
-        /* fetchProfile() returns { profile: {...}, showcases, stats, activity } */
-        var data = await fetchProfile();
-        if (data && data.profile) {
-          session.user.avatar_url   = data.profile.avatar_url   || "";
-          session.user.display_name = data.profile.display_name || session.user.username;
-        }
-        return session;
-      })();
+  const previewKey = 'cartofia:avatar:v1';
+  const invalidationKey = 'cartofia:account-reset';
+  let invalidated = false;
+  let verified = null;
+  const session = readSession();
+  window.__cartofiaSignedIn = session.then(me => !!me?.authenticated);
+
+  // Display-only, tab-local hint. Never persist the session, identity or permissions.
+  function clearPreview() {
+    try { sessionStorage.removeItem(previewKey); } catch (_) {}
+  }
+  function rememberPreview(user) {
+    try {
+      const initials = initialsFrom(user.display_name || user.username);
+      const avatar = user.avatar_url || '';
+      sessionStorage.setItem(previewKey, JSON.stringify({
+        initials, avatar, time: Date.now(), version: localStorage.getItem(invalidationKey)
+      }));
+    } catch (_) { clearPreview(); }
+  }
+  function preview(button) {
+    if (invalidated) return;
+    try {
+      const hint = JSON.parse(sessionStorage.getItem(previewKey));
+      const age = Date.now() - hint?.time;
+      if (!hint || hint.version !== localStorage.getItem(invalidationKey) ||
+          !(age >= 0 && age < 300000) || !/^[^\r\n]{1,4}$/u.test(hint.initials) ||
+          (hint.avatar && !/^\/media\/profiles\/avatars\/[\w.-]+$/.test(hint.avatar))) {
+        clearPreview();
+        return;
+      }
+      setAvatarVisual(button, hint.initials, hint.avatar);
+    } catch (_) { clearPreview(); }
+  }
+
+  // Static pages parse their header before the rest of the document. Apply
+  // the hint then, even if a game or a third-party script delays DOM ready.
+  function findButton() {
+    const button = document.querySelector('[data-account-toggle]');
+    if (!button) return false;
+    button.setAttribute('aria-label', 'Account');
+    preview(button);
+    return true;
+  }
+  if (!findButton() && document.readyState === 'loading') {
+    const observer = new MutationObserver(() => { if (findButton()) observer.disconnect(); });
+    observer.observe(document.documentElement, {childList:true, subtree:true});
+    document.addEventListener('DOMContentLoaded', () => observer.disconnect(), {once:true});
+  }
+
+  const identity = session.then(async me => {
+    if (me?.authenticated) return me;
+    const token = getStoredToken('oidc_access_token');
+    if (!token) return me;
+    const legacy = await legacySession(token);
+    if (legacy.authenticated) {
+      const data = await fetchProfile();
+      if (data?.profile) Object.assign(legacy.user, {
+        avatar_url:data.profile.avatar_url, display_name:data.profile.display_name,
+        username_slug:data.profile.username_slug, theme:data.profile.theme
+      });
     }
-    return sessionPromise;
+    return legacy;
+  });
+
+  function resetAccount(announce = true) {
+    invalidated = true;
+    verified = null;
+    clearPreview();
+    try {
+      localStorage.removeItem('cartofia_theme');
+      if (announce) localStorage.setItem(invalidationKey, String(Date.now()));
+    } catch (_) {}
+    document.querySelectorAll('.nav-admin, .notif-widget, .notif-toasts').forEach(el => el.remove());
+    document.querySelectorAll('[data-account-menu]').forEach(menu => {
+      const button = menu.querySelector('[data-account-toggle]');
+      const dropdown = menu.querySelector('[data-account-dropdown]');
+      if (!button || !dropdown) return;
+      setAvatarVisual(button, 'CA', '');
+      dropdown.replaceChildren();
+      setExpanded(button, dropdown, false);
+    });
+  }
+  window.addEventListener('storage', event => {
+    if (event.key !== invalidationKey || invalidated) return;
+    resetAccount(false);
+    // Do not race the logout redirect by fetching the old cookie again.
+    // Active games keep their sockets. Hide private pages until the next visit.
+    if (/^\/(account|admin|archive|minecraft)(\/|$)/.test(location.pathname)) {
+      const link = document.createElement('a');
+      link.href = '/';
+      link.textContent = 'Account changed. Return home';
+      document.body.replaceChildren(link);
+    }
+    document.querySelectorAll('[data-account-dropdown]').forEach(dropdown => {
+      const link = document.createElement('a');
+      link.className = 'account-item';
+      link.href = '/account/';
+      link.textContent = 'Account changed. Check again';
+      dropdown.replaceChildren(link);
+    });
+    document.querySelectorAll('[data-hello-member], #recent').forEach(node => node.hidden = true);
+  });
+  window.addEventListener('pagehide', event => {
+    if (event.persisted) {
+      document.documentElement.style.visibility = 'hidden';
+    }
+  });
+  window.addEventListener('pageshow', event => {
+    // A restored document may contain private data from a previous login.
+    if (event.persisted) location.reload();
+  });
+  document.addEventListener('click', event => {
+    if (event.target.closest?.('a[href^="/api/auth/start"]')) resetAccount();
+  }, true);
+
+  function updateAccount(changes) {
+    if (invalidated || !verified?.authenticated) return;
+    for (const key of ['display_name', 'avatar_url']) {
+      if (key in changes) verified.user[key] = changes[key];
+    }
+    rememberPreview(verified.user);
+    document.querySelectorAll('[data-account-menu]').forEach(menu => renderAccountDropdown(menu, verified));
   }
 
   function renderAccountDropdown(menu, session) {
@@ -399,7 +492,7 @@
     nameEl.textContent = displayName || username || "Guest";
     const emailEl = document.createElement("div");
     emailEl.className = "account-email";
-    emailEl.textContent = email || "Not signed in";
+    emailEl.textContent = email || (username ? "" : "Not signed in");
     identity.appendChild(nameEl);
     identity.appendChild(emailEl);
     head.appendChild(identity);
@@ -452,7 +545,9 @@
     }
 
     setExpanded(button, dropdown, false);
-    renderAccountDropdown(menu, { authenticated: false });
+    button.setAttribute("aria-label", "Account");
+    dropdown.textContent = "Checking account…";
+    preview(button);
 
     button.addEventListener("click", function (event) {
       event.preventDefault();
@@ -467,13 +562,8 @@
         /* Clear legacy JWT storage, then hit the backend logout which clears
            the session cookie and redirects through Authentik's end-session. */
         clearStoredTokens();
-        /* Forget this account's accent theme so the next visitor on this
-           browser gets the default look, not the previous user's. */
-        try { localStorage.removeItem("cartofia_theme"); } catch (_) {}
+        resetAccount();
         document.cookie = "access_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict; Secure";
-        renderAccountDropdown(menu, { authenticated: false });
-        document.querySelectorAll(".nav-admin").forEach(function (link) { link.remove(); });
-        setExpanded(button, dropdown, false);
         window.location.href = "/api/auth/logout";
       }
     });
@@ -490,9 +580,6 @@
       }
     });
 
-    fetchSessionBundle().then(function (session) {
-      renderAccountDropdown(menu, session);
-    });
   }
 
   function initMobileNav() {
@@ -647,10 +734,39 @@
     const menus = document.querySelectorAll("[data-account-menu]");
     menus.forEach(initAccountMenu);
     initMobileNav();
-    fetchSessionBundle().then(addAdminLink);
+    identity.then(me => {
+      if (invalidated) return;
+      verified = me;
+      if (me?.authenticated) {
+        rememberPreview(me.user);
+        addAdminLink(me);
+      } else {
+        clearPreview();
+      }
+      menus.forEach(menu => {
+        if (me) return renderAccountDropdown(menu, me);
+        setAvatarVisual(menu.querySelector('[data-account-toggle]'), 'CA', '');
+        const dropdown = menu.querySelector('[data-account-dropdown]');
+        const retry = document.createElement('button');
+        retry.className = 'account-item';
+        retry.textContent = 'Unable to check account. Retry';
+        retry.onclick = () => location.reload();
+        dropdown.replaceChildren(retry);
+      });
+    });
   }
 
-  window.cartofiaSite = { openMenu: (opener) => openSiteMenu?.(opener) };
+  // Below-the-fold cards should not compete with the session check on load.
+  function whenNear(node, load) {
+    if (!node || !window.IntersectionObserver) return load();
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      load();
+    }, {rootMargin: '300px'});
+    observer.observe(node);
+  }
+  window.cartofiaSite = { session, identity, resetAccount, updateAccount, whenNear, openMenu: (opener) => openSiteMenu?.(opener) };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);
@@ -661,14 +777,11 @@
 
 // --- Presence heartbeat ---
 (function() {
-  var visitorId = localStorage.getItem('cartofia_visitor_id');
+  let visitorId;
+  try { visitorId = localStorage.getItem('cartofia_visitor_id'); } catch (_) {}
   if (!visitorId) {
-    visitorId = (crypto.randomUUID ? crypto.randomUUID() :
-      'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-        var r = Math.random() * 16 | 0;
-        return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
-      }));
-    localStorage.setItem('cartofia_visitor_id', visitorId);
+    visitorId = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2);
+    try { localStorage.setItem('cartofia_visitor_id', visitorId); } catch (_) {}
   }
   function sendHeartbeat() {
     fetch('/api/heartbeat', {
@@ -749,7 +862,8 @@
       }
     } catch {} finally { pending = false; }
   }
-  refresh();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh);
+  else refresh();
   setInterval(refresh, 60000);
   document.addEventListener('visibilitychange', refresh);
 })();

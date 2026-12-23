@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <script src="/assets/site.js?v=14"></script>
   <title>Thread — Cartofia</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="/favicon.ico?v=1" sizes="16x16 32x32 48x48" />
@@ -124,8 +125,7 @@
     </nav>
   </footer>
 
-  <script src="/assets/theme.js?v=3"></script>
-  <script src="/assets/site.js?v=13"></script>
+  <script src="/assets/theme.js?v=4"></script>
   <script src="/assets/notifications.js?v=5" defer></script>
   <script src="/forum/forum-md.js?v=2"></script>
   <script>
@@ -541,8 +541,7 @@
     async function loadMe() {
       // Cookie session or legacy JWT: /api/profile/me answers 401 for guests.
       try {
-        const r = await fetch('/api/auth/me', { credentials: 'include' });
-        const me = r.ok ? await r.json() : null;
+        const me = await window.cartofiaSite.session;
         if (!token() && !(me && me.authenticated)) return;
       } catch (_) { if (!token()) return; }
       try {

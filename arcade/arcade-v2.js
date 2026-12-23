@@ -141,7 +141,7 @@
     });
   }
   updateCounts();
-  setInterval(updateCounts, 30000);
+  setInterval(() => { if (!document.hidden) updateCounts(); }, 30000);
 
   /* ---------- top players ---------- */
   function avatarLink(p, metric) {
@@ -240,12 +240,13 @@
       });
     });
   }
-  loadTopPlayers();
+  window.cartofiaSite.whenNear(cards[0], loadTopPlayers);
   Object.keys(SERVER_LEADERS).forEach(function (slug) {
-    getJSON(SERVER_LEADERS[slug]).then(function (leaderboard) {
-      if (bySlug[slug] && leaderboard) {
-        renderTop(bySlug[slug], winsLeaders(leaderboard), { loaded: true, label: 'Quick leaders', metric: 'wins' });
-      }
+    if (!bySlug[slug]) return;
+    window.cartofiaSite.whenNear(bySlug[slug], () => {
+      getJSON(SERVER_LEADERS[slug]).then(function (leaderboard) {
+        if (leaderboard) renderTop(bySlug[slug], winsLeaders(leaderboard), { loaded: true, label: 'Quick leaders', metric: 'wins' });
+      });
     });
   });
 
@@ -322,7 +323,8 @@
     return getJSON('/api/arcade/stats/me').then(renderRecent);
   }
 
-  getJSON('/api/auth/me').then(function (me) {
+  window.cartofiaSite.identity.then(function (me) {
+    if (!me) return;
     var signedIn = !!(me && me.authenticated);
     if (!signedIn) {
       try { signedIn = !!(sessionStorage.getItem('oidc_access_token') || localStorage.getItem('oidc_access_token')); } catch (_) {}

@@ -9,7 +9,7 @@
   Flow:
     1. On parse (synchronous), read localStorage and apply immediately — no
        flash of default theme.
-    2. If a signed-in session is present, fetch /api/profile/me and reconcile.
+    2. If a signed-in session is present, reconcile from the shared session.
     3. The profile editor calls window.CartofiaTheme.apply(name, true) to
        change the theme; that persists it to the API and localStorage.
     4. storage events keep other open tabs in sync.
@@ -62,20 +62,9 @@
      we don't race with the page's own "apply profile-owner's theme" code. */
   function syncFromServer() {
     if (location.pathname.indexOf("/u/") === 0) return;
-    var tok = getToken();
-    window.__cartofiaSignedIn = window.__cartofiaSignedIn || fetch('/api/auth/me', { credentials: 'include' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) { return !!(d && d.authenticated); })
-      .catch(function () { return false; });
-    window.__cartofiaSignedIn.then(function (signedIn) {
-      if (!tok && !signedIn) return null;
-      return fetch("/api/profile/me", { credentials: "include", headers: tok ? { "Authorization": "Bearer " + tok } : {} });
-    })
-      .then(function (r) { return r && r.ok ? r.json() : null; })
-      .then(function (data) {
-        if (!data) return;
-        var p = data.profile || data;
-        var theme = p && p.theme;
+    window.cartofiaSite.identity
+      .then(function (me) {
+        var theme = me?.user?.theme;
         if (theme && theme !== cached()) {
           applyVars(theme);
           remember(theme);

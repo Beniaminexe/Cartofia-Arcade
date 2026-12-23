@@ -544,8 +544,8 @@
 
   async function loadAccount() {
     try {
-      const r = await getJSON("/api/auth/me");
-      if (r.ok && r.body && r.body.authenticated && r.body.user) app.auth = { username: r.body.user.username || r.body.user.user_id || "player" };
+      const me = await window.cartofiaSite.session;
+      if (me?.authenticated) app.auth = { username: me.user.username || me.user.user_id || "player" };
       else app.auth = false;
     } catch (_) { app.auth = false; }
     if (app.auth) await loadMyStats();

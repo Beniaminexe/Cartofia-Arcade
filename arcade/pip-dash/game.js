@@ -31,7 +31,7 @@
   (function () { var v = Number(load(KEY_BEST)); if (isFinite(v) && v > 0) best = Math.floor(v); })();
   /* signed-in players see the best the server knows; guests never notice this ran */
   function fetchBest() {
-    var who = window.__cartofiaSignedIn || fetch("/api/auth/me", { credentials: "include" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { return !!(d && d.authenticated); });
+    var who = window.__cartofiaSignedIn;
     Promise.resolve(who).then(function (yes) {
       if (!yes) return null;
       return fetch("/api/arcade/games/" + SLUG + "/stats/me", { credentials: "include" }).then(function (r) { return r.ok ? r.json() : null; });

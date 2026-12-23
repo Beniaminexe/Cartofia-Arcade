@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+  <script src="/assets/site.js?v=14"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" href="/favicon.ico?v=1" sizes="16x16 32x32 48x48" />
 <link rel="apple-touch-icon" href="/assets/icons/icon-192.png" />
@@ -91,8 +92,7 @@
   </nav>
 </footer>
 
-<script src="/assets/theme.js?v=3"></script>
-<script src="/assets/site.js?v=13"></script>
+<script src="/assets/theme.js?v=4"></script>
 <script src="/assets/notifications.js?v=5" defer></script>
 <script>
 (function () {
@@ -122,16 +122,8 @@
   function gameArt(slug) { return `/assets/games/${encodeURIComponent(slug)}.${slug === 'cartopoly' ? 'webp' : 'svg'}`; }
 
   async function viewerSlug() {
-    try {
-      const tok = sessionStorage.getItem('oidc_access_token') || localStorage.getItem('oidc_access_token');
-      const me = await fetch('/api/auth/me', { credentials: 'include' }).then(r => r.ok ? r.json() : null);
-      if (!tok && (!me || !me.authenticated)) return '';
-      const p = await fetch('/api/profile/me', {
-        credentials: 'include',
-        headers: tok ? { 'Authorization': 'Bearer ' + tok } : {},
-      }).then(r => r.ok ? r.json() : null);
-      return (p && p.profile && p.profile.username_slug) || '';
-    } catch (_) { return ''; }
+    const me = await window.cartofiaSite.identity;
+    return me?.user?.username_slug || '';
   }
 
   function card(a, withState, userQ) {

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <script src="/assets/site.js?v=14"></script>
   <title>Account — Cartofia</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="/favicon.ico?v=1" sizes="16x16 32x32 48x48" />
@@ -333,8 +334,7 @@
   </footer>
 
 
-  <script src="/assets/theme.js?v=3"></script>
-  <script src="/assets/site.js?v=13"></script>
+  <script src="/assets/theme.js?v=4"></script>
   <script src="/assets/notifications.js?v=5" defer></script>
   <script>
     /* ============================================================
@@ -504,9 +504,7 @@
        auth path since the Oct 2026 cookie migration. */
     async function fetchCookieSession() {
       try {
-        const resp = await fetch("/api/auth/me", { credentials: "include" });
-        if (!resp.ok) return null;
-        const data = await resp.json();
+        const data = await window.cartofiaSite.session;
         if (!data || !data.authenticated || !data.user) return null;
         return {
           username: data.user.username || "",
@@ -550,6 +548,7 @@
 
     /* Start login (PKCE) */
     async function startLogin() {
+      window.cartofiaSite.resetAccount();
       /* New flow: let the backend own the PKCE round-trip. The browser just
          gets a httpOnly session cookie at the end. No tokens in storage, no
          refresh dance, no multi-tab races. */
@@ -621,6 +620,7 @@
       try { clearTokens(); } catch (_) {}
       /* GET /api/auth/logout clears the cookie and redirects to Authentik's
          end-session, which then redirects back to /. */
+      window.cartofiaSite.resetAccount();
       window.location.href = "/api/auth/logout";
     }
 
@@ -788,8 +788,9 @@
           return;
         }
         showView("dash");
+        applyDashboard(cookieUser, {profile: (await window.cartofiaSite.session).user});
         const profileData = await fetchProfile(null);
-        applyDashboard(cookieUser, profileData);
+        if (profileData) applyDashboard(cookieUser, profileData);
         initDiscord(null);
         return;
       }

@@ -195,10 +195,9 @@
     });
     return pInfo.then(function () {
       if (!metric) metric = "wins";
-      // Ask /api/auth/me first so guests don't trigger a 401 in the console.
-      var pAuth = authed !== null ? Promise.resolve() : getJSON("/api/auth/me").then(function (r) {
-        authed = !!(r.body && r.body.authenticated) || !!token();
-      }).catch(function () { authed = !!token(); });
+      var pAuth = authed !== null ? Promise.resolve() : window.__cartofiaSignedIn.then(function (ok) {
+        authed = ok || !!token();
+      });
       var pMe = pAuth.then(function () {
         if (!authed) { guest = true; me = null; return; }
         return getJSON(API + "/stats/me").then(function (r) {

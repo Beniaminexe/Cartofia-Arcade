@@ -23,7 +23,6 @@
   const BET_STEP = 10;
   const BET_DEFAULT = 100;
   const BROKE_BELOW = 100;
-  const AUTH_ME_URL = "/api/auth/me";
   const WALLET_URL  = "/api/casino/wallet";
   const TOPUP_URL   = "/api/casino/wallet/topup";
   const BET_STORAGE_KEY   = "cartofia_blackjack_bet";
@@ -646,10 +645,7 @@
     // wallet's 401; a legacy bearer token goes straight to the wallet.
     const who = getAuthToken()
       ? Promise.resolve(true)
-      : fetch(AUTH_ME_URL, { credentials: "include" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => !!(j && j.authenticated))
-        .catch(() => true);
+      : window.__cartofiaSignedIn;
     who
       .then((signedIn) => (signedIn ? authedFetch(WALLET_URL) : null))
       .then((r) => (r && r.ok ? r.json() : null))

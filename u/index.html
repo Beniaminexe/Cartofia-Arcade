@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+  <script src="/assets/site.js?v=14"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" href="/favicon.ico?v=1" sizes="16x16 32x32 48x48" />
 <link rel="apple-touch-icon" href="/assets/icons/icon-192.png" />
@@ -245,8 +246,7 @@
   </nav>
 </footer>
 
-<script src="/assets/theme.js?v=3"></script>
-<script src="/assets/site.js?v=13"></script>
+<script src="/assets/theme.js?v=4"></script>
 <script src="/assets/notifications.js?v=5" defer></script>
 <script>
 /* ─────────────────────────────────────────────
@@ -755,16 +755,9 @@ async function wireFriendButton(profileSlug) {
   const token = sessionStorage.getItem('oidc_access_token')
              || localStorage.getItem('oidc_access_token');
 
-  // Not signed in (no cookie session and no legacy JWT) — invite them to sign in.
-  let cookieSignedIn = false;
-  if (!token) {
-    try {
-      const r = await fetch('/api/auth/me', { credentials: 'include' });
-      const d = r.ok ? await r.json() : null;
-      cookieSignedIn = !!(d && d.authenticated);
-    } catch (_) {}
-  }
-  if (!token && !cookieSignedIn) {
+  const me = await window.cartofiaSite.identity;
+  if (!me) return;
+  if (!me.authenticated) {
     btn.hidden = false;
     btn.innerHTML = FRIEND_ICON + ' Sign in to add';
     btn.disabled = false;
@@ -772,20 +765,8 @@ async function wireFriendButton(profileSlug) {
     return;
   }
 
-  // Pull viewer identity + current friend state. If either request fails
-  // we just leave the button hidden rather than show a confusing state.
-  let viewerSlug = '';
-  try {
-    const r = await fetch('/api/profile/me', {
-      credentials: 'include',
-      headers: (token ? { 'Authorization': 'Bearer ' + token } : {})
-    });
-    if (r.ok) {
-      const d = await r.json();
-      viewerSlug = ((d.profile && d.profile.username_slug) || '').toLowerCase();
-    }
-  } catch (_) { return; }
-
+  const viewerSlug = (me.user?.username_slug || '').toLowerCase();
+  if (!viewerSlug) return;
   if (viewerSlug && viewerSlug === slug) {
     // Own profile — the "This is you" banner already covers it.
     btn.hidden = true;
@@ -907,25 +888,11 @@ async function wireFriendButton(profileSlug) {
 /* ─────────────────────────────────────────────
    Show "This is you" banner if viewer owns profile
 ───────────────────────────────────────────── */
-function checkOwnProfile(profileSlug) {
-  // Works for cookie sessions and legacy JWTs: /api/profile/me returns the
-  // viewer's own profile (401 for guests), whose slug we compare.
-  const token = sessionStorage.getItem('oidc_access_token')
-              || localStorage.getItem('oidc_access_token');
-  fetch('/api/auth/me', { credentials: 'include' })
-    .then(r => r.ok ? r.json() : null)
-    .then(me => (token || (me && me.authenticated))
-      ? fetch('/api/profile/me', { credentials: 'include', headers: (token ? { 'Authorization': 'Bearer ' + token } : {}) })
-      : null)
-    .then(r => r && r.ok ? r.json() : null)
-    .then(d => {
-      if (!d || !d.profile) return;
-      const viewerSlug = (d.profile.username_slug || '').toLowerCase();
-      if (viewerSlug && viewerSlug === profileSlug.toLowerCase()) {
-        document.getElementById('ownProfileNotice').classList.add('visible');
-      }
-    })
-    .catch(() => {});
+async function checkOwnProfile(profileSlug) {
+  const me = await window.cartofiaSite.identity;
+  if (me?.user?.username_slug?.toLowerCase() === profileSlug.toLowerCase()) {
+    document.getElementById('ownProfileNotice').classList.add('visible');
+  }
 }
 
 /* ─────────────────────────────────────────────

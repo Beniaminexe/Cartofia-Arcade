@@ -255,8 +255,10 @@
       if (feedUpdated) feedUpdated.textContent = ' · refreshed ' + hhmm(new Date());
     });
   }
-  loadFeed();
-  setInterval(loadFeed, 60000);
+  window.cartofiaSite.whenNear(feedList, () => {
+    loadFeed();
+    setInterval(() => { if (!document.hidden) loadFeed(); }, 60000);
+  });
 
 
   /* --------------------------------------------------
@@ -286,7 +288,7 @@
     });
   }
   updateOnline();
-  setInterval(updateOnline, 30000);
+  setInterval(() => { if (!document.hidden) updateOnline(); }, 30000);
 
 
   /* --------------------------------------------------
@@ -322,30 +324,31 @@
     });
   }
   updateMinecraft();
-  setInterval(updateMinecraft, 60000);
+  setInterval(() => { if (!document.hidden) updateMinecraft(); }, 60000);
 
 
   /* --------------------------------------------------
      7. LATEST FORUM THREAD (adds a real link to the Forum door)
   -------------------------------------------------- */
 
-  getJSON('/api/forum/threads?limit=1').then(function (data) {
-    var t = data && Array.isArray(data.threads) ? data.threads[0] : null;
-    var slot = document.querySelector('[data-door-forum]');
-    if (!t || !slot || !t.title) return;
-    slot.textContent = '';
-    slot.appendChild(document.createTextNode('Latest: '));
-    var a = el('a', 'hm-door-thread', String(t.title));
-    a.href = '/forum/thread/?id=' + encodeURIComponent(t.id);
-    slot.appendChild(a);
-  });
+  window.cartofiaSite.whenNear(document.querySelector('[data-door-forum]'), () =>
+    getJSON('/api/forum/threads?limit=1').then(function (data) {
+      var t = data && Array.isArray(data.threads) ? data.threads[0] : null;
+      var slot = document.querySelector('[data-door-forum]');
+      if (!t || !slot || !t.title) return;
+      slot.textContent = '';
+      slot.appendChild(document.createTextNode('Latest: '));
+      var a = el('a', 'hm-door-thread', String(t.title));
+      a.href = '/forum/thread/?id=' + encodeURIComponent(t.id);
+      slot.appendChild(a);
+    }));
 
 
   /* --------------------------------------------------
      8. GUEST / SIGNED-IN GREETING
   -------------------------------------------------- */
 
-  getJSON('/api/auth/me', true).then(function (me) {
+  window.cartofiaSite.identity.then(function (me) {
     var signedIn = !!(me && me.authenticated && me.user);
     var guest = document.querySelector('[data-hello-guest]');
     var member = document.querySelector('[data-hello-member]');

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <script src="/assets/site.js?v=14"></script>
   <title>Cartofia Minecraft — Shared Survival World</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="/favicon.ico?v=1" sizes="16x16 32x32 48x48" />
@@ -290,8 +291,7 @@
   </footer>
 
 
-  <script src="/assets/theme.js?v=3"></script>
-  <script src="/assets/site.js?v=13"></script>
+  <script src="/assets/theme.js?v=4"></script>
   <script src="/assets/notifications.js?v=5" defer></script>
   <script>
     /* ----------------------------------------------------------
@@ -745,10 +745,6 @@
 
       async function fetchState() {
         if (!token()) {
-          window.__cartofiaSignedIn = window.__cartofiaSignedIn || fetch('/api/auth/me', { credentials: 'include' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) { return !!(d && d.authenticated); })
-      .catch(function () { return false; });
           if (!(await window.__cartofiaSignedIn)) { section.hidden = true; return; }
         }
         try {

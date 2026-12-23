@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+  <script src="/assets/site.js?v=14"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="icon" href="/favicon.ico?v=1" sizes="16x16 32x32 48x48" />
 <link rel="apple-touch-icon" href="/assets/icons/icon-192.png" />
@@ -288,8 +289,7 @@
   </nav>
 </footer>
 
-<script src="/assets/theme.js?v=3"></script>
-<script src="/assets/site.js?v=13"></script>
+<script src="/assets/theme.js?v=4"></script>
 <script src="/assets/notifications.js?v=5" defer></script>
 <script>
 /* ─────────────────────────────────────────────
@@ -309,8 +309,7 @@ let _authMe;
 async function cookieSession() {
   if (_authMe !== undefined) return _authMe;
   try {
-    const r = await fetch('/api/auth/me', { credentials: 'include' });
-    const d = r.ok ? await r.json() : null;
+    const d = await window.cartofiaSite.session;
     _authMe = (d && d.authenticated && d.user) ? d.user : null;
   } catch (_) { _authMe = null; }
   return _authMe;
@@ -1015,6 +1014,7 @@ document.getElementById('profileForm').addEventListener('submit', async (ev) => 
       theme: p.theme || d.theme,
       visibility: p.visibility || d.visibility,
     };
+    window.cartofiaSite.updateAccount({display_name: _saved.display_name});
     fillForm(_saved);
     document.getElementById('metaVisibility').textContent = _saved.visibility === 'private' ? 'Private' : 'Public';
     document.getElementById('metaTheme').textContent = THEME_NAMES[_saved.theme] || _saved.theme;
@@ -1113,6 +1113,7 @@ document.getElementById('avatarUpload').addEventListener('change', async functio
   try {
     const data = await apiUpload('/api/profile/me/avatar', file);
     _avatarUrl = data.avatar_url || '';
+    window.cartofiaSite.updateAccount({avatar_url:_avatarUrl});
     const initials = (F.name.value || window._mySlug || '?').slice(0, 2).toUpperCase();
     setAvatar(data.avatar_url, initials);
     showToast('Avatar updated', 'ok');
