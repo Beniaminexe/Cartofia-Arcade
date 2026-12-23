@@ -562,14 +562,17 @@ const cartopolyVisuals = (() => {
         line.left >= box.left - .5 && line.right <= box.right + .5);
     }
 
-    // In a short laptop window the pawns shrink with the Compact board, which leaves its side names their room.
+    const shortGrand = () => desktop.matches && spaces.length === 40 && table.clientWidth < 660;
+
+    // Grand's nine spaces per side need smaller pawns even on a slightly taller laptop.
     function boardScale() {
+      if (shortGrand()) return table.clientWidth / 780;
       return spaces.length === 32 && table.clientWidth < 600 ? table.clientWidth / 650 : 1;
     }
 
-    // On the short Compact board, keep a label off its owner's badge and frame.
+    // On a short board, keep a label off its owner's badge and frame.
     function clearsOwner(square, label) {
-      const badge = desktop.matches && spaces.length === 32 && table.clientWidth < 650 &&
+      const badge = desktop.matches && table.clientWidth < (spaces.length === 40 ? 660 : 650) &&
         square.querySelector('.square-owner')?.getBoundingClientRect();
       if (!badge || !label?.getClientRects().length) return true;
       const tile = square.getBoundingClientRect();
@@ -591,7 +594,8 @@ const cartopolyVisuals = (() => {
       const tile = square.getBoundingClientRect();
       const available = () => caption.getBoundingClientRect();
       const inside = () => fitsLabel(name, tile, available()) && fitsLabel(price, tile, available());
-      const fits = () => inside() && clearsOwner(square, name) && clearsOwner(square, price);
+      const fits = () => inside() && clearsOwner(square, name) && clearsOwner(square, price) &&
+        (!shortGrand() || square.querySelector('.square-visual').offsetHeight >= 10);
       if (phone.matches || landscapePhone.matches) {
         square.setAttribute('data-hide-role', '');
         const owner = square.querySelector('.square-owner');
@@ -613,7 +617,9 @@ const cartopolyVisuals = (() => {
       if (desktop.matches && [name, role, price].some(label => !fitsLabel(label, tile, available()))) {
         fitName(square, text, true);
       }
-      if (!fitsLabel(role, tile, available()) || !clearsOwner(square, role)) square.setAttribute('data-hide-role', '');
+      if (!fitsLabel(role, tile, available()) || !clearsOwner(square, role) || (shortOnly && shortGrand())) {
+        square.setAttribute('data-hide-role', '');
+      }
       if (fits()) return;
       fitName(square, text, true);
       if (fits()) return;
@@ -834,10 +840,11 @@ const cartopolyVisuals = (() => {
         }) : [];
         const extendedFlag = (slot, blockers) => flagSpaces.reduce((found, space) => found ||
           flagPlacement(slot, space, flagWidth, flagHeight, [...blockers, ...adjacent], true), null);
+        const allowBelow = smallScreen.matches || shortGrand();
         chooseFlag = (slots, counter, strict) => {
           if (!flag) return null;
           const blockers = [...slots.slice(1), ...labels, priceZone, counter, ownership].filter(Boolean);
-          return flagPlacement(slots[0], zone, flagWidth, flagHeight, blockers, smallScreen.matches) ||
+          return flagPlacement(slots[0], zone, flagWidth, flagHeight, blockers, allowBelow) ||
             (smallScreen.matches && extendedFlag(slots[0], blockers)) ||
             (!strict && (smallScreen.matches ? extendedFlag(slots[0], [...slots.slice(1), priceZone, ownership].filter(Boolean))
               : flagPlacement(slots[0], zone, flagWidth, flagHeight, [], false)));
@@ -859,7 +866,10 @@ const cartopolyVisuals = (() => {
         } : undefined;
         const preferred = fixedSizes && Math.max(...fixedSizes);
         let minimum = preferred;
-        if (desktop.matches && group.length <= 3) minimum = group.length === 3 ? 18 : 22 * boardScale();
+        if (desktop.matches && group.length <= 3) {
+          minimum = group.length === 3 ? 18 : 22 * boardScale();
+          if (shortGrand()) minimum = (group.length === 3 ? 17 : 19) * boardScale();
+        }
         if (phone.matches && group.length === 3) minimum = 15;
         placement = fixedSizes
           ? placePawns(group, width, height, preferred, minimum, fixedSizes, evaluateLayout)

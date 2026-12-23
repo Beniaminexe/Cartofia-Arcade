@@ -1101,10 +1101,10 @@
   .board .square[data-pawn-room][data-edge="right"] .square-owner { left: 2px; }
 }
 
-/* A short laptop window makes the Compact board smaller than its fixed desktop pawns and owner badges allow for. */
+/* Short laptop windows leave less room for the desktop pawns and owner badges. */
 @media (min-width: 1280px) and (orientation: landscape) {
   /* Four plants need a row of their own under the price, or they push the name off the tile. */
-  .board[data-spaces="32"] .square-footer { flex-wrap: wrap; }
+  .board[data-spaces] .square-footer { flex-wrap: wrap; }
   @container (470px <= width < 600px) {
     .board[data-spaces="32"] .buildings .mark { width: 1.45cqw; }
     .board[data-spaces="32"] .square.vertical-side {
@@ -1114,12 +1114,52 @@
   }
   @container (470px <= width < 660px) {
     /* Shorter cards keep the title on the table when the location card is at its tallest. */
-    .board[data-spaces="32"] .deck { height: 8.5cqw; }
-    .board[data-spaces="32"] .square.vertical-side {
+    .board[data-spaces] .deck { height: 8.5cqw; }
+    .board[data-spaces] .square.vertical-side {
       /* Keep the badge on the colour bar, clear of the name. */
       & .square-owner { width: min(2.35cqw, calc(var(--group-depth) - 5px)); }
       &[data-edge="left"] .square-owner { right: 4px; }
       &[data-edge="right"] .square-owner { left: 4px; }
+    }
+    /* Nine spaces between corners on Grand. Leave a row above the local pawn for YOU. */
+    .board[data-spaces="40"] .square {
+      &.vertical-side[data-occupants="0"] { --wide-pawn-lane: 3.8cqw; }
+      &.vertical-side:not([data-occupants="0"]) { --wide-pawn-lane: 5cqw; }
+      &.vertical-side[data-kind="utility"]:not([data-occupants="0"]) { --wide-pawn-lane: 4.6cqw; }
+      &.vertical-side.is-your-space .tile-pawns { top: 15px; }
+      &:is([data-edge="top"], [data-edge="bottom"]) {
+        --group-depth: 19%;
+        &[data-owner]::after { inset: -1px; }
+        &[data-owner] .square-name { letter-spacing: -.055em; }
+        & .square-owner { width: 1.9cqw; }
+      }
+      &[data-edge="top"]:has(.square-group) { padding-bottom: 3.2cqw; }
+      &[data-edge="bottom"]:has(.square-group) { padding-top: 3.2cqw; }
+      &.is-your-space:is([data-edge="top"], [data-edge="bottom"]) {
+        gap: 1px;
+        & .square-caption { gap: 1px; }
+      }
+      &.is-your-space[data-edge="top"] .tile-pawns { top: 12px; }
+      &.is-your-space[data-edge="bottom"] {
+        grid-template-rows: auto minmax(0, 1fr);
+        & .square-caption { grid-row: 1; }
+        & .tile-pawns { inset-block: 0 12px; }
+      }
+      /* Put improvements beside the badge on the colour bar, outside the caption. */
+      & .buildings { position: absolute; display: grid; grid-template-columns: repeat(2, auto); gap: 0; }
+      & .buildings .mark { width: 1.1cqw; }
+      &[data-edge="top"] .buildings { bottom: 4px; left: 4px; }
+      &[data-edge="bottom"] .buildings { top: 4px; left: 4px; }
+      &[data-edge="left"] .buildings { bottom: 4px; right: 4px; }
+      &[data-edge="right"] .buildings { bottom: 4px; left: 4px; }
+    }
+  }
+  @container (640px <= width < 660px) {
+    /* The station label and fare fit side by side. */
+    .board[data-spaces="40"] .square.vertical-side[data-kind="transport"] {
+      & .square-caption { grid-template-columns: minmax(0, 1fr) auto; }
+      & .square-name { grid-column: 1 / -1; }
+      &[data-hide-role] .square-footer { grid-column: 1 / -1; }
     }
   }
   @container (470px <= width < 500px) {

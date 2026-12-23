@@ -2119,17 +2119,51 @@ async function playUntil(players, host, start, description, reached, limit, insp
 async function assertLaptopBoard(page, view) {
   await page.wait(`document.querySelector('.game:not([data-playing])')?.dataset.seq === '${view.seq}'`, 'board settles');
   if (await page.evaluate(`!document.querySelector('#overlay').hidden`)) return false;
-  for (const [width, height] of [[1366, 650], [1440, 700], [1536, 730], [1366, 768]]) {
+  const sizes = [[1366, 650], [1440, 700], [1536, 730], [1366, 768]];
+  if (view.board.spaces.length === 40) sizes.push([1280, 600]);
+  for (const [width, height] of sizes) {
     await settleBoard(page, width, height);
     const context = `Laptop ${width}x${height}, turn ${view.state.turn}, move ${view.seq}`;
     await assertBoardLayout(page, context);
     await assertTextLayout(page, context);
     const corners = view.board.spaces.length / 4;
+    if (corners === 10) await assertOwnership(page, view, context);
     assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.board-piece')].filter(piece =>
       piece.hidden && piece.dataset.pieceSpace % ${corners}).map(piece => piece.dataset.pieceSpace)`), [], `${context} shows every pawn`);
   }
   await settleBoard(page, 1280, 800);
   return true;
+}
+
+async function grandLaptop(origin, newPage) {
+  const names = ['Stefan', 'Maya', 'Rob', 'Alex'];
+  const pawns = ['crown', 'wedge', 'sprout', 'tractor'];
+  const players = await Promise.all(names.map(newPage));
+  const [host] = players;
+  await Promise.all(players.map((page, seat) => login(page, origin, names[seat])));
+  await pickTheme(host, 'midnight-teal');
+  const { code } = await createRoom(host);
+  await host.evaluate(`cartopolyClient.send({ type: 'set_settings', preset: 'custom', settings: { board: 'grand', turn_timer: null } })`);
+  await waitMessage(host, m => m.settings?.board === 'grand' && m.settings.turn_timer === null, 'untimed Grand table');
+  for (const [seat, page] of players.entries()) {
+    if (seat) await joinTable(page, code);
+    await page.click(`[data-pick-pawn="${pawns[seat]}"]`);
+    if (seat) await page.click('[data-ready="true"]');
+  }
+  await waitMessage(host, m => m.type === 'room_update' && m.seats[3]?.ready, 'Grand players ready');
+  await host.click('#start-match');
+  const start = await waitMessage(host, m => m.type === 'match_start', 'live Grand match');
+  assert.equal(start.board.spaces.length, 40);
+  await Promise.all(players.map(dismissOnboarding));
+  // Seed 19 shares Tractor first, then puts three pawns on Weigh Station.
+  let checked = 0;
+  const crowded = await playUntil(players, host, start, 'three pawns on an owned Grand street', state =>
+    state.players.some(({ position }) => start.board.spaces[position].kind === 'property' &&
+      state.properties[position]?.owner != null && state.players.filter(p => p.position === position).length === 3),
+  64, async view => { checked += await assertLaptopBoard(host, view); });
+  assert.ok(checked >= 10, 'Enough live Grand positions were checked in a laptop window');
+  await assertPlants(host, crowded);
+  console.log(`PASS ${checked} live Grand positions at five laptop sizes`);
 }
 
 // Four plants on every street, after capturing the actual live match.
@@ -2138,7 +2172,9 @@ async function assertPlants(page, view) {
     [index, view.board.spaces[index].kind === 'property' ? { ...property, owner: property.owner ?? 0, level: 4, mortgaged: false } : property]));
   await page.evaluate(`cartopolyGame.render(${JSON.stringify({ ...view, board: undefined, state: { ...view.state, properties } })},
     ${JSON.stringify(view.board)})`);
-  for (const [width, height] of [[1366, 650], [1280, 800], [1366, 768]]) {
+  const sizes = [[1366, 650], [1280, 800], [1366, 768]];
+  if (view.board.spaces.length === 40) sizes.push([1280, 600], [1440, 700], [1536, 730]);
+  for (const [width, height] of sizes) {
     await settleBoard(page, width, height);
     await assertBoardLayout(page, `Four plants on every street at ${width}x${height}`);
   }
@@ -2502,6 +2538,7 @@ async function main() {
       (origin, newPage) => harvest(origin, newPage, fixture)]),
     ['--visibility-only', { seed: 19, animationScale: 0.4 }, visibilityGame],
     ['--board-v2-only', { seed: 1275 }, boardV2],
+    ['--grand-laptop-only', { seed: 19, animationScale: 0 }, grandLaptop],
   ];
   const args = process.argv.slice(2).filter(argument => argument !== '--verify-only');
   if (args.some((argument) => !cases.some(([flag]) => flag === argument))) {

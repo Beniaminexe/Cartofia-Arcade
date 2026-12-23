@@ -255,6 +255,13 @@ function inspectBoardLayout(dockOnly, onTop) {
       `the bottom bar (${control.id || control.className}) clears the board`);
   }
   if (dockOnly) return issues;
+  if (wideLandscape && board.dataset.spaces === '40') {
+    const title = board.querySelector('.board-wordmark');
+    const bank = board.querySelector('.bank').getBoundingClientRect();
+    const box = title.getBoundingClientRect();
+    check(onTop(title) && box.top >= bank.top - .5 && box.bottom <= bank.bottom + .5 &&
+      box.left >= bank.left - .5 && box.right <= bank.right + .5, 'Grand keeps its title inside the centre');
+  }
   check(phoneLandscape ? boardRect.width > boardRect.height && boardRect.width / boardRect.height <= 1.901
     : Math.abs(boardRect.width - boardRect.height) < 1, 'the board fits its responsive aspect ratio');
   check(boardRect.left >= 0 && boardRect.right <= innerWidth + .1, 'the board fits the viewport width');
@@ -325,6 +332,15 @@ function inspectBoardLayout(dockOnly, onTop) {
       check(lines.length > 0 && lines.every(line => onTop(title, line)), `space ${index} (${label}) keeps its name at desktop width`);
       const badge = tile.querySelector('.square-owner')?.getBoundingClientRect();
       check(!badge || lines.every(line => !overlap(line, badge)), `space ${index} (${label}) keeps its name clear of the owner's badge`);
+      if (badge && board.dataset.spaces === '40') {
+        const plants = tile.querySelector('.buildings')?.getBoundingClientRect();
+        check(!plants || !overlap(plants, badge), `space ${index} keeps its buildings clear of the owner's badge`);
+        const price = tile.querySelector('.square-price');
+        if (price) {
+          range.selectNodeContents(price);
+          check([...range.getClientRects()].every(line => !overlap(line, badge)), `space ${index} keeps its price clear of the owner's badge`);
+        }
+      }
       // In a short laptop window the street name and both pawns come before the word Station.
       if (label === 'Tractor' && Number(tile.dataset.occupants) === 2 && boardRect.width >= 660) {
         for (const caption of ['.square-role', '.square-price']) {
