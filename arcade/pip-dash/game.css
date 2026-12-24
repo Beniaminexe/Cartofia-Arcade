@@ -9,6 +9,11 @@ body.pd main.game-page { flex: 1 1 0; min-height: 0; display: flex; flex-directi
 }
 .pd .pd-screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
+/* the field takes the whole width of the tab. Past 2.6 to 1 it would only get lower, so there it stops */
+@media (min-width: 761px) and (min-height: 561px) {
+  .pd .pd-stage { width: min(100% - 24px, 2.6 * (100svh - 150px)); margin: 10px auto 12px; }
+}
+
 /* phones: the game owns the whole screen, the nav comes back on the cards */
 @media (max-width: 760px), (max-height: 560px) {
   body.pd .gx-bar { visibility: hidden; }
