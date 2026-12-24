@@ -5,8 +5,8 @@
   Every part draws itself from S (see core.js) and says so plainly when its call failed.
   Windows and edit mode are fetched the first time they are needed.
 */
-import {$, $$, S, root, page, esc, num, plural, moving, call, at, IC, G, known, gameOf, gameName, gameImg, pic, hue, skyArt, face, door, media, when, dayName, month, ago, partOf, hours, level, say, SKY} from '/assets/profile/core.js?v=3';
-import * as T from '/assets/profile/trophies.js?v=3';
+import {$, $$, S, root, page, esc, num, plural, moving, call, at, IC, G, known, gameOf, gameName, gameImg, pic, hue, skyArt, face, door, media, when, dayName, month, ago, partOf, hours, level, say, SKY} from '/assets/profile/core.js?v=4';
+import * as T from '/assets/profile/trophies.js?v=4';
 
 const V = '1';
 const windows = () => import('/assets/profile/windows.js?v=' + V);
@@ -164,10 +164,10 @@ function about() {
 /* ---------------- friends: a street of front doors ---------------- */
 function friends() {
   const f = S.friends, waiting = S.mine ? S.asks.length : 0, see = t => `<button type="button" class="txt" data-act="friends">${t}</button>`;
-  if (f === null) return '<section class="fr0" id="friends"><h2 class="big">Friends</h2><p class="empty">We couldn’t fetch the neighbours this time.</p></section>';
-  if (!f.length) return `<section class="fr0" id="friends"><h2 class="big">Friends</h2><p class="empty">${S.count ? plural(S.count, 'friend') + ' next door, and they keep their pages private.' : S.mine ? 'Nobody next door yet. Find someone you know, or send them your link.' : 'No neighbours yet. You could be the first.'}</p>${S.mine ? `<button type="button" class="fb q" data-act="friends">${waiting ? plural(waiting, 'friend request') : 'Find players'}</button>` : ''}</section>`;
+  if (f === null) return '<section class="fr0" id="friends"><h2 class="big">Friends</h2><p class="empty">We couldn’t fetch the neighbours this time.</p><button type="button" class="fb q" data-act="friends">Try again</button></section>';
+  if (!f.length) return `<section class="fr0" id="friends"><h2 class="big">Friends</h2><p class="empty">${S.count ? plural(S.count, 'friend') + ' next door, and they keep their pages private.' : S.mine ? 'Nobody next door yet. Find someone you know, or send them your link.' : 'No neighbours yet. You could be the first.'}</p>${S.mine ? `<button type="button" class="fb q" data-act="friends">${waiting ? plural(waiting, 'friend request') : 'Add friends'}</button>` : ''}</section>`;
   const l = [...f].sort((a, b) => b.is_online - a.is_online).slice(0, 14);
-  return `<section class="fri" id="friends" aria-labelledby="ft"><div class="in head"><h2 class="big" id="ft">${f.length === 1 ? 'One friend' : num(f.length) + ' friends'} next door</h2>${see(waiting ? plural(waiting, 'request') : 'See all')}</div><div class="street"><div class="row">${l.map(u => { const me = u.username === S.me?.slug; return `<a class="hs${u.is_online ? ' on' : ''}" href="/u/${at(u.username)}"><span class="im"><img src="/assets/profile/house-off.webp?v=1" alt="" loading="lazy" width="480" height="291">${u.is_online ? '<img class="lit" src="/assets/profile/house.webp?v=1" alt="" loading="lazy" width="480" height="291">' : ''}${door(u)}</span><b>${me ? 'You' : esc(u.display_name || u.username)}</b><small>${u.is_online ? 'At home' : 'Away'}</small></a>`; }).join('')}</div></div></section>`;
+  return `<section class="fri" id="friends" aria-labelledby="ft"><div class="in head"><h2 class="big" id="ft">${f.length === 1 ? 'One friend' : num(f.length) + ' friends'} next door</h2><div class="how">${S.mine ? `<button type="button" class="fb a s" data-act="friends">${IC.add}Add friends</button>` : ''}${see(waiting ? plural(waiting, 'request') : 'See all')}</div></div><div class="street"><div class="row">${l.map(u => { const me = u.username === S.me?.slug; return `<a class="hs${u.is_online ? ' on' : ''}" href="/u/${at(u.username)}"><span class="im"><img src="/assets/profile/house-off.webp?v=1" alt="" loading="lazy" width="480" height="291">${u.is_online ? '<img class="lit" src="/assets/profile/house.webp?v=1" alt="" loading="lazy" width="480" height="291">' : ''}${door(u)}</span><b>${me ? 'You' : esc(u.display_name || u.username)}</b><small>${u.is_online ? 'At home' : 'Away'}</small></a>`; }).join('')}</div></div></section>`;
 }
 
 /* ---------------- putting it on the page ---------------- */
@@ -263,7 +263,8 @@ async function session() {
 const people = l => (Array.isArray(l) ? l : []).filter(u => u && typeof u.username === 'string' && u.username);
 export async function neighbours() { // the viewer's own friends: whose friend they are, and who is asking
   if (!S.me) return;
-  const d = await call('/api/profile/me/friends').catch(() => null);
+  const ask = () => call('/api/profile/me/friends'), d = await ask().catch(e => e.lost ? ask() : null).catch(() => null); // a phone loses an answer now and then
+  if (!d && S.own) return; // what we already know is better than nothing
   S.own = d && {friends: people(d.friends), asks: people(d.incoming_requests), asked: people(d.outgoing_requests)};
   const has = l => S.own[l].some(u => u.username.toLowerCase() === S.slug);
   S.rel = !S.own ? null : has('friends') ? 'friends' : has('asks') ? 'in' : has('asked') ? 'out' : 'none';
@@ -273,6 +274,7 @@ export async function neighbours() { // the viewer's own friends: whose friend t
 async function street() {
   if (S.mine) return neighbours();
   const d = await call(`/api/profile/${at(S.slug)}/friends`).catch(() => null);
+  if (!d && S.friends) return;
   S.friends = d ? people(d.friends) : null;
   S.count = Math.max(Number(d?.count) || 0, S.friends?.length || 0);
 }

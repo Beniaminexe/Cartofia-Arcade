@@ -6,7 +6,7 @@
   a sheet of 20 views, large and small (epic and legendary only).
   A trophy without a picture shows the server's own icon instead.
 */
-import {$, $$, S, page, esc, num, moving, full, when, won as wonOn, known, gameName} from '/assets/profile/core.js?v=3';
+import {$, $$, S, page, esc, num, moving, full, when, won as wonOn, known, gameName} from '/assets/profile/core.js?v=4';
 
 export const RN = ['Common', 'Rare', 'Epic', 'Legendary'];
 const RANK = {common: 0, uncommon: 0, rare: 1, epic: 2, legendary: 3};

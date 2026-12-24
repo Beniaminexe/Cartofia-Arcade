@@ -88,7 +88,7 @@ fixture(async (ctx, state) => {
     await page.locator('[data-act="cab"]').click(); await page.waitForSelector('.sf'); await check(`collection ${w}`);
     await page.locator('[data-b="zuma_complete"]').click(); await page.waitForSelector('.st'); await check(`close up ${w}`);
     await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-    await page.locator('[data-act="friends"]').click(); await page.waitForSelector('.fl2'); await check(`friends ${w}`); await page.keyboard.press('Escape');
+    await page.locator('[data-act="friends"]').first().click(); await page.waitForSelector('.fl2'); await check(`friends ${w}`); await page.keyboard.press('Escape');
     await page.locator('[data-act="edit"]').click(); await page.waitForSelector('.etabs');
     for (const t of ['pic', 'words', 'hue', 'sky', 'shelf', 'wall', 'eyes']) { await page.locator('#pf-tab-' + t).click(); if (t === 'shelf') await page.locator('[data-tg="auto"]').click(); if (t === 'wall') { await page.locator('[data-tg="favOn"]').click(); await page.locator('[data-tg="recOn"]').click(); } await delay(60); await check(`edit ${t} ${w}`); }
     world(state, 'guest'); await go('/u/nobody'); await check(`nobody ${w}`);
@@ -180,12 +180,21 @@ fixture(async (ctx, state) => {
       assert.deepEqual(await page.locator('#pg [data-t]').evaluateAll(l => l.map(e => e.dataset.t)), ['zuma_complete'], 'only earned trophies, once');
       assert.deepEqual(await page.locator('.about a').evaluateAll(l => l.map(a => [a.href, a.rel, a.target])), [['https://ok.example/', 'noopener nofollow ugc', '_blank']]);
       await page.locator('[data-act="cab"]').click(); await page.waitForSelector('.sf'); await page.locator('[data-b="zuma_complete"]').click(); await page.waitForSelector('.st'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-      await page.locator('[data-act="friends"]').click(); await page.waitForSelector('.lists'); await page.keyboard.press('Escape');
+      await page.locator('[data-act="friends"]').first().click(); await page.waitForSelector('.lists'); await page.keyboard.press('Escape');
       if (who === 'owner') { await page.locator('[data-act="edit"]').click(); await page.waitForSelector('.etabs'); for (const t of ['words', 'hue', 'sky', 'shelf', 'wall', 'eyes']) { await page.locator('#pf-tab-' + t).click(); await delay(40); } } else { await page.locator('[data-act="menu"]').click(); }
       await delay(200);
       const found = await page.evaluate(() => [window.hacked, [...document.querySelectorAll('#pf *')].filter(e => e.tagName === 'SCRIPT' || [...e.attributes].some(a => /^on/i.test(a.name) || (/^(href|src|srcset)$/.test(a.name) && !/^(\/|blob:|https:\/\/ok\.example\/|#|$)/.test(a.value)))).map(e => e.outerHTML.slice(0, 120))]);
       assert.deepEqual(found, [null, []].map((x, i) => i ? x : undefined), who);
     }
+  });
+  await step('add friends: the window opens even when the list is lost, and a lost refresh never empties the street', async () => {
+    const w = world(state, 'owner'), list = state.api['/api/profile/me/friends']; w.mine = null;
+    await page.goto('/u/mara'); await page.waitForSelector('#pg:not([aria-busy])'); assert.equal(await page.locator('.street .hs').count(), 2);
+    state.api['/api/profile/me/friends'] = () => [500, {error: 'x'}];
+    for (let i = 0; i < 2; i++) { await page.locator('.how [data-act="friends"]').first().click(); await page.waitForSelector('.find'); await delay(300); assert.ok(await page.locator('.fl2 li').count() >= 2); await page.keyboard.press('Escape'); }
+    await page.goto('/u/mara'); await page.waitForSelector('#pg:not([aria-busy])');
+    await page.locator('.fr0 [data-act="friends"]').click(); await page.waitForSelector('.find'); assert.match(await text('.lists'), /still look for someone/); await page.keyboard.press('Escape');
+    state.api['/api/profile/me/friends'] = list;
   });
   await step('the page as you last saw it is there at once, signing out drops it, a private page is never kept', async () => {
     const w = world(state, 'owner'), kept = () => page.evaluate(() => Object.keys(sessionStorage).filter(k => k.startsWith('cartofia:page:')));

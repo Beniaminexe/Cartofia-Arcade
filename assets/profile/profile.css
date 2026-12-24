@@ -505,3 +505,7 @@ main:has(> #pf){display:block;padding:0;max-width:none;width:auto;margin:0}
 #pf #pg[aria-busy] .gone{opacity:0;animation:pf-late .3s 1.3s forwards}
 @keyframes pf-late{to{opacity:1}}
 @media(prefers-reduced-motion:reduce){#pf #pg[aria-busy] .gone{animation:pf-late 1ms 1.3s forwards!important}}
+/* friends: adding somebody is a button, seeing everybody a link under it */
+#pf .fri .how{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
+#pf .fri .how .fb{min-height:46px}
+@container pg (min-width:600px){#pf .fri .how{flex-direction:row-reverse;align-items:center;gap:22px}}

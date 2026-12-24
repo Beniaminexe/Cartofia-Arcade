@@ -2,8 +2,8 @@
   The windows of the profile page: the whole collection, one trophy close up, friends, and a question.
   They are <dialog>s in u/index.html. Fetched the first time one opens.
 */
-import {$, $$, S, root, esc, num, plural, moving, call, at, IC, G, gameName, door, full, won as wonOn, short, say, keepToast} from '/assets/profile/core.js?v=3';
-import * as T from '/assets/profile/trophies.js?v=3';
+import {$, $$, S, root, esc, num, plural, moving, call, at, IC, G, gameName, door, full, won as wonOn, short, say, keepToast} from '/assets/profile/core.js?v=4';
+import * as T from '/assets/profile/trophies.js?v=4';
 
 const WIN = $('#pf-win'), TRO = $('#pf-tro'), ASK = $('#pf-ask');
 /* Tab goes round inside a window instead of out to the browser's own buttons. */
@@ -140,8 +140,9 @@ function found() {
   return `<h3>Found</h3><ul class="fl2">${results.map(u => line(u, '@' + u.username, has(own.friends, u) ? '<span class="is">Friends</span>' : has(own.asked, u) ? btn('cancel', u, 'Take back') : has(own.asks, u) ? btn('accept', u, 'Accept', 'a') : btn('add', u, 'Add', 'a'))).join('')}</ul>`;
 }
 function lists() {
+  if (!S.mine && !S.friends) return '<p class="no0">We couldn’t fetch the neighbours. Close this and try again.</p>';
   if (!S.mine) return `<ul class="fl2">${S.friends.map(u => line(u, u.username === S.me?.slug ? 'That’s you' : where(u), '')).join('')}</ul>${S.count > S.friends.length ? `<p class="no0">And ${plural(S.count - S.friends.length, 'more who keeps', 'more who keep')} their page private.</p>` : ''}`;
-  if (!S.own) return '<p class="no0">We couldn’t fetch your friends. Close this and try again.</p>';
+  if (!S.own) return '<p class="no0">We couldn’t fetch your list just now, but you can still look for someone above.</p>';
   const {friends, asks, asked} = S.own, part = (t, l) => l.length ? `<h3>${t}</h3><ul class="fl2">${l.join('')}</ul>` : '';
   return part('Waiting for you', asks.map(u => line(u, 'Wants to be friends', btn('accept', u, 'Accept', 'a') + btn('decline', u, 'Decline'))))
     + part('You asked', asked.map(u => line(u, 'No answer yet', btn('cancel', u, 'Take back'))))
@@ -154,12 +155,12 @@ function paint() {
   l.innerHTML = lists();
 }
 export function people() {
-  if (!S.friends) return say('We couldn’t fetch the neighbours. Try again in a minute.');
+  const had = !!S.friends;
   results = null;
   query = '';
   show(head(S.mine ? 'Your friends' : esc(S.p.name) + '’s friends') + `<div class="bdy">${S.mine ? '<form class="find" role="search"><input type="search" name="q" maxlength="64" aria-label="Find players by name" placeholder="Find players by name" autocomplete="off" enterkeyhint="search"><button class="fb a s">Search</button></form><div class="res" aria-live="polite"></div>' : ''}<div class="lists"></div></div>`);
   paint();
-  (S.mine ? S.neighbours : S.street)().then(paint); // the page may have been open for a while
+  (S.mine ? S.neighbours : S.street)().then(() => { paint(); if (!had && S.friends) S.patch('friends'); }); // the page may have been open for a while
 }
 WIN.addEventListener('submit', async e => {
   e.preventDefault();
