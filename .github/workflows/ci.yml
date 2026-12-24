@@ -42,7 +42,7 @@ jobs:
           for t in tests/*.cjs; do
             case "$t" in tests/browser.cjs|tests/versions.cjs) continue;; esac
             echo "== $t"
-            timeout 400 node "$t" || failed="$failed $t"
+            timeout 400 node "$t" 2>&1 | tee out.log; if [ "${PIPESTATUS[0]}" != 0 ]; then failed="$failed $t"; echo "::error title=$t::$(tail -c 1500 out.log | tr '\n' ' ')"; fi
           done
           test -z "$failed" || { echo "FAILED:$failed"; exit 1; }
       - run: python3 tools/shell.py --check
