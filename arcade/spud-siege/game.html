@@ -597,7 +597,7 @@ h1, h2, .main, .chips, .kit .count, .kit .name, .kit .purse b, #toast, #s-fight 
 </div>
 <div id="toast" role="status"></div>
 
-<script>window.SPUD_ALONE = true; window.SPUD_EXIT = "/arcade/";</script>
+<script>window.SPUD_EXIT = "/arcade/";</script>
 <!-- ===================== sim.js ===================== -->
 <script id="spud-siege-sim">
 /* ==========================================================================
@@ -2914,6 +2914,7 @@ var SpudStore = (function () {
     }, function () { return { ok: false, status: 0 }; }).then(function (d) {
       clearTimeout(t);
       if (d.status === 0 || d.status >= 500) { d.none = true; d.error = d.error || AWAY; if (!d.later) out(); } else if (d.status !== 404 || d.error) back();
+      if (d.new_achievements && d.new_achievements.length && window.parent !== window) try { window.parent.postMessage({ spudSiege: 'trophies', list: d.new_achievements }, location.origin); } catch (e) {}
       if (d.status === 401 && signed) { d.error = 'You have been signed out. Sign in again and everything is back.'; leave(); }
       if (!d.ok && !d.error) d.error = AWAY;
       return d;
@@ -7054,7 +7055,7 @@ var SpudShop = (function () {
 
   /* ---------- small pieces ---------- */
   function btn(cls, text, go) { var b = el('button', cls, text); b.onclick = function () { App.sound('tap'); go(b); }; return b; }
-  function link(cls, text, to) { var a = el('a', cls, text); a.href = to; return a; }
+  function link(cls, text, to) { var a = el('a', cls, text); a.href = to; if (window.SPUD_EXIT) a.target = '_top'; return a; }   // out of the frame
   function add(box) { for (var i = 1; i < arguments.length; i++) if (arguments[i]) box.appendChild(arguments[i]); return box; }
   // Pictures of bases are big work for a phone: one at a time, when they are nearly in view.
   var queue = [], painting = false, eye = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(function (l) {
@@ -7093,9 +7094,9 @@ var SpudShop = (function () {
   }
   function signIn(text) {
     var d = el('div', 'signin');
-    return add(d, App.pic('horn', 1, 72), add(el('div'), el('h2', '', 'Sign in to join in'), el('p', '', text)), link('main', 'Sign in', '/api/auth/start?next=' + encodeURIComponent(location.pathname)));
+    return add(d, App.pic('horn', 1, 72), add(el('div'), el('h2', '', 'Sign in to join in'), el('p', '', text)), link('main', 'Sign in', '/api/auth/start?next=' + encodeURIComponent(window.SPUD_EXIT ? '/arcade/spud-siege/' : location.pathname)));
   }
-  function shut(title, text, kind) { var n = note(title, text, kind); n.appendChild(link('main', 'Sign in', '/api/auth/start?next=' + encodeURIComponent(location.pathname))); return n; }
+  function shut(title, text, kind) { var n = note(title, text, kind); n.appendChild(link('main', 'Sign in', '/api/auth/start?next=' + encodeURIComponent(window.SPUD_EXIT ? '/arcade/spud-siege/' : location.pathname))); return n; }
   function trouble(d, again) {                           // one clear message and one way on
     var n = note(d.none ? 'Nobody is answering' : 'That did not work', d.error, 'nurse'); n.setAttribute('role', 'alert'); n.appendChild(btn('main', 'Try again', again)); return n;
   }

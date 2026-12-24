@@ -74,7 +74,7 @@ export const IC = {
 };
 
 /* ---------------- games ---------------- */
-export const G = {ludo: 'Ludo', cartopoly: 'Cartopoly', rummy: 'Spud Rummy', mahjong: 'Mahjong Solitaire', 'pip-dash': 'Pip Dash', 'bomber-raid': 'Bomber Raid', snake: 'Snake', minesweeper: 'Minesweeper', zuma: 'Zuma Temple', chess: 'Chess', 'word-puzzle': 'Word Puzzle', 'maze-chase': 'Maze Chase', blackjack: 'Blackjack', 'brick-blitz': 'Brick Blitz', cartofia: 'Cartofia'};
+export const G = {ludo: 'Ludo', cartopoly: 'Cartopoly', rummy: 'Spud Rummy', mahjong: 'Mahjong Solitaire', 'pip-dash': 'Pip Dash', 'spud-siege': 'Spud Siege', 'bomber-raid': 'Bomber Raid', snake: 'Snake', minesweeper: 'Minesweeper', zuma: 'Zuma Temple', chess: 'Chess', 'word-puzzle': 'Word Puzzle', 'maze-chase': 'Maze Chase', blackjack: 'Blackjack', 'brick-blitz': 'Brick Blitz', cartofia: 'Cartofia'};
 export const known = slug => Object.hasOwn(G, slug);
 export const gameOf = slug => { const s = String(slug || '').toLowerCase(); return s === 'zuma-temple' ? 'zuma' : s; };
 export const gameName = slug => known(slug) ? G[slug] : slug ? String(slug).replace(/-/g, ' ').slice(0, 40) : 'a game';

@@ -144,4 +144,12 @@ export default [
   ["pip-dash_streak_70", "Crumb Trail", "Build a streak of 70 for the x5 multiplier in Pip Dash.", "rare", "🍞", "pip-dash"],
   ["pip-dash_score_10000", "Five-Digit Dash", "Score 10,000 in one Pip Dash run.", "epic", "👟", "pip-dash"],
   ["pip-dash_games_25", "Second Wind", "Play 25 runs of Pip Dash.", "common", "💨", "pip-dash"],
+  ["spud-siege_first_cellar", "Knock Knock", "Smash your first Cellar in Spud Siege.", "common", "🚪", "spud-siege"],
+  ["spud-siege_stars_9", "Mash Hit", "Collect 9 stars in Spud Siege.", "common", "⭐", "spud-siege"],
+  ["spud-siege_allotment", "Cabbage Patched", "Beat The Big Cabbage, the last level of The Allotment.", "rare", "🥬", "spud-siege"],
+  ["spud-siege_no_losses", "Not a Scratch", "Win a Spud Siege level from 5 up without losing a single potato.", "rare", "🩹", "spud-siege"],
+  ["spud-siege_raid_win", "Over the Fence", "Win a raid on another player in Spud Siege.", "rare", "🪜", "spud-siege"],
+  ["spud-siege_oven", "Out of the Oven", "Beat The Oven, the last level of The Kitchen.", "epic", "🔥", "spud-siege"],
+  ["spud-siege_stars_54", "Star Chef", "Collect 54 stars in Spud Siege.", "epic", "🌟", "spud-siege"],
+  ["spud-siege_majesty", "The Queen Is Mashed", "Beat Her Majesty, the last level of Spud Siege.", "legendary", "👑", "spud-siege"],
 ];

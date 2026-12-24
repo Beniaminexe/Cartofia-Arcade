@@ -31,7 +31,7 @@
   var alreadyLogged = false;
   var MIN_SESSION_SECONDS = 15;
   var STATS_GAMES = ["snake", "minesweeper", "bomber-raid", "word-puzzle", "maze-chase",
-                     "blackjack", "zuma", "chess", "brick-blitz", "mahjong", "pip-dash"];
+                     "blackjack", "zuma", "chess", "brick-blitz", "mahjong", "pip-dash", "spud-siege"];
   var SLUG_ALIASES = { "zuma-temple": "zuma" };
 
   function getToken() {

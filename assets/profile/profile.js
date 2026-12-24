@@ -5,16 +5,16 @@
   Every part draws itself from S (see core.js) and says so plainly when its call failed.
   Windows and edit mode are fetched the first time they are needed.
 */
-import {$, $$, S, root, page, esc, num, plural, moving, call, at, IC, G, known, gameOf, gameName, gameImg, pic, hue, skyArt, face, door, media, when, dayName, month, ago, partOf, hours, level, say, SKY} from '/assets/profile/core.js?v=5';
-import * as T from '/assets/profile/trophies.js?v=5';
+import {$, $$, S, root, page, esc, num, plural, moving, call, at, IC, G, known, gameOf, gameName, gameImg, pic, hue, skyArt, face, door, media, when, dayName, month, ago, partOf, hours, level, say, SKY} from '/assets/profile/core.js?v=6';
+import * as T from '/assets/profile/trophies.js?v=6';
 
-const windows = () => import('/assets/profile/windows.js?v=5');
-const editor = () => import('/assets/profile/edit.js?v=5');
+const windows = () => import('/assets/profile/windows.js?v=6');
+const editor = () => import('/assets/profile/edit.js?v=6');
 const slug = (() => { try { return decodeURIComponent(location.pathname.split('/')[2] || '').toLowerCase(); } catch { return ''; } })();
 const reach = f => f().catch(() => say('That part of the page didn’t load. Check your connection and try again.'));
 
 /* ---------------- what the owner chose ---------------- */
-const SCORES = ['mahjong', 'zuma', 'snake', 'bomber-raid', 'maze-chase', 'brick-blitz', 'pip-dash'];
+const SCORES = ['mahjong', 'zuma', 'snake', 'bomber-raid', 'maze-chase', 'brick-blitz', 'pip-dash', 'spud-siege'];
 export const played = () => (S.games?.games || []).filter(g => g.games_played > 0 || g.total_playtime_seconds >= 60);
 export const best = k => { // the number worth showing for one game: a score, a level or wins
   const g = played().find(g => g.slug === k);

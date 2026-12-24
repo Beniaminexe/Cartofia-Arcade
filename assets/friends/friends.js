@@ -7,7 +7,7 @@
     A failed call never empties it. null means we never got it.
   - Each part draws itself from S and only touches the page when something in it changed.
 */
-import {$, $$, S, root, page, esc, num, plural, call, at, IC, door, say, keepToast} from '/assets/profile/core.js?v=5';
+import {$, $$, S, root, page, esc, num, plural, call, at, IC, door, say, keepToast} from '/assets/profile/core.js?v=6';
 
 const LIST = '/api/profile/me/friends', SIGN = '/api/auth/start?next=' + encodeURIComponent('/friends/');
 const JOIN = 'https://accounts.cartofia.com/if/flow/cartofia-enrollment/'; // as on the account page

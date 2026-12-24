@@ -2,8 +2,8 @@
   The windows of the profile page: the whole collection, one trophy close up, friends, and a question.
   They are <dialog>s in u/index.html. Fetched the first time one opens.
 */
-import {$, $$, S, root, esc, num, plural, moving, call, at, IC, G, gameName, door, full, won as wonOn, short, say, keepToast} from '/assets/profile/core.js?v=5';
-import * as T from '/assets/profile/trophies.js?v=5';
+import {$, $$, S, root, esc, num, plural, moving, call, at, IC, G, gameName, door, full, won as wonOn, short, say, keepToast} from '/assets/profile/core.js?v=6';
+import * as T from '/assets/profile/trophies.js?v=6';
 
 const WIN = $('#pf-win'), TRO = $('#pf-tro'), ASK = $('#pf-ask');
 /* Tab goes round inside a window instead of out to the browser's own buttons. */
@@ -98,7 +98,7 @@ export function look(id, l, from) {
   img.alt = w ? t.name : 'A dark outline of the trophy';
   if (w) {
     T.turn(st, el, id, null, ab.signal);
-    (words ||= import('/assets/trophies/words.js?v=1').then(m => m.default, () => ({}))).then(x => { if (now?.id === id && x[id]) img.alt = x[id]; });
+    (words ||= import('/assets/trophies/words.js?v=2').then(m => m.default, () => ({}))).then(x => { if (now?.id === id && x[id]) img.alt = x[id]; });
   }
   if (spin) {
     el.addEventListener('face', e => { const n = e.detail; st.setAttribute('aria-valuenow', n * 18); st.setAttribute('aria-valuetext', n === 0 ? 'Front' : n === 10 ? 'Back' : n * 18 + ' degrees'); });

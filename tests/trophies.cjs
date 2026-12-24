@@ -71,7 +71,7 @@ fixture(async (ctx, state) => {
 
   // The pieces fit together.
   const pics = new Set(readdirSync(resolve(root, 'assets/trophies/s')).map(f => f.replace('.webp', '')));
-  assert.equal(LIST.length, 139);
+  assert.equal(LIST.length, 147);
   assert.deepEqual(LIST.filter(t => !pics.has(t[0])), [], 'every trophy has its picture');
   const numbers = f => [...readFileSync(resolve(root, f), 'utf8').matchAll(/assets\/profile\/(core|trophies|profile|windows)\.(js|css)\?v=(\d+)/g)].map(m => [m[1] + m[2], m[3]]);
   const profile = Object.fromEntries([...numbers('u/index.html'), ...numbers('assets/profile/windows.js')]);
@@ -91,7 +91,7 @@ fixture(async (ctx, state) => {
   await delay(1200);
   console.log(`first load on a phone: ${Math.round(bytes / 1024)} KB`);
   assert.ok(bytes < 400 * 1024, 'first load');
-  assert.equal(await page.locator('.room li button').count(), 139);
+  assert.equal(await page.locator('.room li button').count(), 147);
   assert.equal(await page.locator('.sf .wn, .sf .no').count(), 0);
   assert.equal(await page.locator('.seg').isVisible(), false);
   assert.ok(await page.locator('.go a[href="/account/#login"]').isVisible());
@@ -105,7 +105,7 @@ fixture(async (ctx, state) => {
 
   // A member: lit where won, bars from the server's numbers, filters.
   page = await visit('mine');
-  assert.match(await text(page, '.lead'), /^3 of 139 won\./);
+  assert.match(await text(page, '.lead'), /^3 of 147 won\./);
   assert.equal(await page.locator('.sf li:not(.no)').count(), 3);
   assert.match(await text(page, '#ludo_first_win'), /Common, won (today|yesterday)/);
   await page.waitForFunction(() => /12 of 50 games/.test(document.querySelector('#snake_games_50').textContent));
@@ -115,7 +115,7 @@ fixture(async (ctx, state) => {
   assert.equal(await page.locator('.room:visible').count(), 3);
   await ok(page, 'won only');
   await page.click('[data-show=left]');
-  assert.equal(await page.locator('.sf li:visible').count(), 136);
+  assert.equal(await page.locator('.sf li:visible').count(), 144);
   await page.click('[data-show=all]');
   // Jumping, looking closer, going on, closing.
   await page.click('[data-j=rummy]');
@@ -135,7 +135,7 @@ fixture(async (ctx, state) => {
   state.slow = 1500;
   await page.goto('/achievements/');
   await page.waitForSelector('#zuma_complete:not(.no)', {timeout: 1200, state: 'attached'});
-  assert.match(await text(page, '.lead'), /^3 of 139/);
+  assert.match(await text(page, '.lead'), /^3 of 147/);
   state.slow = 0;
   await delay(3500); // let the slow answers land
   // Then the server goes away: how it was, and saying so.
@@ -148,7 +148,7 @@ fixture(async (ctx, state) => {
   // Nobody answers a stranger: every trophy is still there, and Try again works.
   page = await visit('guest', '/achievements/', {prepare: () => { state.down = true; }, quiet: true});
   assert.equal(await page.getAttribute('#pg', 'data-mode'), 'down');
-  assert.equal(await page.locator('.room li button').count(), 139);
+  assert.equal(await page.locator('.room li button').count(), 147);
   await ok(page, 'server down');
   state.down = false;
   await page.click('[data-again]');
@@ -191,7 +191,7 @@ fixture(async (ctx, state) => {
   await page.locator('#chess_brand_new').scrollIntoViewIfNeeded();
   await page.waitForSelector('#chess_brand_new .emo');
   assert.equal(await page.evaluate(() => window.hacked), undefined);
-  assert.equal(await page.locator('.room li button').count(), 141);
+  assert.equal(await page.locator('.room li button').count(), 149);
   await page.close();
 
   // Calm: nothing moves.

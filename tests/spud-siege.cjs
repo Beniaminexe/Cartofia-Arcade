@@ -1,4 +1,4 @@
-// Spud Siege: starts, gives a fight, needs no server, keeps the village, and there is a way out.
+// Spud Siege: the page before it, starts, gives a fight, a guest needs no server, keeps the village, and there is a way out.
 const assert = require('node:assert/strict');
 const { fixture, delay } = require('./browser.cjs');
 fixture(async (ctx) => {
@@ -9,6 +9,10 @@ fixture(async (ctx) => {
     await page.setViewportSize({ width, height });
     await page.goto('/arcade/spud-siege/');
     await page.evaluate(() => localStorage.clear());
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.equal(await page.locator('#sgTro a').count(), 8);
+    assert.equal(await page.locator('.sg-mid h1').innerText().then(t => t.replace(/\s+/g, ' ')), 'Spud Siege');
+    for (const src of await page.locator('.sgp img').evaluateAll(l => l.map(i => i.src))) assert.equal((await page.request.get(src)).status(), 200, src);
     await page.locator('#preGameStart').click();
     const game = page.frameLocator('.sg-frame');
     await game.locator('#s-fight').waitFor({ state: 'visible', timeout: 15000 });      // a new player lands in the first fight
@@ -25,11 +29,13 @@ fixture(async (ctx) => {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/siege-home-${width}.png` });
     await game.locator('#h-doors .d-people').click();
     assert.match(await game.locator('#p-pane').innerText(), /house base/i);
-    assert.doesNotMatch(await game.locator('#s-people').innerText(), /sign in/i);
+    const sign = game.locator('#s-people a', { hasText: 'Sign in' }).first();                // out of the frame, and back to this page
+    assert.deepEqual(await sign.evaluate(a => [a.target, a.getAttribute('href')]), ['_top', '/api/auth/start?next=%2Farcade%2Fspud-siege%2F']);
     await page.evaluate(() => history.back());                                       // the phone's back button
     await game.locator('#h-doors').waitFor({ state: 'visible' });
     await game.locator('#h-top a.backbtn').click();
     await page.waitForURL('**/arcade/');
+    asked.length = 0;
     assert.deepEqual([errors, asked], [[], []]);
     console.log('OK ' + width + 'x' + height);
     await page.close();

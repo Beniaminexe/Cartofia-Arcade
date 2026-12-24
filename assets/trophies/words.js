@@ -139,4 +139,12 @@ export default {
   "pip-dash_streak_70": "A bitten cookie with a trail of golden crumbs winding up to it",
   "pip-dash_score_10000": "A golden hand at a run: two fingers for legs, trainers on, wings at the wrist",
   "pip-dash_games_25": "A big pinwheel with a small second one in front",
+  "spud-siege_first_cellar": "A cellar door off its hinges and a proud potato beside it",
+  "spud-siege_stars_9": "A potato masher with a gold star on its handle",
+  "spud-siege_allotment": "A big cabbage with two plasters crossed on it and a small potato",
+  "spud-siege_no_losses": "A spotless potato under a glass dome",
+  "spud-siege_raid_win": "A ladder against a fence and a potato looking over the top",
+  "spud-siege_oven": "A hot potato climbing out of an open oven",
+  "spud-siege_stars_54": "A chef's hat on a plate with three gold stars",
+  "spud-siege_majesty": "A crown tipped over in a heap of mashed potato",
 };

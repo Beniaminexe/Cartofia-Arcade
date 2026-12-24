@@ -11,9 +11,8 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="stylesheet" href="/assets/site.css?v=9" />
   <link rel="stylesheet" href="/assets/notifications.css?v=7">
-  <link rel="stylesheet" href="/arcade/game-common.css?v=2" />
-  <link rel="stylesheet" href="/arcade/game-shell-v2.css?v=2" />
-  <link rel="stylesheet" href="/arcade/spud-siege/game.css?v=1" />
+  <link rel="stylesheet" href="/arcade/spud-siege/game.css?v=2" />
+  <link rel="stylesheet" href="/assets/game-stats.css?v=2" />
   <meta name="theme-color" content="#0d0a1c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -24,26 +23,7 @@
 <script src="/assets/shell.js?v=6"></script>
 <!-- /shell:head -->
 </head>
-<body class="gx sg" style="--g:#ff9a4a">
-
-  <div class="pre-game" id="preGame">
-    <div class="pre-game-card">
-      <div class="gx-cart-cover">
-        <img src="/assets/games/spud-siege.svg" alt="" width="320" height="200" />
-        <span class="gx-cart-tag">Single player</span>
-      </div>
-      <p class="pre-game-label">Arcade · Battle</p>
-      <h2 class="pre-game-title">Spud Siege</h2>
-      <p class="pre-game-desc">Raise a potato army, storm beetle bases, dig a Cellar nobody can crack.</p>
-      <ul class="gx-howto" aria-label="How to play">
-        <li><b>Fight</b><span>Drop your troops, or let Auto do it</span></li>
-        <li><b>Win</b><span>Break the Cellar before the clock runs out</span></li>
-        <li><b>Build</b><span>Chips buy walls, guns and stronger spuds</span></li>
-      </ul>
-      <button class="start-btn" id="preGameStart" type="button">Start Game</button>
-      <p class="pre-game-hint">Your progress is kept in this browser.</p>
-    </div>
-  </div>
+<body class="sg">
 
   <!-- NAV -->
   <!-- shell:top -->
@@ -68,25 +48,36 @@
 </header>
 <!-- /shell:top -->
 
-  <main class="game-page" id="main">
-    <header class="game-header gx-bar">
-      <a class="game-header-back gx-back" href="/arcade/" aria-label="Back to the arcade">
-        <svg viewBox="0 0 24 24" fill="none" width="18" height="18" aria-hidden="true"><path d="M15 18l-6-6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span class="gx-back-txt">Arcade</span>
-      </a>
-      <div class="gx-id">
-        <img class="gx-badge" src="/assets/games/spud-siege.svg" alt="" width="72" height="45" />
-        <div class="gx-id-txt">
-          <p class="gx-kicker">Single player · Touch + mouse</p>
-          <h1 class="game-header-title gx-title">Spud Siege</h1>
-        </div>
+  <main class="sgp" id="main">
+    <section class="sg-hero" aria-labelledby="sgTitle">
+      <a class="sg-back" href="/arcade/">Arcade</a>
+      <img class="sg-army" src="/assets/siege/army.webp?v=1" alt="" width="1100" height="549" />
+      <img class="sg-base" src="/assets/siege/base.webp?v=1" alt="" width="1100" height="720" />
+      <div class="sg-mid">
+        <h1 id="sgTitle"><span>Spud</span><span>Siege</span></h1>
+        <p class="sg-line">Raise a potato army, storm beetle bases, and dig a Cellar nobody can crack.</p>
+        <button class="sg-play" id="preGameStart" type="button">Play</button>
+        <p class="sg-you" id="sgYou" role="status">Free, on phone or desktop</p>
       </div>
-    </header>
-    <section class="gx-stage" aria-label="Game"><p class="sg-wait" id="wait" role="status" hidden>Waking the potatoes…</p></section>
+    </section>
+
+    <section class="sg-cards" aria-label="What you do">
+      <article style="--c:#f0553c"><img src="/assets/siege/door-levels.webp?v=1" alt="" width="420" height="420" loading="lazy" /><h2>24 beetle bases</h2><p>From an open gate to the Queen herself. Three stars each.</p></article>
+      <article style="--c:#dd8a1e"><img src="/assets/siege/door-build.webp?v=1" alt="" width="420" height="420" loading="lazy" /><h2>Build your own</h2><p>Crates, pepper mills, hot oil and mousetraps. Make it nasty.</p></article>
+      <article style="--c:#1e9a6c"><img src="/assets/siege/door-army.webp?v=1" alt="" width="420" height="303" loading="lazy" /><h2>Six kinds of spud</h2><p>Bakers take the hits, Mashers break the walls, Fries stay back.</p></article>
+      <article style="--c:#7a52d6"><img src="/assets/siege/door-people.webp?v=1" alt="" width="420" height="343" loading="lazy" /><h2>Raid other players</h2><p>Sign in, crack their Cellar, climb the ranks. They can come back for you.</p></article>
+    </section>
+
+    <section class="sg-more">
+      <div class="sg-box" id="sgTop"><h2>Best generals</h2><div class="sg-tabs" role="group" aria-label="Which list"><button type="button" data-l="stars" aria-pressed="true">Stars</button><button type="button" data-l="rank" aria-pressed="false">Raids</button></div><ol id="sgList"><li class="sg-none">Counting the stars.</li></ol></div>
+      <div class="sg-box"><h2>Trophies <small id="sgWon"></small></h2><div class="sg-tro" id="sgTro"></div><a class="sg-all" href="/achievements/">The whole trophy hall</a></div>
+    </section>
+    <p id="wait" class="sg-wait" role="status" hidden>Waking up the potatoes...</p>
   </main>
 
   <script src="/assets/theme.js?v=4"></script>
   <script src="/assets/notifications.js?v=6" defer></script>
-  <script src="/arcade/spud-siege/game.js?v=1"></script>
+  <script src="/assets/game-stats.js?v=5" defer></script>
+  <script src="/arcade/spud-siege/game.js?v=2"></script>
 </body>
 </html>
