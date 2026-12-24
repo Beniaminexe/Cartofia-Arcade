@@ -222,6 +222,10 @@ html.pf-edit #pf .acts{visibility:hidden}
 #pf .street::after{content:"";position:absolute;z-index:-1;left:0;right:0;bottom:0;height:78px;background:linear-gradient(transparent,var(--soil) 20%,transparent)}
 #pf .row{position:relative;display:flex;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding-inline:max(8px,calc((100cqw - 1200px)/2))}
 #pf .row::-webkit-scrollbar{display:none}
+#pf .ar{display:none;position:absolute;z-index:3;top:calc(50% - 46px);width:52px;height:52px;border-radius:50%;place-items:center;font:700 32px/1 var(--dis);color:#fff;background:#241a40;border:2px solid #ffffff4d;box-shadow:0 4px 14px #0008;padding:0 0 5px}
+#pf .ar.l{left:14px}
+#pf .ar.r{right:14px}
+@media(hover:hover) and (pointer:fine){#pf .ar:not([hidden]){display:grid}}
 #pf .hs{flex:none;width:180px;scroll-snap-align:center;text-align:center;position:relative;padding:8px 0 4px;z-index:1}
 #pf .hs .im{display:block;position:relative;aspect-ratio:1.65;margin-inline:-9px;transition:transform .3s var(--ease)}
 #pf .hs .im>img{position:absolute;inset:0;width:100%;height:100%}
@@ -468,7 +472,10 @@ main:has(> #pf){display:block;padding:0;max-width:none;width:auto;margin:0}
  #pf .gone{padding-bottom:20px}
 }
 @container pg (min-width:900px){
- /* The house stands on the ground line; a long name or line makes the sky higher, not the cellar fuller. */
+ /* Very wide screens: the house picture must reach the left edge, and the cellar wall fades out instead of stopping. */
+@container pg (min-width:900px){#pf .place{left:min(0px,calc(var(--cx) - var(--h)*4*.35714))}}
+@container pg (min-width:1500px){#pf .vault .dirt>picture>img{-webkit-mask:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent),linear-gradient(transparent,#000 14%,#000 90%,transparent);-webkit-mask-composite:source-in;mask:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent),linear-gradient(transparent,#000 14%,#000 90%,transparent);mask-composite:intersect}}
+/* The house stands on the ground line; a long name or line makes the sky higher, not the cellar fuller. */
  #pf .top{--hh:max(450px,26cqw,(50cqw + 352px)/2.57)} /* wide enough to reach the right edge */
  #pf .scene{--h:var(--hh);inset:0;height:auto}
  #pf .top>.in{height:auto;min-height:calc(var(--hh) - 18px);padding-bottom:22px}

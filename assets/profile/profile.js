@@ -166,7 +166,7 @@ function friends() {
   if (f === null) return '<section class="fr0" id="friends"><h2 class="big">Friends</h2><p class="empty">We couldn’t fetch the neighbours this time.</p><button type="button" class="fb q" data-act="friends">Try again</button></section>';
   if (!f.length) return `<section class="fr0" id="friends"><h2 class="big">Friends</h2><p class="empty">${S.count ? plural(S.count, 'friend') + ' next door, and they keep their pages private.' : S.mine ? 'Nobody next door yet. Find someone you know, or send them your link.' : 'No neighbours yet. You could be the first.'}</p>${S.mine ? `<button type="button" class="fb q" data-act="friends">${waiting ? plural(waiting, 'friend request') : 'Add friends'}</button>` : ''}</section>`;
   const l = [...f].sort((a, b) => b.is_online - a.is_online).slice(0, 14);
-  return `<section class="fri" id="friends" aria-labelledby="ft"><div class="in head"><h2 class="big" id="ft">${f.length === 1 ? 'One friend' : num(f.length) + ' friends'} next door</h2>${S.mine ? `<button type="button" class="fb a s" data-act="friends">${waiting ? plural(waiting, 'request') : IC.add + 'Add friends'}</button>` : '<button type="button" class="txt" data-act="friends">See all</button>'}</div><div class="street"><div class="row">${l.map(u => { const me = u.username === S.me?.slug; return `<a class="hs${u.is_online ? ' on' : ''}" href="/u/${at(u.username)}"><span class="im"><img src="/assets/profile/house-off.webp?v=1" alt="" loading="lazy" width="480" height="291">${u.is_online ? '<img class="lit" src="/assets/profile/house.webp?v=1" alt="" loading="lazy" width="480" height="291">' : ''}${door(u)}</span><b>${me ? 'You' : esc(u.display_name || u.username)}</b><small>${u.is_online ? 'At home' : 'Away'}</small></a>`; }).join('')}</div></div></section>`;
+  return `<section class="fri" id="friends" aria-labelledby="ft"><div class="in head"><h2 class="big" id="ft">${f.length === 1 ? 'One friend' : num(f.length) + ' friends'} next door</h2>${S.mine ? `<button type="button" class="fb a s" data-act="friends">${waiting ? plural(waiting, 'request') : IC.add + 'Add friends'}</button>` : '<button type="button" class="txt" data-act="friends">See all</button>'}</div><div class="street">${[['l', 'Earlier friends', '‹'], ['r', 'More friends', '›']].map(([d, say, c]) => `<button type="button" class="ar ${d}" data-act="fr${d}" aria-label="${say}" hidden>${c}</button>`).join('')}<div class="row">${l.map(u => { const me = u.username === S.me?.slug; return `<a class="hs${u.is_online ? ' on' : ''}" href="/u/${at(u.username)}"><span class="im"><img src="/assets/profile/house-off.webp?v=1" alt="" loading="lazy" width="480" height="291">${u.is_online ? '<img class="lit" src="/assets/profile/house.webp?v=1" alt="" loading="lazy" width="480" height="291">' : ''}${door(u)}</span><b>${me ? 'You' : esc(u.display_name || u.username)}</b><small>${u.is_online ? 'At home' : 'Away'}</small></a>`; }).join('')}</div></div></section>`;
 }
 
 /* ---------------- putting it on the page ---------------- */
@@ -201,6 +201,16 @@ function wire() {
 }
 function sway(f) { if (!moving()) return; f.classList.remove('sw'); void f.offsetWidth; f.classList.add('sw'); }
 function tint() { const h = hue(S.p.theme); root.style.setProperty('--a1', h[1]); root.style.setProperty('--a2', h[2]); }
+// A mouse cannot swipe the street, so it gets an arrow on each side that has more houses.
+function arrows() {
+  const row = $('#friends .row', page);
+  if (!row || row.dataset.ar) return;
+  row.dataset.ar = 1;
+  const set = () => { const end = row.scrollWidth - row.clientWidth, [l, r] = row.parentNode.querySelectorAll('.ar'); l.hidden = row.scrollLeft < 4; r.hidden = row.scrollLeft > end - 4; };
+  row.addEventListener('scroll', set, {passive: true});
+  new ResizeObserver(set).observe(row);
+}
+const slide = (b, way) => { const row = b.parentNode.querySelector('.row'); row.scrollBy({left: way * row.clientWidth * .7, behavior: moving() ? 'smooth' : 'auto'}); };
 export function patch(...parts) {
   tint();
   for (const p of parts) {
@@ -209,6 +219,7 @@ export function patch(...parts) {
     else if (p !== 'hue') box(p, PART[p]());
   }
   wire();
+  arrows();
 }
 const parts = () => Object.fromEntries(Object.keys(PART).map(p => [p, PART[p]()]));
 const top = () => scene(S.online, face(S.p.avatar, S.p.name), doorWords(), skyArt(S.p.sky, S.p.banner));
@@ -228,6 +239,7 @@ export function draw(arrive) {
   else page.innerHTML = whole(t, part, arrive && S.online && !old && !page.dataset.mine);
   page.removeAttribute('aria-busy');
   wire();
+  arrows();
 }
 /* Keep the page as it looks now, for this tab only, so that it is there at once next time. Signing out throws it away (site.js). */
 function keep() {
@@ -354,6 +366,7 @@ function unmenu(focus) {
   if (focus) b.focus();
 }
 const ACT = {
+  frl: b => slide(b, -1), frr: b => slide(b, 1),
   menu, edit: () => reach(async () => (await editor()).edit()),
   cab: () => reach(async () => (await windows()).cab()), friends: () => reach(async () => (await windows()).people()),
   retry: () => location.reload(),
