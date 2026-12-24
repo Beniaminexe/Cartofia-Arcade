@@ -66,8 +66,8 @@
       <p class="pf-kicker"><span class="pf-bulbs" aria-hidden="true"><i></i><i></i><i></i></span>Cartofia accounts</p>
       <h1 class="pf-title">Sign in to <span>unlock everything.</span></h1>
       <p class="pf-lead">
-        Track your game stats, earn achievements, add friends, upload to the archive and
-        customise your player card. One account works across all of Cartofia.
+        Track your game stats, earn achievements, add friends and
+        make your page your own. One account works across all of Cartofia.
       </p>
       <div class="ac-guest-actions">
         <button id="signInButton" type="button" class="btn btn-coral btn-lg">Sign In</button>
@@ -221,9 +221,9 @@
 
         <!-- Your stuff -->
         <section class="pf-panel ac-group pf-rise" style="--d:.15s" aria-labelledby="acStuffH">
-          <div class="ac-group-head"><p class="pf-eyebrow">Your stuff</p><h2 class="pf-h2" id="acStuffH">Files &amp; servers</h2></div>
+          <div class="ac-group-head"><p class="pf-eyebrow">Your stuff</p><h2 class="pf-h2" id="acStuffH">Your servers</h2></div>
           <div class="settings-list">
-            <div class="setting-row">
+            <div class="setting-row acct-hidden" data-files>
               <span class="setting-icon" aria-hidden="true">📦</span>
               <div>
                 <div class="setting-title">File archive</div>
@@ -823,5 +823,9 @@
       showView("guest");
     })();
   </script>
+<script>
+// The file shelf is only mentioned to members who may open it.
+window.cartofiaSite?.identity?.then(me => { if (me?.authenticated && me.user?.can_view_archive === true) document.querySelector('[data-files]').classList.remove('acct-hidden'); }).catch(() => {});
+</script>
 </body>
 </html>
