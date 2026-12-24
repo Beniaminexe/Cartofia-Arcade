@@ -88,9 +88,10 @@ fixture(async (ctx, state) => {
     await page.locator('[data-act="cab"]').click(); await page.waitForSelector('.sf'); await check(`collection ${w}`);
     await page.locator('[data-b="zuma_complete"]').click(); await page.waitForSelector('.st'); await check(`close up ${w}`);
     await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-    await page.locator('[data-act="friends"]').first().click(); await page.waitForSelector('.fl2'); await check(`friends ${w}`); await page.keyboard.press('Escape');
     await page.locator('[data-act="edit"]').click(); await page.waitForSelector('.etabs');
     for (const t of ['pic', 'words', 'hue', 'sky', 'shelf', 'wall', 'eyes']) { await page.locator('#pf-tab-' + t).click(); if (t === 'shelf') await page.locator('[data-tg="auto"]').click(); if (t === 'wall') { await page.locator('[data-tg="favOn"]').click(); await page.locator('[data-tg="recOn"]').click(); } await delay(60); await check(`edit ${t} ${w}`); }
+    world(state, 'visitor'); await go('/u/mara');
+    await page.locator('[data-act="friends"]').first().click(); await page.waitForSelector('.fl2'); await check(`friends ${w}`); await page.keyboard.press('Escape');
     world(state, 'guest'); await go('/u/nobody'); await check(`nobody ${w}`);
   });
   await page.setViewportSize({width: 390, height: 844});
@@ -180,21 +181,26 @@ fixture(async (ctx, state) => {
       assert.deepEqual(await page.locator('#pg [data-t]').evaluateAll(l => l.map(e => e.dataset.t)), ['zuma_complete'], 'only earned trophies, once');
       assert.deepEqual(await page.locator('.about a').evaluateAll(l => l.map(a => [a.href, a.rel, a.target])), [['https://ok.example/', 'noopener nofollow ugc', '_blank']]);
       await page.locator('[data-act="cab"]').click(); await page.waitForSelector('.sf'); await page.locator('[data-b="zuma_complete"]').click(); await page.waitForSelector('.st'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-      await page.locator('[data-act="friends"]').first().click(); await page.waitForSelector('.lists'); await page.keyboard.press('Escape');
+      if (who !== 'owner') { await page.locator('[data-act="friends"]').first().click(); await page.waitForSelector('.lists'); await page.keyboard.press('Escape'); }
       if (who === 'owner') { await page.locator('[data-act="edit"]').click(); await page.waitForSelector('.etabs'); for (const t of ['words', 'hue', 'sky', 'shelf', 'wall', 'eyes']) { await page.locator('#pf-tab-' + t).click(); await delay(40); } } else { await page.locator('[data-act="menu"]').click(); }
       await delay(200);
       const found = await page.evaluate(() => [window.hacked, [...document.querySelectorAll('#pf *')].filter(e => e.tagName === 'SCRIPT' || [...e.attributes].some(a => /^on/i.test(a.name) || (/^(href|src|srcset)$/.test(a.name) && !/^(\/|blob:|https:\/\/ok\.example\/|#|$)/.test(a.value)))).map(e => e.outerHTML.slice(0, 120))]);
       assert.deepEqual(found, [null, []].map((x, i) => i ? x : undefined), who);
     }
   });
-  await step('add friends: the window opens even when the list is lost, and a lost refresh never empties the street', async () => {
-    const w = world(state, 'owner'), list = state.api['/api/profile/me/friends']; w.mine = null;
+  await step('your own friends: one button, to the friends page, and a lost refresh never empties the street', async () => {
+    const w = world(state, 'owner'), list = state.api['/api/profile/me/friends'], one = page.locator('#friends a[href="/friends/"]');
+    const asks = (...l) => () => [200, {friends: w.friends, incoming_requests: l.map(n => person(n)), outgoing_requests: []}]; state.api['/api/profile/me/friends'] = asks();
     await page.goto('/u/mara'); await page.waitForSelector('#pg:not([aria-busy])'); assert.equal(await page.locator('.street .hs').count(), 2);
+    assert.equal(await one.innerText(), 'Add friends'); assert.equal(await page.locator('#friends .head a, #friends .head button').count(), 1);
     state.api['/api/profile/me/friends'] = () => [500, {error: 'x'}];
-    for (let i = 0; i < 2; i++) { await page.locator('.how [data-act="friends"]').first().click(); await page.waitForSelector('.find'); await delay(300); assert.ok(await page.locator('.fl2 li').count() >= 2); await page.keyboard.press('Escape'); }
-    await page.goto('/u/mara'); await page.waitForSelector('#pg:not([aria-busy])');
-    await page.locator('.fr0 [data-act="friends"]').click(); await page.waitForSelector('.find'); assert.match(await text('.lists'), /still look for someone/); await page.keyboard.press('Escape');
+    await page.evaluate(() => window.dispatchEvent(new Event('cartofia:friends-changed'))); await delay(300); assert.equal(await page.locator('.street .hs').count(), 2);
+    await page.goto('about:blank'); await page.goto('/u/mara'); await page.waitForSelector('#pg:not([aria-busy])'); assert.equal(await one.innerText(), 'Open friends');
+    state.api['/api/profile/me/friends'] = asks('zed', 'yan');
+    await page.goto('about:blank'); await page.goto('/u/mara'); await page.waitForSelector('#pg:not([aria-busy])'); assert.equal(await one.innerText(), '2 requests');
+    await one.click(); await page.waitForURL('**/friends/');
     state.api['/api/profile/me/friends'] = list;
+    world(state, 'visitor'); await go('/u/mara'); assert.equal(await page.locator('#friends .head a, #friends .head button').innerText(), 'See all'); // somebody else's page keeps its window
   });
   await step('the page as you last saw it is there at once, signing out drops it, a private page is never kept', async () => {
     const w = world(state, 'owner'), kept = () => page.evaluate(() => Object.keys(sessionStorage).filter(k => k.startsWith('cartofia:page:')));
@@ -273,7 +279,7 @@ fixture(async (ctx, state) => {
   });
   await step('/account/profile/ leads to the owner’s page, and /u/ too', async () => {
     world(state, 'owner');
-    await page.goto('/account/profile/#friends'); await page.waitForURL('**/u/mara#friends'); await page.waitForSelector('#pf-win[open] .fl2');
+    await page.goto('/account/profile/#friends'); await page.waitForURL('**/friends/');
     await page.goto('/u/'); await page.waitForURL('**/u/mara');
     world(state, 'guest'); await page.goto('/account/profile/'); await page.waitForURL(/\/account\/\?next=%2Faccount%2Fprofile%2F/);
     world(state, 'owner'); state.down = true; await page.goto('/account/profile/'); await page.locator('h1', {hasText: 'The lights are out'}).waitFor(); state.down = false;

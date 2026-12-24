@@ -162,11 +162,11 @@ function about() {
 
 /* ---------------- friends: a street of front doors ---------------- */
 function friends() {
-  const f = S.friends, waiting = S.mine ? S.asks.length : 0, see = t => `<button type="button" class="txt" data-act="friends">${t}</button>`;
-  if (f === null) return '<section class="fr0" id="friends"><h2 class="big">Friends</h2><p class="empty">We couldn’t fetch the neighbours this time.</p><button type="button" class="fb q" data-act="friends">Try again</button></section>';
-  if (!f.length) return `<section class="fr0" id="friends"><h2 class="big">Friends</h2><p class="empty">${S.count ? plural(S.count, 'friend') + ' next door, and they keep their pages private.' : S.mine ? 'Nobody next door yet. Find someone you know, or send them your link.' : 'No neighbours yet. You could be the first.'}</p>${S.mine ? `<button type="button" class="fb q" data-act="friends">${waiting ? plural(waiting, 'friend request') : 'Add friends'}</button>` : ''}</section>`;
+  const f = S.friends, waiting = S.mine ? S.asks.length : 0, go = (c, t) => `<a class="fb ${c}" href="/friends/">${t}</a>`; // your own friends have a page of their own
+  if (f === null) return '<section class="fr0" id="friends"><h2 class="big">Friends</h2><p class="empty">We couldn’t fetch the neighbours this time.</p>' + (S.mine ? go('q', 'Open friends') : '<button type="button" class="fb q" data-act="friends">Try again</button>') + '</section>';
+  if (!f.length) return `<section class="fr0" id="friends"><h2 class="big">Friends</h2><p class="empty">${S.count ? plural(S.count, 'friend') + ' next door, and they keep their pages private.' : S.mine ? 'Nobody next door yet. Find someone you know, or send them your link.' : 'No neighbours yet. You could be the first.'}</p>${S.mine ? go('q', waiting ? plural(waiting, 'friend request') : 'Add friends') : ''}</section>`;
   const l = [...f].sort((a, b) => b.is_online - a.is_online).slice(0, 14);
-  return `<section class="fri" id="friends" aria-labelledby="ft"><div class="in head"><h2 class="big" id="ft">${f.length === 1 ? 'One friend' : num(f.length) + ' friends'} next door</h2><div class="how">${S.mine ? `<button type="button" class="fb a s" data-act="friends">${IC.add}Add friends</button>` : ''}${see(waiting ? plural(waiting, 'request') : 'See all')}</div></div><div class="street"><div class="row">${l.map(u => { const me = u.username === S.me?.slug; return `<a class="hs${u.is_online ? ' on' : ''}" href="/u/${at(u.username)}"><span class="im"><img src="/assets/profile/house-off.webp?v=1" alt="" loading="lazy" width="480" height="291">${u.is_online ? '<img class="lit" src="/assets/profile/house.webp?v=1" alt="" loading="lazy" width="480" height="291">' : ''}${door(u)}</span><b>${me ? 'You' : esc(u.display_name || u.username)}</b><small>${u.is_online ? 'At home' : 'Away'}</small></a>`; }).join('')}</div></div></section>`;
+  return `<section class="fri" id="friends" aria-labelledby="ft"><div class="in head"><h2 class="big" id="ft">${f.length === 1 ? 'One friend' : num(f.length) + ' friends'} next door</h2>${S.mine ? go('a s', waiting ? plural(waiting, 'request') : IC.add + 'Add friends') : '<button type="button" class="txt" data-act="friends">See all</button>'}</div><div class="street"><div class="row">${l.map(u => { const me = u.username === S.me?.slug; return `<a class="hs${u.is_online ? ' on' : ''}" href="/u/${at(u.username)}"><span class="im"><img src="/assets/profile/house-off.webp?v=1" alt="" loading="lazy" width="480" height="291">${u.is_online ? '<img class="lit" src="/assets/profile/house.webp?v=1" alt="" loading="lazy" width="480" height="291">' : ''}${door(u)}</span><b>${me ? 'You' : esc(u.display_name || u.username)}</b><small>${u.is_online ? 'At home' : 'Away'}</small></a>`; }).join('')}</div></div></section>`;
 }
 
 /* ---------------- putting it on the page ---------------- */
@@ -320,7 +320,7 @@ async function load() {
 function hash() {
   const h = location.hash;
   if (h === '#edit' && S.mine) ACT.edit();
-  else if (h === '#friends') { if (S.mine) ACT.friends(); else $('#friends')?.scrollIntoView({block: 'start'}); }
+  else if (h === '#friends') { if (S.mine) location.replace('/friends/'); else $('#friends')?.scrollIntoView({block: 'start'}); }
   else if (h === '#trophies') ACT.cab();
 }
 addEventListener('hashchange', () => { if (S.p) hash(); });
@@ -355,7 +355,7 @@ function unmenu(focus) {
 }
 const ACT = {
   menu, edit: () => reach(async () => (await editor()).edit()),
-  cab: () => reach(async () => (await windows()).cab()), friends: () => reach(async () => (await windows()).people()),
+  cab: () => reach(async () => (await windows()).cab()), friends: () => S.mine ? location.assign('/friends/') : reach(async () => (await windows()).people()),
   retry: () => location.reload(),
   async again(b) {
     b.disabled = true;

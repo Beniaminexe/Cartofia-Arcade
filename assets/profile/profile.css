@@ -371,6 +371,7 @@ html.pf-edit #pf .acts{visibility:hidden}
 #pf .seg button{min-width:44px}
 #pf .street::before, #pf .street::after{pointer-events:none}
 #pf .fri .head{position:relative;z-index:2}
+#pf .fri .head .fb{flex:none;min-height:46px}
 #pf .now p, #pf .tell{text-wrap:balance}
 @container pg (min-width:900px){
  #pf .first li{align-content:start}
@@ -505,7 +506,3 @@ main:has(> #pf){display:block;padding:0;max-width:none;width:auto;margin:0}
 #pf #pg[aria-busy] .gone{opacity:0;animation:pf-late .3s 1.3s forwards}
 @keyframes pf-late{to{opacity:1}}
 @media(prefers-reduced-motion:reduce){#pf #pg[aria-busy] .gone{animation:pf-late 1ms 1.3s forwards!important}}
-/* friends: adding somebody is a button, seeing everybody a link under it */
-#pf .fri .how{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
-#pf .fri .how .fb{min-height:46px}
-@container pg (min-width:600px){#pf .fri .how{flex-direction:row-reverse;align-items:center;gap:22px}}
