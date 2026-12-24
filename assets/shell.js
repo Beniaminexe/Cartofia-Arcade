@@ -45,7 +45,7 @@
   // The map's code and styles load on the first try to open it, its pictures when it is open.
   let map;
   function loadMap() {
-    return map ??= Promise.all([import('/assets/map.js?v=2'), new Promise((done, failed) => {
+    return map ??= Promise.all([import('/assets/map.js?v=3'), new Promise((done, failed) => {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = '/assets/map.css?v=1';
@@ -84,8 +84,18 @@
       main.scrollIntoView();
     });
 
+    // "You" is your own page once we know who you are. Guests go to the sign-in page.
+    const you = document.querySelector('.dock a[data-you]'), own = slug => {
+      if (!you) return;
+      you.href = slug ? '/u/' + encodeURIComponent(slug) : '/account/';
+      const mine = slug && location.pathname.toLowerCase() === '/u/' + slug.toLowerCase(), near = /^\/account\//.test(location.pathname);
+      if (mine || near) you.setAttribute('aria-current', mine ? 'page' : 'location'); else you.removeAttribute('aria-current');
+    };
+    own(window.cartofiaSite?.ownPage?.() || '');
+
     // Some sections are for certain members only. Nothing about them is on the page before the session allows it.
     window.cartofiaSite?.identity.then(me => {
+      own(me?.authenticated ? me.user?.username_slug || window.cartofiaSite.ownPage?.() || '' : '');
       if (me?.authenticated && me.user?.can_view_archive === true) import('/assets/members.js?v=2').then(m => m.links()).catch(() => {});
     });
 

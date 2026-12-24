@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-VERSIONS = {'site.js': 17, 'site.css': 9, 'shell.css': 2, 'shell.js': 3}
+VERSIONS = {'site.js': 18, 'site.css': 9, 'shell.css': 3, 'shell.js': 4}
 LINKS = [('/', 'Home'), ('/arcade/', 'Arcade'), ('/minecraft/', 'Minecraft'), ('/forum/', 'Forum')]
 DOCK = [
     ('/arcade/', 'Arcade', '#ff6b4a', '<path d="M7 6h10a5 5 0 0 1 5 5v1a5 5 0 0 1-8.6 3.5L12 14l-1.4 1.5A5 5 0 0 1 2 12v-1a5 5 0 0 1 5-5z"/><path d="M6 11h4M8 9v4"/><circle cx="15.5" cy="10" r=".8" fill="currentColor"/><circle cx="17.5" cy="12.5" r=".8" fill="currentColor"/>'),
@@ -81,7 +81,7 @@ def bottom(name):
     if is_game(name):
         return ''
     url = '/' + re.sub(r'index\.html$', '', name)
-    items = '\n'.join(f'  <a href="{h}" style="--g:{c}"{current(h, url).replace(" class=" + chr(34) + "active" + chr(34), "")}><svg viewBox="0 0 24 24" aria-hidden="true">{d}</svg>{t}</a>' for h, t, c, d in DOCK)
+    items = '\n'.join(f'  <a href="{h}"{" data-you" if t == "You" else ""} style="--g:{c}"{current(h, url).replace(" class=" + chr(34) + "active" + chr(34), "")}><svg viewBox="0 0 24 24" aria-hidden="true">{d}</svg>{t}</a>' for h, t, c, d in DOCK)
     return f'''<div class="dock-space"></div>
 <nav class="dock" aria-label="Sections">
 {items}

@@ -168,7 +168,7 @@ export function open(button, me, layer) {
   extra = layer || null;
   if (extra) PLACES[extra.key] = extra.place;
   reasons = {you: me?.authenticated ? 'Signed in' : ''};
-  if (me?.authenticated) PLACES.you.href = '/account/profile/';
+  if (me?.authenticated) PLACES.you.href = me.user?.username_slug ? '/u/' + encodeURIComponent(me.user.username_slug) : '/account/profile/';
   $('.lost').textContent = '';
   dialog.showModal();
   draw();

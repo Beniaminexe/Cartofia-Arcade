@@ -29,6 +29,14 @@ export async function call(url, {method = 'GET', body, file, wait = 15000} = {})
   const form = file && new FormData();
   form?.append('file', file, file.name || 'picture');
   try {
+    const early = method === 'GET' && window.pfEarly?.[url]; // asked for in the head of the page, used once
+    if (early) {
+      delete window.pfEarly[url];
+      const res = await Promise.race([early.catch(() => null), new Promise(ok => setTimeout(ok, wait, null))]);
+      const data = res?.ok && await res.json().catch(() => null);
+      if (data) return data;
+      if (res?.status === 404) throw Object.assign(new Error('Nobody lives here.'), {status: 404});
+    }
     const res = await fetch(url, {
       method, credentials: 'include', signal: stop.signal,
       headers: {...(body ? {'Content-Type': 'application/json'} : {}), ...(token ? {Authorization: 'Bearer ' + token} : {})},

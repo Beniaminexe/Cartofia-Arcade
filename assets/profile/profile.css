@@ -174,7 +174,7 @@ html.pf-edit #pf .acts{visibility:hidden}
 #pf .wall::after{content:"";position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(#b0683a 0 8px,#7d4a2b 8px);border-top:3px solid var(--ink)}
 #pf .wall h2{margin-top:6px}
 #pf .wall .own{color:#cfc5e4;font-size:15.5px;margin-top:5px}
-#pf .hang{position:relative;height:300px;margin-top:20px}
+#pf .hang{position:relative;height:352px;margin-top:20px}
 #pf .fr{position:absolute;width:44%;transform:rotate(var(--r));transform-origin:50% -40px;transition:transform .5s var(--ease)}
 #pf .fr::before{content:"";position:absolute;left:50%;top:-31px;width:46px;height:46px;margin-left:-23px;border:2px solid #cbb9ea;border-right:0;border-bottom:0;transform:rotate(45deg) skew(6deg,6deg);z-index:-1}
 #pf .fr::after{content:"";position:absolute;left:50%;top:-38px;width:11px;height:11px;margin-left:-5px;border-radius:50%;background:var(--lemon);border:2px solid var(--ink)}
@@ -183,16 +183,21 @@ html.pf-edit #pf .acts{visibility:hidden}
 #pf .fr b{display:block;font-size:14.5px;font-weight:600;line-height:1.2;text-align:center;padding:5px 2px 4px;background:#fff1d6;color:#2a1a1a}
 #pf .fr:nth-child(1){left:0;top:26px;--r:-3deg}
 #pf .fr:nth-child(2){right:0;top:34px;--r:2.5deg}
-#pf .fr:nth-child(3){left:27%;top:166px;--r:-1deg;z-index:2}
-#pf .fr:nth-child(3)::before, #pf .fr:nth-child(3)::after{opacity:0}
+#pf .fr:nth-child(3){left:28%;top:216px;--r:-1deg}
 #pf .fr.sw{animation:pf-sway 1.5s ease-in-out 1}
 @keyframes pf-sway{0%,100%{transform:rotate(var(--r))}22%{transform:rotate(calc(var(--r) + 4deg))}48%{transform:rotate(calc(var(--r) - 2.6deg))}74%{transform:rotate(calc(var(--r) + 1.2deg))}}
-#pf .rec{position:relative;display:flex;align-items:end;justify-content:space-between;gap:14px;padding:18px 0 62px}
-#pf .rec p{font-size:16px;line-height:1.35;color:#e2d9f3;max-width:14em}
-#pf .rec strong{font:800 58px/.9 var(--dis);letter-spacing:-.06em;color:var(--a1);text-shadow:0 4px 0 var(--ink)}
+/* the proudest number: a scoreboard in the same wood, on two strings. --n is how many characters the number has, so it always stays on one line. */
+#pf .rec{position:relative;padding:44px 0 74px}
+#pf .rec .bd{position:relative;max-width:440px;margin:0 auto;padding:17px 12px 18px;text-align:center;border:8px solid #b0683a;border-radius:8px;outline:3px solid var(--ink);background:radial-gradient(90% 120% at 50% 45%,color-mix(in srgb,var(--a1) 20%,#150d2b),#150d2b 75%);box-shadow:inset 0 0 0 3px var(--ink),0 16px 22px -8px #000a}
+#pf .rec .bd::before, #pf .rec .bd::after{content:"";position:absolute;top:-56px;width:15px;height:48px;background:radial-gradient(circle at 50% 7.500px,var(--lemon) 4.500px,var(--ink) 5px 7px,transparent 7.500px),linear-gradient(#cbb9ea,#cbb9ea) 50% 100%/2px 40px no-repeat}
+#pf .rec .bd::before{left:15%}
+#pf .rec .bd::after{right:15%}
+#pf .rec p{font-size:16px;line-height:1.35;color:#e2d9f3}
+#pf .rec .cap{font-weight:600;color:#fff1d6;overflow-wrap:anywhere}
+#pf .rec strong{display:block;margin:9px 0 10px;white-space:nowrap;font:800 min(68px,calc(98cqw/var(--n)))/1 var(--dis);letter-spacing:-.05em;color:var(--a1);text-shadow:0 4px 0 var(--ink)}
 #pf .wall.flip .walls{flex-direction:column-reverse}
 #pf .walls{display:flex;flex-direction:column}
-#pf .wall.flip .rec{padding:22px 0 26px}
+#pf .wall.flip .rec{padding:56px 0 26px}
 #pf .wall.flip .hang{margin-bottom:52px}
 #pf .wall.nor .hang{margin-bottom:56px}
 /* ---- lately ---- */
@@ -251,7 +256,11 @@ html.pf-edit #pf .acts{visibility:hidden}
  #pf .sum{padding-inline:32px}
  #pf .hs{width:230px}
  #pf .street{--u:29px}
- #pf .hang{height:380px;max-width:640px}
+ #pf .hang{height:calc(20cqw + 90px)}
+ #pf .hang.n3 .fr{width:30.5%}
+ #pf .hang.n3 .fr:nth-child(2){left:35%;right:auto;top:52px}
+ #pf .hang.n3 .fr:nth-child(3){left:69.5%;top:30px}
+ #pf .hang.n1, #pf .hang.n2{max-width:640px;height:270px}
 }
 @container pg (min-width:900px){
  #pf .in{--g:clamp(28px,8.2cqw,118px)}
@@ -308,15 +317,14 @@ html.pf-edit #pf .acts{visibility:hidden}
  #pf .walls{flex-direction:row;align-items:center;gap:50px}
  #pf .wall.flip .walls{flex-direction:row-reverse}
  #pf .hang{flex:1.9;height:286px;max-width:none;margin:34px 0 52px!important}
- #pf .fr{width:31.5%}
+ #pf .hang.n3 .fr{width:30.5%}
  #pf .fr:nth-child(1){top:34px}
- #pf .fr:nth-child(2){left:34%;right:auto;top:58px}
- #pf .fr:nth-child(3){left:68%;top:28px}
- #pf .fr:nth-child(3)::before, #pf .fr:nth-child(3)::after{opacity:1}
+ #pf .hang.n3 .fr:nth-child(2){left:35%;right:auto;top:58px}
+ #pf .hang.n3 .fr:nth-child(3){left:69.5%;top:28px}
  #pf .fr b{font-size:17px}
- #pf .rec{flex:1;display:block;padding:0 0 40px!important}
- #pf .rec strong{font-size:104px;display:block}
- #pf .rec p{font-size:19px;margin-top:16px}
+ #pf .rec{flex:1;padding:34px 0 52px!important}
+ #pf .rec strong{font-size:min(80px,calc(430px/var(--n)));margin:14px 0}
+ #pf .rec p{font-size:18px}
  #pf .pair{grid-template-columns:1.25fr .75fr;gap:80px;margin-top:92px}
  #pf .day{grid-template-columns:120px 1fr;margin-top:22px}
  #pf .day h3{padding-top:20px;font-size:17px}
@@ -434,8 +442,7 @@ main:has(> #pf){display:block;padding:0;max-width:none;width:auto;margin:0}
 #pf .hang.n1{height:200px}
 #pf .hang.n2{height:200px}
 #pf .hang.n1 .fr{left:28%}
-#pf .rec strong.l{font-size:42px}
-#pf .wall.nof .rec{padding-top:26px}
+#pf .wall.nof .rec{padding-top:56px}
 #pf .who.long .acts{order:3;margin-top:6px}
 /* a phone on its side: the name has to be on the first screen too */
 @media(max-height:500px) and (max-width:899px){
@@ -471,8 +478,7 @@ main:has(> #pf){display:block;padding:0;max-width:none;width:auto;margin:0}
  #pf .led li>*{grid-template-columns:104px 1fr auto;gap:5px 20px;padding:14px 0}
  #pf .first a{grid-template-columns:1fr;gap:12px}
  #pf .first img{width:100%}
- #pf .rec strong.l{font-size:60px}
- #pf .hang.n1, #pf .hang.n2{height:286px}
+ #pf .hang.n1, #pf .hang.n2{height:286px;max-width:none}
  #pf .hang.n1 .fr{left:0;width:44%}
  #pf .hang.n2 .fr{width:44%}
  #pf .hang.n2 .fr:nth-child(2){left:50%}

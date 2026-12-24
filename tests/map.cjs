@@ -106,7 +106,7 @@ fixture(async (ctx, state) => {
   await page.locator('.wmap .glow[data-l="you"].lit').waitFor();
   assert.equal(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length), 0);
   await page.locator('.pl[data-p="you"]').click({ force: true });
-  await page.waitForURL('**/account/profile/');
+  await page.waitForURL('**/u/*');
   if (errors.length) failures.push(...errors);
   if (failures.length) throw Error(failures.join('\n'));
   console.log('PASS map');

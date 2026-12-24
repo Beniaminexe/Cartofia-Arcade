@@ -5,8 +5,8 @@
   Every part draws itself from S (see core.js) and says so plainly when its call failed.
   Windows and edit mode are fetched the first time they are needed.
 */
-import {$, $$, S, root, page, esc, num, plural, moving, call, at, IC, G, known, gameOf, gameName, gameImg, pic, hue, skyArt, face, door, media, when, dayName, month, ago, partOf, hours, level, say, SKY} from '/assets/profile/core.js?v=1';
-import * as T from '/assets/profile/trophies.js?v=1';
+import {$, $$, S, root, page, esc, num, plural, moving, call, at, IC, G, known, gameOf, gameName, gameImg, pic, hue, skyArt, face, door, media, when, dayName, month, ago, partOf, hours, level, say, SKY} from '/assets/profile/core.js?v=2';
+import * as T from '/assets/profile/trophies.js?v=2';
 
 const V = '1';
 const windows = () => import('/assets/profile/windows.js?v=' + V);
@@ -44,7 +44,7 @@ const scene = (lit, inside, words, sky) => `<div class="scene" data-w><div class
 const doorWords = () => `${S.p.name}’s picture, in the front door. The lights are ${S.online ? 'on' : 'off'}.`;
 function acts() {
   const more = `<button type="button" class="fb q ic" data-act="menu" aria-expanded="false" aria-label="More">${IC.more}</button>`;
-  if (S.mine) return `<button type="button" class="fb a" data-act="edit">${IC.pen}Edit</button><button type="button" class="fb q ic" data-act="link" aria-label="Copy the link to your page">${IC.link}</button>`;
+  if (S.mine) return `<button type="button" class="fb a" data-act="edit">${IC.pen}Edit</button>${more}`;
   if (S.me === false) return `<a class="fb a" href="/api/auth/start?next=${encodeURIComponent('/u/' + at(S.slug))}">${IC.add}Add friend</a>${more}`;
   const name = esc(S.p.name);
   return ({
@@ -91,7 +91,7 @@ function games() {
 function wall() {
   const p = S.p, f = p.favOn ? p.fav : [], r = p.recOn && p.rec ? best(p.rec) : null;
   if (!f.length && !r) return '';
-  return `<section class="wall${p.recFirst ? ' flip' : ''}${r ? '' : ' nor'}${f.length ? '' : ' nof'}" aria-labelledby="wt"><div class="in"><h2 class="big" id="wt">On the wall</h2><div class="walls">${f.length ? `<div class="hang n${f.length}" data-hang>${f.map(k => `<a class="fr" href="/arcade/${k}/"><span class="p">${gameImg(k)}<b>${G[k]}</b></span></a>`).join('')}</div>` : ''}${r ? `<div class="rec"><strong class="${r.n > 99999 ? 'l' : ''}">${num(r.n)}</strong><p>${r.w} ${G[p.rec]}. ${S.mine ? 'Your' : esc(p.name) + '’s'} proudest number.</p></div>` : ''}</div></div></section>`;
+  return `<section class="wall${p.recFirst ? ' flip' : ''}${r ? '' : ' nor'}${f.length ? '' : ' nof'}" aria-labelledby="wt"><div class="in"><h2 class="big" id="wt">On the wall</h2><div class="walls">${f.length ? `<div class="hang n${f.length}" data-hang>${f.map(k => `<a class="fr" href="/arcade/${k}/"><span class="p">${gameImg(k)}<b>${G[k]}</b></span></a>`).join('')}</div>` : ''}${r ? `<div class="rec"><div class="bd" style="--n:${num(r.n).length}"><p class="cap">${S.mine ? 'Your' : esc(p.name) + '’s'} proudest number</p><strong>${num(r.n)}</strong><p>${r.w} ${G[p.rec]}</p></div></div>` : ''}</div></div></section>`;
 }
 
 /* ---------------- lately ---------------- */
@@ -316,7 +316,7 @@ function menu(b) {
   const m = $('.menu', page);
   if (m) return unmenu();
   b.setAttribute('aria-expanded', 'true');
-  b.insertAdjacentHTML('afterend', `<div class="menu"><button type="button" data-act="link">Copy link</button>${S.rel === 'in' ? '<button type="button" data-act="decline">Decline the request</button>' : ''}<a href="/account/${S.me ? '?report=' + at(S.slug) + '#safety' : '#login'}">${S.me ? 'Report ' + esc(S.p.name) : 'Sign in to report'}</a></div>`);
+  b.insertAdjacentHTML('afterend', `<div class="menu"><button type="button" data-act="link">Copy link</button>${S.mine ? '<a href="/account/">Account settings</a>' : ''}${S.rel === 'in' ? '<button type="button" data-act="decline">Decline the request</button>' : ''}${S.mine ? '' : `<a href="/account/${S.me ? '?report=' + at(S.slug) + '#safety' : '#login'}">${S.me ? 'Report ' + esc(S.p.name) : 'Sign in to report'}</a>`}</div>`);
   $('.menu button', page).focus({preventScroll: true});
 }
 function unmenu(focus) {

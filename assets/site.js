@@ -341,7 +341,7 @@
       const initials = initialsFrom(user.display_name || user.username);
       const avatar = user.avatar_url || '';
       sessionStorage.setItem(previewKey, JSON.stringify({
-        initials, avatar, time: Date.now(), version: localStorage.getItem(invalidationKey)
+        initials, avatar, time: Date.now(), version: localStorage.getItem(invalidationKey), slug: user.username_slug || ''
       }));
     } catch (_) { clearPreview(); }
   }
@@ -351,7 +351,7 @@
       const hint = JSON.parse(sessionStorage.getItem(previewKey));
       const age = Date.now() - hint?.time;
       if (!hint || hint.version !== localStorage.getItem(invalidationKey) ||
-          !(age >= 0 && age < 300000) || !/^[^\r\n]{1,4}$/u.test(hint.initials) ||
+          !(age >= 0 && age < 43200000) || !/^[^\r\n]{1,4}$/u.test(hint.initials) ||
           (hint.avatar && !/^\/media\/profiles\/avatars\/[\w.-]+$/.test(hint.avatar))) {
         clearPreview();
         return;
@@ -359,6 +359,15 @@
       setAvatarVisual(button, hint.initials, hint.avatar);
       markAccount(button, 'member');
     } catch (_) { clearPreview(); }
+  }
+
+  // Where "You" leads before the session answers. Only a link: the page itself asks the server who is there.
+  function ownPage() {
+    if (invalidated) return '';
+    try {
+      const hint = JSON.parse(sessionStorage.getItem(previewKey));
+      return hint && hint.version === localStorage.getItem(invalidationKey) && /^[\w.-]{1,80}$/.test(hint.slug) ? hint.slug : '';
+    } catch (_) { return ''; }
   }
 
   // Static pages parse their header before the rest of the document. Apply
@@ -518,7 +527,7 @@
     };
 
     if (session && session.authenticated && username) {
-      addLink("Profile", "/account/profile/");
+      addLink("Profile", session.user.username_slug ? "/u/" + encodeURIComponent(session.user.username_slug) : "/account/profile/");
       addLink("Account", "/account/");
       addLink("Minecraft", "/minecraft/");
       // Shown where the bottom bar replaces the menu button (shell.css): the menu holds these elsewhere.
@@ -771,7 +780,7 @@
     }, {rootMargin: '300px'});
     observer.observe(node);
   }
-  window.cartofiaSite = { session, identity, resetAccount, updateAccount, whenNear, openMenu: (opener) => openSiteMenu?.(opener) };
+  window.cartofiaSite = { session, identity, ownPage, resetAccount, updateAccount, whenNear, openMenu: (opener) => openSiteMenu?.(opener) };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);
