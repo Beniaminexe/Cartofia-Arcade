@@ -40,3 +40,5 @@ html:has(.wmap[open]){overflow:hidden}
 @media(min-width:1024px) and (max-width:1339px){.wmap .pl span{padding:6px 11px 8px}.wmap .pl b{font-size:14.5px}.wmap .pl small{font-size:13px}}
 @media(prefers-reduced-motion:reduce){.wmap,.wmap *,.wmap *::before{animation:none!important;transition:none!important}}
 @media print{.wmap{display:none}}
+/* wide screens: the island picture is cut flat at its sides, so the sides fade out */
+.wmap[data-shape=wide] .cam img:not(.glow){-webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 4%,#000 94%,transparent)}

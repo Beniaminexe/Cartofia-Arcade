@@ -151,8 +151,8 @@ function closed() {
 function build() {
   dialog = el('dialog', 'wmap');
   dialog.setAttribute('aria-labelledby', 'wmap-title');
-  const stars = [...Array(70)].map((_, i) => `<circle class="${i % 9 ? '' : 't'}" style="--i:${i % 5}" cx="${(i * 97.3) % 400}" cy="${(i * i * 13.7) % 800}" r="${.5 + (i % 4) * .3}" opacity="${.35 + (i % 3) * .25}"/>`).join('');
-  dialog.innerHTML = `<svg class="stars" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="#fff">${stars}</g></svg>
+  const stars = [...Array(70)].map((_, i) => `<circle class="${i % 9 ? '' : 't'}" style="--i:${i % 5}" cx="${((i * 97.3) % 400) / 4}%" cy="${((i * i * 13.7) % 800) / 8}%" r="${.5 + (i % 4) * .3}" opacity="${.35 + (i % 3) * .25}"/>`).join('');
+  dialog.innerHTML = `<svg class="stars" aria-hidden="true"><g fill="#fff">${stars}</g></svg>
 <div class="mh"><h2 id="wmap-title">Where to?</h2><button type="button">Close</button></div><p class="lost" role="status"></p><div class="cam"><div class="mv"><div class="fk"></div></div></div>`;
   document.body.append(dialog);
   $('.mh button').addEventListener('click', () => dialog.close());
