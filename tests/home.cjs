@@ -46,7 +46,7 @@ fixture(async (ctx, state) => {
         const want = { down: null, 'guest, quiet': '1,0,Asleep' }[who];
         if (want !== null && seen.counts !== (want || '7,5,2 online')) issues.push('counters ' + seen.counts);
         if (who === 'down' && !/can't be reached/.test(seen.feed)) issues.push('no word about the outage');
-      } else if (seen.tiles !== 15) issues.push(seen.tiles + ' games');
+      } else if (seen.tiles !== 16) issues.push(seen.tiles + ' games');
       if (issues.length) failures.push(`${who} ${path} ${width}: ${issues.join('; ')}`);
     }
   }

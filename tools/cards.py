@@ -52,6 +52,10 @@ s=clean(rd('rummy')); s=s.replace('<svg xmlns="http://www.w3.org/2000/svg" viewB
 for k,x in enumerate((40,80,120,160,200,240,280)): s=grp(s,f'<g transform="translate({x} 166)','r-t',0,f' style="--i:{k}"')
 s=grp(s,'<g transform="translate(160 70)','r-j'); s=re.sub(r'(\d+\.\d{2})\d+',r'\1',s); C['rummy']=s
 
+s=clean(rd('spud-siege'))
+for t,k,i in (('38 146','p-pop',0),('86 150','p-pop',1),('134 152','p-pop',2)): s=grp(s,f'<g transform="translate({t})',k,0,f' style="--i:{i}"')
+s=grp(s,'<g transform="translate(203 96)','z-g1'); s=grp(s,'<g transform="translate(158 88)','b-bomb'); C['spud-siege']=s
+
 out = pathlib.Path('assets/games/live')
 out.mkdir(exist_ok=True)
 for old in out.glob('*.svg'):

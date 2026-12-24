@@ -27,7 +27,7 @@ const PLACES = {
   forum: {name:'Forum', color:'#a996ff', href:'/forum/', at:['/forum/']},
   you: {name:'Your place', color:'#ffd84a', href:'/account/#login', at:['/account/', '/u/', '/achievements/']},
 };
-const GAMES = ['cartopoly', 'ludo', 'rummy', 'blackjack', 'chess', 'bomber-raid', 'pip-dash', 'snake', 'brick-blitz', 'maze-chase', 'cartofia', 'mahjong', 'zuma', 'minesweeper', 'word-puzzle'];
+const GAMES = ['cartopoly', 'ludo', 'rummy', 'blackjack', 'chess', 'bomber-raid', 'pip-dash', 'spud-siege', 'snake', 'brick-blitz', 'maze-chase', 'cartofia', 'mahjong', 'zuma', 'minesweeper', 'word-puzzle'];
 const DAY = 86400000;
 const path = location.pathname.replace(/index\.html$/, '');
 let dialog, world, opener, timer, poll, extra = null, reasons = {}, shape = '', trip = false;

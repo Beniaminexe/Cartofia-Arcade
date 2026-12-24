@@ -45,7 +45,7 @@
   // The map's code and styles load on the first try to open it, its pictures when it is open.
   let map;
   function loadMap() {
-    return map ??= Promise.all([import('/assets/map.js?v=4'), new Promise((done, failed) => {
+    return map ??= Promise.all([import('/assets/map.js?v=5'), new Promise((done, failed) => {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = '/assets/map.css?v=2';

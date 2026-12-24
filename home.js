@@ -4,7 +4,7 @@ import {player, sleepers, moving, json, el, ago, every, minecraft} from '/assets
 const $ = (selector, from = document) => from.querySelector(selector);
 const $$ = (selector, from = document) => [...from.querySelectorAll(selector)];
 const NAMES = {cartopoly:'Cartopoly', ludo:'Ludo', rummy:'Spud Rummy', blackjack:'Blackjack Rooms', chess:'Chess', 'bomber-raid':'Bomber Raid',
-  'pip-dash':'Pip Dash', snake:'Snake Classic', 'brick-blitz':'Brick Blitz', 'maze-chase':'Maze Chase', cartofia:'Cartofia',
+  'pip-dash':'Pip Dash', 'spud-siege':'Spud Siege', snake:'Snake Classic', 'brick-blitz':'Brick Blitz', 'maze-chase':'Maze Chase', cartofia:'Cartofia',
   mahjong:'Mahjong Solitaire', zuma:'Zuma Temple', minesweeper:'Minesweeper Classic', 'word-puzzle':'Word Puzzle'};
 const cover = slug => '/assets/games/' + slug + (slug === 'cartopoly' ? '.webp' : '.svg');
 const figure = name => {
@@ -17,7 +17,7 @@ const figure = name => {
 
 /* ---------- the three words and the island ---------- */
 const WORDS = [
-  ['arcade', 'Fifteen games in your browser, on your own or with friends. Nothing to install.', '/arcade/', 'Open the arcade'],
+  ['arcade', 'Sixteen games in your browser, on your own or with friends. Nothing to install.', '/arcade/', 'Open the arcade'],
   ['minecraft', 'Our own Minecraft server. Worlds sleep when nobody is on.', '/minecraft/', 'Visit the server'],
   ['forum', 'A small forum for scores, screenshots and arguments about Ludo.', '/forum/', 'Read the forum'],
 ];

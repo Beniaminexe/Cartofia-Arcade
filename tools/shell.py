@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-VERSIONS = {'site.js': 21, 'site.css': 9, 'shell.css': 4, 'shell.js': 5}
+VERSIONS = {'site.js': 21, 'site.css': 9, 'shell.css': 4, 'shell.js': 6}
 LINKS = [('/', 'Home'), ('/arcade/', 'Arcade'), ('/minecraft/', 'Minecraft'), ('/forum/', 'Forum')]
 DOCK = [
     ('/arcade/', 'Arcade', '#ff6b4a', '<path d="M7 6h10a5 5 0 0 1 5 5v1a5 5 0 0 1-8.6 3.5L12 14l-1.4 1.5A5 5 0 0 1 2 12v-1a5 5 0 0 1 5-5z"/><path d="M6 11h4M8 9v4"/><circle cx="15.5" cy="10" r=".8" fill="currentColor"/><circle cx="17.5" cy="12.5" r=".8" fill="currentColor"/>'),
@@ -33,7 +33,7 @@ HEADER_ID = {'arcade/cartopoly/index.html': 'site-bar', 'arcade/rummy/index.html
 def files():
     out = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard', '-z', '*.html'], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     for name in sorted(filter(None, out.split('\0'))):
-        if name.startswith('templates/') or '/dev/' in name or name.endswith('cartofia-game.html'):
+        if name.startswith('templates/') or '/dev/' in name or name.endswith('spud-siege/game.html'):
             continue
         yield name
 
