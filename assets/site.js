@@ -334,7 +334,10 @@
 
   // Display-only, tab-local hint. Never persist the session, identity or permissions.
   function clearPreview() {
-    try { sessionStorage.removeItem(previewKey); } catch (_) {}
+    try {
+      sessionStorage.removeItem(previewKey);
+      Object.keys(sessionStorage).filter(key => key.startsWith('cartofia:page:')).forEach(key => sessionStorage.removeItem(key)); // kept profile pages
+    } catch (_) {}
   }
   function rememberPreview(user) {
     try {
@@ -368,6 +371,14 @@
       const hint = JSON.parse(sessionStorage.getItem(previewKey));
       return hint && hint.version === localStorage.getItem(invalidationKey) && /^[\w.-]{1,80}$/.test(hint.slug) ? hint.slug : '';
     } catch (_) { return ''; }
+  }
+  // Your own picture, to put in your door while your page loads. The name stays out of storage on purpose.
+  function ownFace() {
+    try {
+      if (!ownPage()) return null;
+      const { avatar, initials } = JSON.parse(sessionStorage.getItem(previewKey));
+      return { initials, avatar: /^\/media\/profiles\/avatars\/[\w.-]+$/.test(avatar) ? avatar : '' };
+    } catch (_) { return null; }
   }
 
   // Static pages parse their header before the rest of the document. Apply
@@ -780,7 +791,7 @@
     }, {rootMargin: '300px'});
     observer.observe(node);
   }
-  window.cartofiaSite = { session, identity, ownPage, resetAccount, updateAccount, whenNear, openMenu: (opener) => openSiteMenu?.(opener) };
+  window.cartofiaSite = { session, identity, ownPage, ownFace, resetAccount, updateAccount, whenNear, openMenu: (opener) => openSiteMenu?.(opener) };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);

@@ -187,6 +187,19 @@ fixture(async (ctx, state) => {
       assert.deepEqual(found, [null, []].map((x, i) => i ? x : undefined), who);
     }
   });
+  await step('the page as you last saw it is there at once, signing out drops it, a private page is never kept', async () => {
+    const w = world(state, 'owner'), kept = () => page.evaluate(() => Object.keys(sessionStorage).filter(k => k.startsWith('cartofia:page:')));
+    await page.goto('/terms/'); await page.evaluate(() => sessionStorage.clear());
+    await page.goto('/u/mara'); await page.waitForSelector('#pg:not([aria-busy])');
+    assert.deepEqual(await kept(), ['cartofia:page:mara:mara']);
+    w.profile.display_name = 'Marabella'; state.wait = 900; state.slow = 900;
+    await page.goto('/u/mara', {waitUntil: 'domcontentloaded'});
+    assert.equal(await page.locator('.who h1').textContent(), 'Mara'); assert.equal(await page.locator('.gone').count(), 0);
+    await page.waitForSelector('#pg:not([aria-busy])'); assert.equal(await page.locator('.who h1').textContent(), 'Marabella');
+    state.wait = 0; state.slow = 0;
+    await page.evaluate(() => window.cartofiaSite.resetAccount(false)); assert.deepEqual(await kept(), []);
+    w.profile.visibility = 'private'; await page.goto('/u/mara'); await page.waitForSelector('.only'); await page.goto('/terms/'); assert.deepEqual(await kept(), []);
+  });
   await step('edit: live preview, only what changed is sent, order, and Save sends once', async () => {
     const w = world(state, 'owner'); await go('/u/mara#edit'); await page.waitForSelector('.etabs');
     await page.locator('#pf-tab-words').click(); await page.locator('#pf-e-name').fill('Mara Two');

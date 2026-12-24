@@ -5,8 +5,8 @@
   Every part draws itself from S (see core.js) and says so plainly when its call failed.
   Windows and edit mode are fetched the first time they are needed.
 */
-import {$, $$, S, root, page, esc, num, plural, moving, call, at, IC, G, known, gameOf, gameName, gameImg, pic, hue, skyArt, face, door, media, when, dayName, month, ago, partOf, hours, level, say, SKY} from '/assets/profile/core.js?v=2';
-import * as T from '/assets/profile/trophies.js?v=2';
+import {$, $$, S, root, page, esc, num, plural, moving, call, at, IC, G, known, gameOf, gameName, gameImg, pic, hue, skyArt, face, door, media, when, dayName, month, ago, partOf, hours, level, say, SKY} from '/assets/profile/core.js?v=3';
+import * as T from '/assets/profile/trophies.js?v=3';
 
 const V = '1';
 const windows = () => import('/assets/profile/windows.js?v=' + V);
@@ -211,17 +211,38 @@ export function patch(...parts) {
   }
   wire();
 }
+const parts = () => Object.fromEntries(Object.keys(PART).map(p => [p, PART[p]()]));
+const top = () => scene(S.online, face(S.p.avatar, S.p.name), doorWords(), skyArt(S.p.sky, S.p.banner));
+function whole(top, part, go) {
+  const b = p => `<div data-part="${p}">${part[p]}</div>`;
+  return `<section class="top${S.online ? ' home' : ''}${go ? ' go' : ''}" aria-label="Profile">${top}<div class="in hd">${b('who')}${b('now')}</div></section>
+  <div class="under">${b('cel')}<div class="deep"></div></div>${b('games')}${b('wall')}
+  ${played().length ? `${b('friends')}<div class="in pair">${b('late')}${b('about')}</div>` : `<div class="in duo">${b('friends')}${b('about')}${b('late')}</div>`}`;
+}
 export function draw(arrive) {
-  const quiet = !played().length;
   document.title = `${S.p.name} | Cartofia`;
   tint();
-  page.innerHTML = `<section class="top${S.online ? ' home' : ''}${arrive && S.online ? ' go' : ''}" aria-label="Profile">${scene(S.online, face(S.p.avatar, S.p.name), doorWords(), skyArt(S.p.sky, S.p.banner))}<div class="in hd"><div data-part="who"></div><div data-part="now"></div></div></section>
-  <div class="under"><div data-part="cel"></div><div class="deep"></div></div><div data-part="games"></div><div data-part="wall"></div>
-  ${quiet ? '<div class="in duo"><div data-part="friends"></div><div data-part="about"></div><div data-part="late"></div></div>' : '<div data-part="friends"></div><div class="in pair"><div data-part="late"></div><div data-part="about"></div></div>'}`;
-  for (const p of Object.keys(PART)) box(p, PART[p]());
+  const old = arrive && window.pfSnap?.was, t = top(), part = parts();
+  window.pfSnap = null;
+  // The page as you last saw it is already up (see u/index.html): change only what is different now.
+  if (old?.top === t && old.quiet === !played().length) { for (const p of Object.keys(part)) if (part[p] !== old.part[p]) box(p, part[p]); }
+  else page.innerHTML = whole(t, part, arrive && S.online && !old && !page.dataset.mine);
   page.removeAttribute('aria-busy');
   wire();
 }
+/* Keep the page as it looks now, for this tab only, so that it is there at once next time. Signing out throws it away (site.js). */
+function keep() {
+  if (!S.p || S.me === null || S.p.visibility === 'private' || $('dialog.ed[open]')) return; // only what everyone may see is kept
+  if (S.me && (window.cartofiaSite.ownPage?.() || '').toLowerCase() !== S.me.slug) return; // signed out a moment ago
+  const key = 'cartofia:page:' + (S.me ? S.me.slug : '') + ':' + S.slug.toLowerCase(), h = hue(S.p.theme), was = {top: top(), part: parts(), quiet: !played().length}, html = whole(was.top, was.part);
+  if (html.includes('blob:')) return;
+  try {
+    const mine = Object.keys(sessionStorage).filter(k => k.startsWith('cartofia:page:') && k !== key);
+    if (mine.length > 5) mine.forEach(k => sessionStorage.removeItem(k));
+    sessionStorage.setItem(key, JSON.stringify({v: 1, title: document.title, a1: h[1], a2: h[2], html, was}));
+  } catch { /* full or blocked: the page is fetched as usual */ }
+}
+addEventListener('pagehide', keep);
 
 /* ---------------- no page to show ---------------- */
 function closed(title, text, buttons, sign) {
@@ -230,7 +251,8 @@ function closed(title, text, buttons, sign) {
   page.removeAttribute('aria-busy');
 }
 const link = (href, text, cls = 'q') => `<a class="fb ${cls}" href="${href}">${text}</a>`;
-const nobody = () => closed('Nobody lives here', 'There is no page with this name, or its owner keeps it private.', link('/arcade/', 'Open the arcade', 'a') + (S.me ? link('/account/profile/', 'Your own page') : link('/', 'Back home')), '?');
+const nobody = () => forget() || closed('Nobody lives here', 'There is no page with this name, or its owner keeps it private.', link('/arcade/', 'Open the arcade', 'a') + (S.me ? link('/account/profile/', 'Your own page') : link('/', 'Back home')), '?');
+const forget = () => { try { Object.keys(sessionStorage).filter(k => k.startsWith('cartofia:page:') && k.endsWith(':' + slug)).forEach(k => sessionStorage.removeItem(k)); } catch { /* nothing kept */ } };
 const down = () => closed('The lights are out', 'We can’t reach the server right now. It may be asleep, or your connection dropped.', '<button type="button" class="fb a" data-act="retry">Try again</button>' + link('/', 'Back home'), 'zz');
 
 /* ---------------- fetching ---------------- */
@@ -289,7 +311,10 @@ async function load() {
   S.showcases = main.showcases;
   S.p = chosen(main);
   draw(true);
+  keep();
   hash();
+  const tap = window.pfTap, b = tap && Object.hasOwn(ACT, tap) && $(`[data-act="${tap}"]`, page); // tapped on the kept page, before this file arrived
+  if (b) ACT[tap](b);
 }
 function hash() {
   const h = location.hash;
@@ -366,7 +391,8 @@ const ACT = {
 root.addEventListener('click', e => {
   if (!e.target.closest('.menu, [data-act="menu"]')) unmenu();
   const b = e.target.closest('[data-act]');
-  if (b && !b.closest('dialog') && Object.hasOwn(ACT, b.dataset.act)) ACT[b.dataset.act](b);
+  if (!b || b.closest('dialog') || !Object.hasOwn(ACT, b.dataset.act)) return;
+  if (S.p || b.dataset.act === 'retry') ACT[b.dataset.act](b);
 });
 root.addEventListener('keydown', e => { if (e.key === 'Escape') unmenu(true); });
 /* The bell can answer a request while this page is open. */

@@ -2,8 +2,8 @@
   The windows of the profile page: the whole collection, one trophy close up, friends, and a question.
   They are <dialog>s in u/index.html. Fetched the first time one opens.
 */
-import {$, $$, S, root, esc, num, plural, moving, call, at, IC, G, gameName, door, full, won as wonOn, short, say, keepToast} from '/assets/profile/core.js?v=2';
-import * as T from '/assets/profile/trophies.js?v=2';
+import {$, $$, S, root, esc, num, plural, moving, call, at, IC, G, gameName, door, full, won as wonOn, short, say, keepToast} from '/assets/profile/core.js?v=3';
+import * as T from '/assets/profile/trophies.js?v=3';
 
 const WIN = $('#pf-win'), TRO = $('#pf-tro'), ASK = $('#pf-ask');
 /* Tab goes round inside a window instead of out to the browser's own buttons. */

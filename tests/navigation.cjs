@@ -65,7 +65,8 @@ fixture(async (ctx,state) => {
   await page.goto('/arcade/',{waitUntil:'domcontentloaded'});
   await page.locator('[data-account-toggle] img').waitFor({state:'attached',timeout:400});
   assert.equal(await page.locator('.nav-admin,.account-email,[data-logout]').count(),0);
-  const storage = await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]));
+  // The profile pages kept in the tab are what every visitor sees; tests/profile.cjs checks that signing out drops them.
+  const storage = await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage].map(s=>Object.entries(s).filter(([k])=>!k.startsWith('cartofia:page:')))));
   for (const key of ['fixture@example.test','is_admin','River Bank','can_view_archive']) assert.ok(!storage.includes(key));
   await page.locator('.nav-admin').waitFor({state:'attached'});
   state.user=null;

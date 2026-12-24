@@ -501,3 +501,7 @@ main:has(> #pf){display:block;padding:0;max-width:none;width:auto;margin:0}
 @container pg (min-width:1700px){
  #pf .cel h2, #pf .sum, #pf .tell{right:40px}
 }
+/* the waiting words come only when it really takes a while */
+#pf #pg[aria-busy] .gone{opacity:0;animation:pf-late .3s 1.3s forwards}
+@keyframes pf-late{to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#pf #pg[aria-busy] .gone{animation:pf-late 1ms 1.3s forwards!important}}
