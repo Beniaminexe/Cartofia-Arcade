@@ -88,7 +88,7 @@ header.nav[data-shell="game"] .nav-signin { display: none; }
 .dock [aria-current] { color: #f5f0ff; background: #ffffff12; }
 .dock-space { height: calc(var(--dock-h) + env(safe-area-inset-bottom)); }
 .mapb { position: fixed; z-index: 91; left: 10px; bottom: calc(8px + env(safe-area-inset-bottom)); box-sizing: border-box; width: 62px; height: 62px; border-radius: 50%; border: 3px solid #ffd84a;
-  background: #2c2270; overflow: hidden; box-shadow: 0 0 0 3px #120b24, 0 6px 20px #000a; -webkit-tap-highlight-color: transparent; }
+  appearance: none; -webkit-appearance: none; margin: 0; padding: 0; color: #f5f0ff; cursor: pointer; background: #2c2270; overflow: hidden; box-shadow: 0 0 0 3px #120b24, 0 6px 20px #000a; -webkit-tap-highlight-color: transparent; }
 .mapb img { position: absolute; width: 92px; height: 92px; max-width: none; left: -18px; top: -20px; transition: transform .5s cubic-bezier(.2, .75, .2, 1); }
 .mapb:hover img { transform: scale(1.12) rotate(-3deg); }
 .mapb span { position: absolute; left: 0; right: 0; bottom: 0; background: #120b24d9; color: #f5f0ff; font: 700 12px/1 Outfit, sans-serif; letter-spacing: 0; padding: 3px 0 7px; text-align: center; }

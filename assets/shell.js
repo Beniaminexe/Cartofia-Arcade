@@ -1,4 +1,4 @@
-// Shared shell, on top of site.js: the logo's plant, the skip link and members' extra links.
+// Shared shell, on top of site.js: the logo's plant, the skip link, the map button and members' extra links.
 // Loads in <head> after site.js. How to use it: assets/SHELL.md
 (() => {
   'use strict';
@@ -42,6 +42,33 @@
     } catch (_) { /* Keep the plant as it is. */ }
   }
 
+  // The map's code and styles load on the first try to open it, its pictures when it is open.
+  let map;
+  function loadMap() {
+    return map ??= Promise.all([import('/assets/map.js?v=1'), new Promise((done, failed) => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = '/assets/map.css?v=1';
+      link.onload = done;
+      link.onerror = failed;
+      document.head.append(link);
+    })]).then(([module]) => module).catch(error => { map = null; throw error; });
+  }
+  let opening = false;
+  async function openMap(button) {
+    if (opening) return;
+    opening = true;
+    try {
+      const [module, session] = await Promise.all([loadMap(), Promise.race([window.cartofiaSite?.identity, new Promise(done => setTimeout(done, 1500))])]);
+      // Signed out in another tab: the header knows, the session answer from page load does not.
+      const me = document.querySelector('.account-menu.is-member') ? session : null;
+      const layer = me?.authenticated && me.user?.can_view_archive === true ? (await import('/assets/members.js?v=2')).place : null;
+      module.open(button, me, layer);
+    } catch (_) {
+      if (location.pathname !== '/') location.href = '/'; // without the map, home has a door to every place
+    } finally { opening = false; }
+  }
+
   function ready() {
     const header = document.querySelector('header.nav[data-shell]');
     if (!header) return;
@@ -59,8 +86,12 @@
 
     // Some sections are for certain members only. Nothing about them is on the page before the session allows it.
     window.cartofiaSite?.identity.then(me => {
-      if (me?.authenticated && me.user?.can_view_archive === true) import('/assets/members.js?v=1').then(m => m.links()).catch(() => {});
+      if (me?.authenticated && me.user?.can_view_archive === true) import('/assets/members.js?v=2').then(m => m.links()).catch(() => {});
     });
+
+    const button = document.querySelector('.mapb');
+    button?.addEventListener('click', () => openMap(button));
+    button?.addEventListener('pointerenter', () => loadMap().catch(() => {}), {once: true}); // on a phone this is the first touch
   }
 
   window.cartofiaShell = { get online() { return count; }, readOnline };

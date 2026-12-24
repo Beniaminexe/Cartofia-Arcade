@@ -38,3 +38,16 @@ function door() {
   place.classList.remove('solo');
   place.before(node);
 }
+
+// The map: one more building.
+export const place = {
+  key: 'archive', place: {name:'Archive', color:'#5fc3dd', href:path, at:[path], side:'right'},
+  tall: {box:{archive:[54.6,47.0,89.3,63.6]}, off:['/assets/members/tall-off-bbe98195.webp',39.231,44.19,60.385], glow:{archive:['/assets/members/tall-on-a6a7e113.webp',39.231,44.19,60.385]},
+    road:{archive:[[44.1,47.0],[46.3,48.9],[49.2,51.6],[51.3,54.4],[51.8,57.5],[52.4,60.5],[55.4,62.5],[61.2,63.7],[66.4,64.4],[67.2,64.5]]}},
+  wide: {box:{archive:[50.8,44.9,68.3,73.4]}, off:['/assets/members/wide-off-56bd43be.webp',41.875,39.927,32.083], glow:{archive:['/assets/members/wide-on-20af0b99.webp',41.875,39.927,32.083]},
+    road:{archive:[[46.8,45.6],[46.9,48.9],[47.0,53.6],[47.3,58.4],[47.6,63.3],[48.3,68.0],[50.3,71.4],[53.8,73.5],[56.9,74.9],[57.4,75.2]]}},
+  reason(feed) { // the feed counts the last seven days
+    const files = Number(/^(\d+) files? added/.exec((feed?.items || []).find(item => item?.icon === '📦')?.text)?.[1]) || 0;
+    return files ? files + (files === 1 ? ' new file' : ' new files') : '';
+  },
+};

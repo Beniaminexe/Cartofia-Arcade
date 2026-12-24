@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-VERSIONS = {'site.js': 17, 'site.css': 9, 'shell.css': 1, 'shell.js': 1}
+VERSIONS = {'site.js': 17, 'site.css': 9, 'shell.css': 2, 'shell.js': 2}
 LINKS = [('/', 'Home'), ('/arcade/', 'Arcade'), ('/minecraft/', 'Minecraft'), ('/forum/', 'Forum')]
 DOCK = [
     ('/arcade/', 'Arcade', '#ff6b4a', '<path d="M7 6h10a5 5 0 0 1 5 5v1a5 5 0 0 1-8.6 3.5L12 14l-1.4 1.5A5 5 0 0 1 2 12v-1a5 5 0 0 1 5-5z"/><path d="M6 11h4M8 9v4"/><circle cx="15.5" cy="10" r=".8" fill="currentColor"/><circle cx="17.5" cy="12.5" r=".8" fill="currentColor"/>'),
@@ -86,7 +86,7 @@ def bottom(name):
 <nav class="dock" aria-label="Sections">
 {items}
 </nav>
-<a class="mapb" href="/"><img src="/assets/shell/map-6c9b3be5.webp" alt="" width="92" height="92"><span>Home</span></a>'''
+<button class="mapb" type="button" aria-haspopup="dialog"><img src="/assets/shell/map-6c9b3be5.webp" alt="" width="92" height="92"><span>Map</span></button>'''
 
 
 def put(text, part, body):

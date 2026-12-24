@@ -44,7 +44,7 @@ function pick(i) {
   $('.stage .tofi').animate([{transform:'none'}, {transform:'scale(1.05,.93)', offset:.3}, {transform:'translateY(-14px)', offset:.6}, {transform:'none'}], {duration:480});
 }
 let turning = setInterval(() => {
-  if (moving() && !document.hidden && scrollY < innerHeight * .55 && !$('.map.on') && !$('.hero').contains(document.activeElement)) pick((shown + 1) % 3);
+  if (moving() && !document.hidden && scrollY < innerHeight * .55 && !$('.wmap[open]') && !$('.hero').contains(document.activeElement)) pick((shown + 1) % 3);
 }, 7500);
 words.forEach((word, i) => {
   const choose = () => { clearInterval(turning); pick(i); };

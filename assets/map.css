@@ -1,0 +1,42 @@
+/* The map (assets/map.js). Loaded when it is first opened. */
+.wmap{--dis:Unbounded,Outfit,sans-serif;--ease:cubic-bezier(.2,.75,.2,1);--ink:#120b24;position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;color:#f5f0ff;font:400 16px/1.5 Outfit,sans-serif;letter-spacing:0;
+ background:radial-gradient(90% 60% at 50% 42%,#3b2c96,#1a1250 60%,#0d0a1c);transform-origin:41px calc(100% - 41px);opacity:0;transform:scale(.3);transition:transform .36s var(--ease),opacity .22s,display .36s allow-discrete,overlay .36s allow-discrete}
+.wmap[open]{opacity:1;transform:none}
+@starting-style{.wmap[open]{opacity:0;transform:scale(.3)}}
+.wmap::backdrop{background:none}
+html:has(.wmap[open]){overflow:hidden}
+.wmap .stars{position:absolute;inset:0;width:100%;height:100%}.wmap .stars .t{animation:wtw 3.4s ease-in-out infinite;animation-delay:calc(var(--i)*-.8s)}
+@keyframes wtw{50%{opacity:.6}}
+.wmap .mh{position:absolute;z-index:4;left:16px;right:12px;top:calc(10px + env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between;gap:12px;transition:opacity .2s}
+.wmap .mh h2{margin:0;font:700 22px/1.1 var(--dis);letter-spacing:-.03em;color:inherit}
+.wmap .mh button{appearance:none;background:var(--ink);color:inherit;border:2px solid #ffffff3d;border-radius:14px;min-height:46px;padding:0 18px;font:600 16px/1 Outfit,sans-serif;cursor:pointer;box-shadow:none}
+.wmap .lost{position:absolute;z-index:4;left:16px;right:16px;top:calc(62px + env(safe-area-inset-top));margin:0;font-size:15px;line-height:1.35;color:#ded5f3}.wmap .lost:empty{display:none}
+.wmap .cam{position:absolute;left:50%;top:50%;width:min(100vw,calc(100vh*var(--r)));width:min(100vw,calc(100dvh*var(--r)));aspect-ratio:var(--r);transform:translate(-50%,-50%)}
+.wmap .mv{position:absolute;inset:0}
+.wmap .fk{position:absolute;inset:0;animation:wdrift 9s ease-in-out infinite;will-change:transform}@keyframes wdrift{50%{transform:translateY(-6px)}}
+.wmap .cam img{position:absolute;display:block;max-width:none;height:auto;pointer-events:none}
+.wmap .glow{opacity:0;transition:opacity .9s}.wmap .glow.lit{opacity:1}
+.wmap .glow[data-l=forum].lit{animation:wemb 2.8s ease-in-out 1s infinite}.wmap .glow[data-l=arcade].lit{animation:wemb 5s ease-in-out 1s infinite}
+@keyframes wemb{0%,100%{opacity:1}22%{opacity:.86}38%{opacity:1}57%{opacity:.8}74%{opacity:.96}}
+.wmap .pl{position:absolute;z-index:2;border-radius:16px;color:inherit;text-decoration:none;transition:opacity .3s;-webkit-tap-highlight-color:transparent}
+.wmap .pl::before{content:"";position:absolute;inset:-12%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--g) 55%,transparent),transparent);opacity:0;transition:opacity .25s}
+.wmap .pl:is(:hover,:focus-visible,.to)::before{opacity:.75}
+.wmap .pl span{position:absolute;left:50%;top:calc(100% + 3px);transform:translateX(calc(-50% + var(--dx,0px)));background:var(--ink);border:2.5px solid var(--g);border-radius:12px;padding:6px 11px 7px;white-space:nowrap;text-align:center;min-height:36px;box-sizing:border-box;display:grid;align-content:center;box-shadow:0 4px 0 #0007;transition:scale .2s}
+.wmap .pl b{font:700 14px/1.1 var(--dis);letter-spacing:-.02em}.wmap .pl small{font-size:13px;font-weight:500;line-height:1.2;color:#e9e2fb;display:block}.wmap .pl small:empty{display:none}
+.wmap .pl:not(.dark,.here) small::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#ffc14d;margin-right:6px}
+.wmap .pl.dark span{background:#1a1840}
+.wmap .pl.here span{background:#ffd84a;border-color:var(--ink);color:var(--ink)}.wmap .pl.here small{color:var(--ink);font-weight:600}
+.wmap .pl:hover span,.wmap .pl.to span{scale:1.06}
+.wmap .pl[data-p=home] span{top:auto;bottom:calc(100% + 3px)}
+.wmap :focus-visible{outline:3px solid #ffd84a;outline-offset:3px}
+.wmap .trail i{position:absolute;left:0;top:0;width:16px;height:16px;margin:-8px;border-radius:50%;background:#fff3c4;box-shadow:0 0 0 5px #ffd84a66,0 0 26px 10px #ffb04a99;opacity:0;z-index:1}
+.wmap.going .pl:not(.to),.wmap.going .mh{opacity:0}
+/* labels that would sit on each other from the middle of their building */
+.wmap[data-shape=tall] .pl[data-p=home] span{left:16%}.wmap[data-shape=tall] .pl[data-p=minecraft] span{left:58%}.wmap[data-shape=tall] .pl[data-p=arcade] span{left:42%}
+.wmap[data-shape=tall] .pl[data-side=right] span{left:81%}
+.wmap[data-shape=wide] .pl[data-p=minecraft] span{left:51%}.wmap[data-shape=wide] .pl[data-p=arcade] span{left:34%}
+@media(min-width:1024px){.wmap{transform-origin:64px calc(100% - 64px)}.wmap .pl span{padding:9px 16px 11px}.wmap .pl b{font-size:18px}.wmap .pl small{font-size:15px;margin-top:2px}.wmap .mh{left:30px;right:26px;top:22px}.wmap .mh h2{font-size:30px}.wmap .lost{left:30px;top:70px;max-width:340px}}
+@media(max-width:1023px) and (max-height:740px){.wmap .pl span{padding:4px 8px 5px;min-height:28px;border-width:2px;border-radius:9px}.wmap .pl b{font-size:12.5px}.wmap .pl small{font-size:12px}.wmap .pl small::before{width:6px!important;height:6px!important;margin-right:4px!important}}
+@media(min-width:1024px) and (max-width:1339px){.wmap .pl span{padding:6px 11px 8px}.wmap .pl b{font-size:14.5px}.wmap .pl small{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.wmap,.wmap *,.wmap *::before{animation:none!important;transition:none!important}}
+@media print{.wmap{display:none}}

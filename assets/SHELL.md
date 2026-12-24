@@ -46,6 +46,15 @@ Don't edit between the markers: change the template and run the script. `python3
 
 Two branches will both have touched the marked parts. Keep either side, then run `python3 tools/shell.py`: it writes them again.
 
+## The map
+
+The corner button opens it on every normal page: `assets/map.js` and `assets/map.css`, loaded on the first hover or tap. Its pictures load when it opens, and a building's lit picture only when it is lit. A page does nothing for it, except:
+
+- don't use the class `wmap`,
+- if you call `history.pushState` or listen to `popstate`, ignore entries whose state has `cartofiaMap`.
+
+A place lights up from real data only, and `news()` in `map.js` holds the reasons. The archive's building comes from `assets/members.js`. Test: `node tests/map.cjs`.
+
 ## When you change a shared file
 
 Raise its number in `VERSIONS` in `tools/shell.py` and run the script. Pictures and fonts have a hash in their name instead: new content, new name. App icons too: `/assets/icons/icon-512.png` is the old Tofi picture, which Cartopoly still draws. The site's own icons have a hash in their name.
