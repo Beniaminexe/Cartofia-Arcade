@@ -2,17 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <script src="/assets/site.js?v=14"></script>
+  <script src="/assets/site.js?v=17"></script>
   <title>Pip Dash — Cartofia Arcade</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="description" content="Pip Dash: a one-button endless runner. Run from the potato field to the kitchen, jump the rakes and hop the cats. Free, on phone or desktop." />
-  <link rel="icon" href="/favicon.ico?v=1" sizes="16x16 32x32 48x48" />
-  <link rel="apple-touch-icon" href="/assets/icons/icon-192.png" />
+  <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48" />
+  <link rel="apple-touch-icon" href="/assets/icons/icon-192-2919c5c0.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Unbounded:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/site.css?v=8" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/assets/site.css?v=9" />
   <link rel="stylesheet" href="/assets/notifications.css?v=7">
   <link rel="stylesheet" href="/arcade/game-common.css?v=2" />
   <link rel="stylesheet" href="/assets/game-stats.css?v=2" />
@@ -22,6 +22,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Cartofia">
+<!-- shell:head -->
+<link rel="preload" href="/assets/fonts/outfit-latin-6c18d579.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/shell.css?v=1">
+<script src="/assets/shell.js?v=1"></script>
+<!-- /shell:head -->
 </head>
 <body class="gx pd" style="--g:#c3ee45">
 
@@ -71,32 +76,27 @@
   </div>
 
   <!-- NAV -->
-  <header class="nav" id="nav">
-    <a class="nav-brand" href="/">
-      <svg viewBox="0 0 24 24" fill="none" width="22" height="22" aria-hidden="true">
-        <rect x="3"  y="3"  width="7" height="7" rx="1.5" fill="currentColor" opacity="0.55"/>
-        <rect x="14" y="3"  width="7" height="7" rx="1.5" fill="currentColor"/>
-        <rect x="3"  y="14" width="7" height="7" rx="1.5" fill="currentColor"/>
-        <rect x="14" y="14" width="7" height="7" rx="1.5" fill="currentColor" opacity="0.55"/>
-      </svg>
-      Cartofia
-    </a>
-    <nav class="nav-links" aria-label="Primary">
-      <a href="/">Home</a>
-      <a href="/arcade/" class="active" aria-current="page">Arcade</a>
-      <a href="/minecraft/">Minecraft</a>
-      <a href="/forum/">Forum</a>
-      <a href="/#tab-messages" class="has-soon">Messages<span class="nav-soon-pill">soon</span></a>
-    </nav>
-    <div class="nav-right">
-      <div class="account-menu" data-account-menu>
-        <button class="nav-avatar" type="button" aria-haspopup="menu" aria-expanded="false" data-account-toggle>CA</button>
-        <div class="account-dropdown hidden" data-account-dropdown role="menu">
-          <a class="account-item" href="/account/" role="menuitem">Open Account</a>
-        </div>
+  <!-- shell:top -->
+<a class="shell-skip" href="#main">Skip to content</a>
+<header class="nav" id="nav" data-shell="game">
+  <a class="nav-brand" href="/" aria-label="Cartofia, home"><span class="shell-logo"><img src="/assets/logo/word-6dd3a422.svg" alt="" width="128" height="46"><i></i></span></a>
+  <nav class="nav-links" aria-label="Primary">
+    <a href="/">Home</a>
+    <a href="/arcade/" class="active" aria-current="location">Arcade</a>
+    <a href="/minecraft/">Minecraft</a>
+    <a href="/forum/">Forum</a>
+  </nav>
+  <div class="nav-right">
+    <div class="account-menu" data-account-menu>
+      <a class="nav-signin" href="/account/#login">Sign in</a>
+      <button class="nav-avatar" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Account" data-account-toggle>CA</button>
+      <div class="account-dropdown hidden" data-account-dropdown role="menu">
+        <a class="account-item" href="/account/" role="menuitem">Open Account</a>
       </div>
     </div>
-  </header>
+  </div>
+</header>
+<!-- /shell:top -->
 
   <main class="game-page" id="main">
 

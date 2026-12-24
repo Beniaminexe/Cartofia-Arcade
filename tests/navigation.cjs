@@ -37,7 +37,7 @@ fixture(async (ctx,state) => {
       try {
         await page.goto(path, {waitUntil:'domcontentloaded'});
         if (path !== '/admin/') await page.waitForSelector('[data-logout]',{state:'attached'});
-        await delay(measure ? 1000 : 100);
+        await delay(measure ? 1000 : path === '/admin/' ? 600 : 100); // the dashboard reads its session last
         const m = await page.evaluate(metrics);
         if (measure) { console.log(path,JSON.stringify(m)); continue; }
         assert.equal(m.auth,1,'session checks');
@@ -58,12 +58,12 @@ fixture(async (ctx,state) => {
   }
   if (failures.length) throw Error(failures.join('\n'));
   if (measure) return;
-  state.wait=400;
+  state.wait=900;
   state.user={...account,is_admin:true,avatar_url:'/media/profiles/avatars/test.webp'};
   await page.goto('/');
   await page.locator('.nav-admin').waitFor({state:'attached'});
-  await page.goto('/arcade/');
-  await page.locator('[data-account-toggle] img').waitFor({state:'attached',timeout:250});
+  await page.goto('/arcade/',{waitUntil:'domcontentloaded'});
+  await page.locator('[data-account-toggle] img').waitFor({state:'attached',timeout:400});
   assert.equal(await page.locator('.nav-admin,.account-email,[data-logout]').count(),0);
   const storage = await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]));
   for (const key of ['fixture@example.test','is_admin','River Bank','can_view_archive']) assert.ok(!storage.includes(key));

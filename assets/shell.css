@@ -1,0 +1,115 @@
+/* Shared shell: fonts, header, bottom bar and map button. How to use it: assets/SHELL.md.
+   The markup comes from tools/shell.py. data-shell="site" is a normal page, data-shell="game"
+   is a game page: same logo and links, but the game keeps its own height and has no bottom bar. */
+@font-face { font-family: Outfit; src: url(/assets/fonts/outfit-latin-6c18d579.woff2) format('woff2'); font-weight: 100 900; font-display: swap;
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: Outfit; src: url(/assets/fonts/outfit-latin-ext-0f53d1c0.woff2) format('woff2'); font-weight: 100 900; font-display: swap;
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: Unbounded; src: url(/assets/fonts/unbounded-latin-22f9b928.woff2) format('woff2'); font-weight: 200 900; font-display: swap;
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: Unbounded; src: url(/assets/fonts/unbounded-latin-ext-845e1c9f.woff2) format('woff2'); font-weight: 200 900; font-display: swap;
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+
+/* --shell-h: height of the header. --dock-h: room the bottom bar takes, 0 when there is none. */
+:root { --shell-h: 58px; --dock-h: 78px; }
+@media (max-height: 500px) and (max-width: 1023px) { :root { --shell-h: 50px; --dock-h: 58px; } }
+@media (min-width: 1024px) { :root { --shell-h: 66px; --dock-h: 0px; } }
+body:has(> header.nav[data-shell="site"]) { padding-top: var(--shell-h); }
+
+.shell-skip { position: fixed; top: 8px; left: 8px; z-index: 300; padding: 12px 18px; border-radius: 12px; background: #ffd84a; color: #120b24;
+  font: 600 16px/1.2 Outfit, sans-serif; text-decoration: none; transform: translateY(-80px); }
+.shell-skip:focus { transform: none; }
+
+/* ---------- logo: the word is one picture, the plant is another and grows with the people online ---------- */
+header.nav[data-shell] .nav-brand { flex: none; display: flex; align-items: center; min-height: 44px; padding: 0; transition: none; opacity: 1; border-radius: 8px; }
+.shell-logo { position: relative; display: block; width: 128px; aspect-ratio: 791.5 / 283; }
+.shell-logo img { display: block; width: 100%; height: 100%; }
+.shell-logo i { position: absolute; inset: 0; background: url(/assets/logo/plant-quiet-da621e1c.svg) 0 0 / 100% 100% no-repeat; transform-origin: 57.3% 42.2%; }
+html[data-plant="few"] .shell-logo i { background-image: url(/assets/logo/plant-few-563a58ec.svg); }
+html[data-plant="busy"] .shell-logo i { background-image: url(/assets/logo/plant-busy-6c273f5b.svg); }
+
+/* ---------- account ---------- */
+header.nav[data-shell] .account-menu { display: flex; align-items: center; gap: 8px; }
+header.nav[data-shell] .nav-avatar { flex: none; appearance: none; -webkit-appearance: none; box-sizing: border-box; width: 44px; height: 44px; min-width: 44px; padding: 0;
+  border: 3px solid transparent; border-radius: 50%; background: linear-gradient(135deg, var(--accent, #7c5cff), var(--accent-2, #ff6b4a)) padding-box;
+  color: #fff; font: 700 13px/1 Outfit, sans-serif; position: relative; display: grid; place-items: center; overflow: hidden; box-shadow: none; transform: none; cursor: pointer; }
+header.nav[data-shell] .nav-avatar.has-image { color: transparent; }
+header.nav[data-shell] .nav-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+header.nav[data-shell] .account-menu:not(.is-member) .nav-avatar { font-size: 0; }
+header.nav[data-shell] .account-menu:not(.is-member) .nav-avatar::before { content: ""; position: absolute; inset: 0; margin: auto; width: 19px; height: 19px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7'/%3E%3C/svg%3E") center / contain no-repeat; }
+.nav-signin { display: none; }
+header.nav[data-shell] .account-menu.is-guest .nav-signin { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; border-radius: 8px;
+  color: #f5f0ff; font: 600 15px/1 Outfit, sans-serif; text-decoration: none; white-space: nowrap; }
+header.nav[data-shell] .account-menu.is-guest .nav-signin:hover { color: #ffd84a; }
+header.nav[data-shell] .account-dropdown { max-width: calc(100vw - 20px); background: #1a1535; }
+header.nav[data-shell] .account-item { min-height: 44px; display: flex; align-items: center; box-sizing: border-box; }
+.account-item[data-install], .account-item.is-admin { display: none; }
+
+/* ---------- normal pages ---------- */
+header.nav[data-shell="site"] { height: var(--shell-h); padding: 0 8px 0 16px; background: #0d0a1cf5; border-bottom: 1px solid #ffffff17; backdrop-filter: none; -webkit-backdrop-filter: none; }
+header.nav[data-shell="site"] .nav-right { margin-left: auto; display: flex; align-items: center; }
+header.nav[data-shell="site"] .nav-menu-btn { display: none; }
+header.nav[data-shell="site"] .notif-widget { margin-right: 6px; }
+header.nav[data-shell="site"] .notif-bell { width: 40px; height: 40px; }
+@media (max-width: 1023px) {
+  header.nav[data-shell="site"] .nav-links { display: none; }
+  header.nav[data-shell="site"] .account-item[data-install], header.nav[data-shell="site"] .account-item.is-admin { display: flex; }
+  /* From the bell's place the panel would start off the left edge of a phone. */
+  header.nav[data-shell="site"] .notif-widget { position: static; }
+  header.nav[data-shell="site"] .notif-pop { top: calc(100% + 6px); right: 8px; max-width: calc(100vw - 16px); max-height: calc(100dvh - var(--shell-h) - var(--dock-h) - 16px); }
+  .site-toasts { bottom: calc(var(--dock-h) + 12px + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 1024px) {
+  header.nav[data-shell="site"] { display: grid; grid-template-columns: 1fr auto 1fr; padding: 0 34px; }
+  header.nav[data-shell="site"] .nav-brand { justify-self: start; }
+  header.nav[data-shell="site"] .nav-right { justify-self: end; margin: 0; }
+  header.nav[data-shell="site"] .shell-logo { width: 142px; }
+  header.nav[data-shell="site"] .nav-links { display: flex; gap: 6px; margin: 0; padding: 0; overflow: visible; }
+  header.nav[data-shell="site"] .nav-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 15px; color: #b9b0d4; font: 500 16px/1 Outfit, sans-serif; letter-spacing: 0; border-radius: 8px; }
+  header.nav[data-shell="site"] .nav-links a:is(:hover, .active) { color: #f5f0ff; }
+  header.nav[data-shell="site"] .nav-links a::after { display: none; }
+  header.nav[data-shell="site"] .nav-links a.active::after { content: ""; display: block; position: absolute; left: 15px; right: 15px; bottom: 3px; height: 2px; border-radius: 2px;
+    transform: none; background: linear-gradient(90deg, var(--coral, #ff6b4a), var(--lemon, #ffd84a)); }
+  header.nav[data-shell="site"] .nav-links .site-menu-account { display: none; }
+}
+
+/* ---------- game pages: the game's own stylesheet decides the height and what shows ---------- */
+header.nav[data-shell="game"] .shell-logo { width: 118px; }
+@media (max-width: 359px) { header.nav[data-shell="game"] .shell-logo { width: 100px; } }
+header.nav[data-shell="game"] .nav-signin { display: none; }
+@media (min-width: 761px) { header.nav[data-shell="game"] .account-menu.is-guest .nav-signin { display: inline-flex; } }
+
+/* ---------- bottom bar ---------- */
+.dock { position: fixed; z-index: 90; left: 0; right: 0; bottom: 0; box-sizing: border-box; height: calc(var(--dock-h) + env(safe-area-inset-bottom)); margin: 0;
+  padding: 0 6px env(safe-area-inset-bottom) 82px; background: #15102e; border-top: 1px solid #ffffff2b; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center; }
+.dock a { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 58px; border-radius: 12px; color: #b9b0d4; font: 500 12px/1.3 Outfit, sans-serif; letter-spacing: 0; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.dock svg { display: block; width: 24px; height: 24px; color: var(--g); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dock [aria-current] { color: #f5f0ff; background: #ffffff12; }
+.dock-space { height: calc(var(--dock-h) + env(safe-area-inset-bottom)); }
+.mapb { position: fixed; z-index: 91; left: 10px; bottom: calc(8px + env(safe-area-inset-bottom)); box-sizing: border-box; width: 62px; height: 62px; border-radius: 50%; border: 3px solid #ffd84a;
+  background: #2c2270; overflow: hidden; box-shadow: 0 0 0 3px #120b24, 0 6px 20px #000a; -webkit-tap-highlight-color: transparent; }
+.mapb img { position: absolute; width: 92px; height: 92px; max-width: none; left: -18px; top: -20px; transition: transform .5s cubic-bezier(.2, .75, .2, 1); }
+.mapb:hover img { transform: scale(1.12) rotate(-3deg); }
+.mapb span { position: absolute; left: 0; right: 0; bottom: 0; background: #120b24d9; color: #f5f0ff; font: 700 12px/1 Outfit, sans-serif; letter-spacing: 0; padding: 3px 0 7px; text-align: center; }
+@media (max-height: 500px) and (max-width: 1023px) {
+  .dock { padding-left: 72px; }
+  .dock a { min-height: 48px; gap: 2px; }
+  .dock svg { width: 20px; height: 20px; }
+  .mapb { width: 50px; height: 50px; bottom: calc(4px + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 1024px) {
+  .dock, .dock-space { display: none; }
+  .mapb { left: 14px; bottom: 14px; }
+}
+/* Where the page leaves the corner free, the button gets its full size. */
+@media (min-width: 1400px) {
+  .mapb { left: 20px; bottom: 20px; width: 88px; height: 88px; }
+  .mapb img { width: 132px; height: 132px; left: -25px; top: -29px; }
+  .mapb span { font-size: 14px; padding: 4px 0 11px; }
+}
+
+header.nav[data-shell] :focus-visible, .dock a:focus-visible, .mapb:focus-visible { outline: 3px solid #ffd84a; outline-offset: 2px; }
+.dock a:focus-visible { outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) { .mapb img { transition: none; } .mapb:hover img { transform: none; } }
+@media print { .dock, .mapb, .dock-space { display: none; } }

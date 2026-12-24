@@ -1,365 +1,224 @@
-/* ============================================================
-   CARTOFIA HOME — SCRIPT (Night Market layout, Batch 3)
-   Pure vanilla JS, no dependencies.
-   1. "What's inside": tabs on desktop, accordion ≤768px
-   2. Scroll reveal ([data-reveal])
-   3. Footer year
-   4. "Tonight on Cartofia" feed   — GET /api/homepage/feed (60 s)
-   5. Online counters               — GET /api/online, /api/online/games (30 s)
-   6. Minecraft status              — GET /api/minecraft/info (60 s)
-   7. Latest forum thread           — GET /api/forum/threads?limit=1
-   8. Guest / signed-in greeting    — GET /api/auth/me
-   ============================================================ */
+// Home page. Everything shown here comes from the API; text goes in with textContent.
+import {player, sleepers, moving, json, el, ago, every} from '/assets/cards.js?v=1';
 
-(function () {
-  'use strict';
+const $ = (selector, from = document) => from.querySelector(selector);
+const $$ = (selector, from = document) => [...from.querySelectorAll(selector)];
+const NAMES = {cartopoly:'Cartopoly', ludo:'Ludo', rummy:'Spud Rummy', blackjack:'Blackjack Rooms', chess:'Chess', 'bomber-raid':'Bomber Raid',
+  'pip-dash':'Pip Dash', snake:'Snake Classic', 'brick-blitz':'Brick Blitz', 'maze-chase':'Maze Chase', cartofia:'Cartofia',
+  mahjong:'Mahjong Solitaire', zuma:'Zuma Temple', minesweeper:'Minesweeper Classic', 'word-puzzle':'Word Puzzle'};
+const cover = slug => '/assets/games/' + slug + (slug === 'cartopoly' ? '.webp' : '.svg');
+const figure = name => {
+  const img = el('img');
+  img.src = '/arcade/rummy/art/avatars/' + name + '.svg';
+  img.alt = '';
+  img.width = img.height = 40;
+  return img;
+};
 
-  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  /* --------------------------------------------------
-     1. FEATURE SHOWCASE TABS / MOBILE ACCORDION
-  -------------------------------------------------- */
-
-  var tabBtns   = document.querySelectorAll('.tab-btn');
-  var tabPanels = document.querySelectorAll('.tab-panel');
-  var showcaseTabs    = document.querySelector('.showcase-tabs');
-  var showcaseContent = document.querySelector('.showcase-content');
-  /* ≤768px the tabs become an accordion (panels sit under their button). */
-  var accordionMQ     = window.matchMedia('(max-width: 768px)');
-
-  function isAccordion() { return accordionMQ.matches; }
-
-  /* Keep ARIA in step with the current mode:
-     - desktop: tablist / tab (aria-selected, roving tabindex) / tabpanel
-     - accordion: plain disclosure buttons (aria-expanded) / region */
-  function syncAria() {
-    var acc = isAccordion();
-    if (showcaseTabs) {
-      if (acc) showcaseTabs.removeAttribute('role');
-      else showcaseTabs.setAttribute('role', 'tablist');
+/* ---------- the three words and the island ---------- */
+const WORDS = [
+  ['arcade', 'Fifteen games in your browser, on your own or with friends. Nothing to install.', '/arcade/', 'Open the arcade'],
+  ['minecraft', 'Our own Minecraft server. Worlds sleep when nobody is on.', '/minecraft/', 'Visit the server'],
+  ['forum', 'A small forum for scores, screenshots and arguments about Ludo.', '/forum/', 'Read the forum'],
+];
+const words = $$('.words button'), islands = $$('.dio');
+let shown = 0;
+function fill(island) { // the other islands load after the page, or when asked for
+  const template = $('template', island);
+  if (template) template.replaceWith(template.content);
+}
+function pick(i) {
+  if (i === shown) return;
+  shown = i;
+  words.forEach((word, k) => word.setAttribute('aria-pressed', k === i));
+  islands.forEach((island, k) => { island.classList.toggle('on', k === i); island.classList.remove('go'); island.inert = k !== i; });
+  const island = islands[i], button = $('.cap .btn');
+  fill(island);
+  void island.offsetWidth;
+  island.classList.add('go');
+  $('.cap p').textContent = WORDS[i][1];
+  button.textContent = WORDS[i][3];
+  button.href = WORDS[i][2];
+  if (!moving()) return;
+  island.animate([{transform:'translateY(26px) scale(.965)'}, {transform:'none'}], {duration:620, easing:'cubic-bezier(.2,.8,.2,1)'});
+  $('.stage .tofi').animate([{transform:'none'}, {transform:'scale(1.05,.93)', offset:.3}, {transform:'translateY(-14px)', offset:.6}, {transform:'none'}], {duration:480});
+}
+let turning = setInterval(() => {
+  if (moving() && !document.hidden && scrollY < innerHeight * .55 && !$('.map.on') && !$('.hero').contains(document.activeElement)) pick((shown + 1) % 3);
+}, 7500);
+words.forEach((word, i) => {
+  const choose = () => { clearInterval(turning); pick(i); };
+  word.addEventListener('click', choose);
+  word.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') choose(); });
+});
+$('.stage').addEventListener('pointermove', event => {
+  if (event.pointerType !== 'mouse' || !moving()) return;
+  const box = $('.stage').getBoundingClientRect();
+  const x = (event.clientX - box.left) / box.width - .5, y = (event.clientY - box.top) / box.height - .5;
+  $$('.dio.on > .fl').forEach((card, i) => { card.style.translate = `${x * (i ? -26 : 30)}px ${y * 16}px`; });
+});
+(function blink() {
+  const tofi = $('.stage .tofi');
+  setTimeout(() => {
+    if (moving() && !document.hidden) {
+      const look = Math.random() < .68 ? 'bk' : 'lk';
+      tofi.classList.add(look);
+      setTimeout(() => tofi.classList.remove(look), look === 'bk' ? 140 : 900 + Math.random() * 800);
     }
-    tabBtns.forEach(function (btn) {
-      var on = btn.classList.contains('active');
-      if (acc) {
-        btn.removeAttribute('role');
-        btn.removeAttribute('aria-selected');
-        btn.setAttribute('aria-expanded', on ? 'true' : 'false');
-        btn.setAttribute('tabindex', '0');
-      } else {
-        btn.setAttribute('role', 'tab');
-        btn.setAttribute('aria-selected', on ? 'true' : 'false');
-        btn.removeAttribute('aria-expanded');
-        btn.setAttribute('tabindex', on ? '0' : '-1');
-      }
-    });
-    tabPanels.forEach(function (panel) {
-      panel.setAttribute('role', acc ? 'region' : 'tabpanel');
-      if (acc) panel.setAttribute('aria-hidden', panel.classList.contains('active') ? 'false' : 'true');
-      else panel.removeAttribute('aria-hidden');
-    });
-  }
-
-  /**
-   * Activate a specific tab by its data-tab value (or close everything
-   * when targetId is null — accordion mode only).
-   * @param {string|null} targetId  e.g. "arcade", "minecraft"
-   */
-  function activateTab(targetId) {
-    tabBtns.forEach(function (btn) { btn.classList.remove('active'); });
-    tabPanels.forEach(function (panel) { panel.classList.remove('active'); });
-
-    if (targetId) {
-      var targetBtn   = document.querySelector('.tab-btn[data-tab="' + targetId + '"]');
-      var targetPanel = document.getElementById('tab-' + targetId);
-      if (targetBtn) targetBtn.classList.add('active');
-      if (targetPanel) targetPanel.classList.add('active');
-    }
-    syncAria();
-  }
-
-  // Click: tabs on desktop; toggle open/closed in accordion mode
-  tabBtns.forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      if (isAccordion() && btn.classList.contains('active')) {
-        activateTab(null);
-      } else {
-        activateTab(btn.dataset.tab);
-      }
-    });
-  });
-
-  // Keyboard (desktop tabs only): Left/Up = previous, Right/Down = next.
-  // In accordion mode the buttons are ordinary buttons (Tab + Enter/Space).
-  tabBtns.forEach(function (btn, index) {
-    btn.addEventListener('keydown', function (e) {
-      if (isAccordion()) return;
-      var count = tabBtns.length;
-      var next = null;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (index + 1) % count;
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (index - 1 + count) % count;
-      else if (e.key === 'Home') next = 0;
-      else if (e.key === 'End') next = count - 1;
-      if (next === null) return;
-      tabBtns[next].focus();
-      activateTab(tabBtns[next].dataset.tab);
-      e.preventDefault();
-    });
-  });
-
-  /* Mobile: nest each panel directly after its button; desktop: panels
-     live in .showcase-content. Re-runs on breakpoint changes. */
-  function arrangePanels() {
-    if (!showcaseTabs || !showcaseContent) return;
-    if (isAccordion()) {
-      tabBtns.forEach(function (btn) {
-        var panel = document.getElementById('tab-' + btn.dataset.tab);
-        if (!panel) return;
-        if (panel.previousElementSibling !== btn) {
-          btn.insertAdjacentElement('afterend', panel);
-        }
-      });
-    } else {
-      tabPanels.forEach(function (panel) {
-        if (panel.parentNode !== showcaseContent) {
-          showcaseContent.appendChild(panel);
-        }
-      });
-      // Tabs always show one panel — reopen the first if all were closed
-      if (!document.querySelector('.tab-btn.active') && tabBtns.length) {
-        activateTab(tabBtns[0].dataset.tab);
-        return;
-      }
-    }
-    syncAria();
-  }
-
-  /* Deep links like /#tab-messages (used by every page's nav) open the
-     matching section and bring it into view. */
-  function openFromHash() {
-    var m = /^#tab-([\w-]+)$/.exec(window.location.hash || '');
-    if (!m || !document.getElementById('tab-' + m[1])) return;
-    activateTab(m[1]);
-    var target = isAccordion()
-      ? document.querySelector('.tab-btn[data-tab="' + m[1] + '"]')
-      : document.getElementById('showcase');
-    if (target) {
-      requestAnimationFrame(function () {
-        target.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
-      });
-    }
-  }
-
-  arrangePanels();
-  openFromHash();
-  window.addEventListener('hashchange', openFromHash);
-  if (accordionMQ.addEventListener) {
-    accordionMQ.addEventListener('change', arrangePanels);
-  } else if (accordionMQ.addListener) {
-    accordionMQ.addListener(arrangePanels);
-  }
-
-
-  /* --------------------------------------------------
-     2. SCROLL REVEAL — content stays visible without JS
-     or with reduced motion; otherwise fades up once.
-  -------------------------------------------------- */
-
-  var revealEls = document.querySelectorAll('[data-reveal]');
-  if (!reduceMotion && 'IntersectionObserver' in window && revealEls.length) {
-    var revealObs = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          entry.target.classList.remove('is-pending');
-          revealObs.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
-    revealEls.forEach(function (el) {
-      var r = el.getBoundingClientRect();
-      if (r.top < window.innerHeight) return; // already on screen: leave it be
-      el.classList.add('is-pending');
-      revealObs.observe(el);
-    });
-  }
-
-
-  /* --------------------------------------------------
-     3. COPYRIGHT YEAR
-  -------------------------------------------------- */
-
-  var yearEl = document.querySelector('.footer-copy');
-  if (yearEl) {
-    yearEl.textContent = '© ' + new Date().getFullYear() + ' Cartofia. Built on a homelab.';
-  }
-
-
-  /* --------------------------------------------------
-     helpers
-  -------------------------------------------------- */
-
-  function authHeaders() {
-    var h = {};
-    try {
-      var t = sessionStorage.getItem('oidc_access_token') || localStorage.getItem('oidc_access_token');
-      if (t) h.Authorization = 'Bearer ' + t;
-    } catch (_) {}
-    return h;
-  }
-  function getJSON(url, withAuth) {
-    var opts = withAuth ? { credentials: 'include', headers: authHeaders() } : {};
-    return fetch(url, opts)
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .catch(function () { return null; });
-  }
-  function el(tag, cls, text) {
-    var n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
-    return n;
-  }
-  function fmtNum(n) {
-    n = Number(n);
-    return isFinite(n) ? n.toLocaleString('en-GB') : '–';
-  }
-  function hhmm(d) {
-    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
-  }
-
-
-  /* --------------------------------------------------
-     4. TONIGHT ON CARTOFIA FEED (built with textContent — API
-     strings are never parsed as HTML)
-  -------------------------------------------------- */
-
-  var feedList = document.querySelector('.feed-list');
-  var feedUpdated = document.querySelector('[data-feed-updated]');
-
-  function loadFeed() {
-    if (!feedList) return;
-    getJSON('/api/homepage/feed').then(function (data) {
-      var items = data && Array.isArray(data.items) && data.items.length ? data.items : null;
-      if (!items) return; // keep whatever is showing
-      var frag = document.createDocumentFragment();
-      items.forEach(function (item) {
-        var li = el('li');
-        if (item.icon) {
-          var icon = el('span', 'feed-icon', String(item.icon));
-          icon.setAttribute('aria-hidden', 'true');
-          li.appendChild(icon);
-        }
-        li.appendChild(el('span', 'feed-text', String(item.text || '')));
-        frag.appendChild(li);
-      });
-      feedList.textContent = '';
-      feedList.appendChild(frag);
-      if (feedUpdated) feedUpdated.textContent = ' · refreshed ' + hhmm(new Date());
-    });
-  }
-  window.cartofiaSite.whenNear(feedList, () => {
-    loadFeed();
-    setInterval(() => { if (!document.hidden) loadFeed(); }, 60000);
-  });
-
-
-  /* --------------------------------------------------
-     5. ONLINE COUNTERS
-  -------------------------------------------------- */
-
-  var arcadeStat = document.querySelector('[data-door-arcade]');
-  var arcadeDefault = arcadeStat ? arcadeStat.textContent : '';
-
-  function updateOnline() {
-    getJSON('/api/online').then(function (data) {
-      var node = document.getElementById('online-count');
-      if (node && data && data.count != null) node.textContent = fmtNum(data.count);
-    });
-    getJSON('/api/online/games').then(function (data) {
-      var games = (data && data.games) || {};
-      var total = 0;
-      Object.keys(games).forEach(function (k) { total += Number(games[k]) || 0; });
-      var node = document.getElementById('ingame-count');
-      if (node && data) node.textContent = fmtNum(total);
-      if (arcadeStat) {
-        arcadeStat.textContent = total > 0
-          ? (total === 1 ? '1 player' : fmtNum(total) + ' players') + ' in a game now'
-          : arcadeDefault;
-        arcadeStat.classList.toggle('is-hot', total > 0);
-      }
-    });
-  }
-  updateOnline();
-  setInterval(() => { if (!document.hidden) updateOnline(); }, 30000);
-
-
-  /* --------------------------------------------------
-     6. MINECRAFT STATUS (public, cached server-side)
-  -------------------------------------------------- */
-
-  function updateMinecraft() {
-    getJSON('/api/minecraft/info').then(function (data) {
-      var running = data ? data.running : null;
-      var state = running === true ? 'awake' : running === false ? 'asleep' : 'unknown';
-      var short = { awake: 'Awake', asleep: 'Asleep', unknown: '—' }[state];
-      var long = {
-        awake: 'Server awake' + (data && data.version ? ' · ' + data.version : ''),
-        asleep: 'Asleep · wakes on demand',
-        unknown: 'Status unavailable'
-      }[state];
-
-      var counter = document.getElementById('mc-state');
-      if (counter) {
-        counter.textContent = short;
-        counter.dataset.state = state;
-        counter.title = long;
-      }
-      var door = document.querySelector('[data-door-mc]');
-      if (door && state !== 'unknown') {
-        door.textContent = long;
-        door.classList.toggle('is-hot', state === 'awake');
-      }
-      var dot = document.querySelector('[data-mc-dot]');
-      if (dot) dot.dataset.state = state;
-      var label = document.querySelector('[data-mc-label]');
-      if (label) label.textContent = state === 'unknown' ? 'Unavailable' : short;
-    });
-  }
-  updateMinecraft();
-  setInterval(() => { if (!document.hidden) updateMinecraft(); }, 60000);
-
-
-  /* --------------------------------------------------
-     7. LATEST FORUM THREAD (adds a real link to the Forum door)
-  -------------------------------------------------- */
-
-  window.cartofiaSite.whenNear(document.querySelector('[data-door-forum]'), () =>
-    getJSON('/api/forum/threads?limit=1').then(function (data) {
-      var t = data && Array.isArray(data.threads) ? data.threads[0] : null;
-      var slot = document.querySelector('[data-door-forum]');
-      if (!t || !slot || !t.title) return;
-      slot.textContent = '';
-      slot.appendChild(document.createTextNode('Latest: '));
-      var a = el('a', 'hm-door-thread', String(t.title));
-      a.href = '/forum/thread/?id=' + encodeURIComponent(t.id);
-      slot.appendChild(a);
-    }));
-
-
-  /* --------------------------------------------------
-     8. GUEST / SIGNED-IN GREETING
-  -------------------------------------------------- */
-
-  window.cartofiaSite.identity.then(function (me) {
-    var signedIn = !!(me && me.authenticated && me.user);
-    var guest = document.querySelector('[data-hello-guest]');
-    var member = document.querySelector('[data-hello-member]');
-    if (signedIn && member) {
-      var name = member.querySelector('[data-hello-name]');
-      if (name) name.textContent = me.user.username || 'friend';
-      member.hidden = false;
-    } else if (!signedIn && guest && me && !authHeaders().Authorization) {
-      // (legacy token sessions aren't visible to /api/auth/me — say nothing then)
-      guest.hidden = false;
-    }
-  });
-
+    blink();
+  }, 2200 + Math.random() * 2400);
 })();
+const later = () => (window.requestIdleCallback || setTimeout)(() => islands.forEach(fill));
+if (document.readyState === 'complete') later(); else addEventListener('load', later, {once:true});
+sleepers();
+player(innerWidth < 1024 ? 1 : 2);
+
+/* ---------- counters ---------- */
+function counter(name, text, on) {
+  const box = $(`.cnt [data-n="${name}"]`);
+  $('dd', box).textContent = text;
+  box.className = text === '–' ? 'q' : on ? '' : 'z';
+}
+const online = n => counter('online', n.toLocaleString('en-GB'), true);
+if (window.cartofiaShell?.online) online(window.cartofiaShell.online);
+document.addEventListener('cartofia:online', event => online(event.detail.count));
+
+/* ---------- games on now, filled up with the featured games that have no card above ---------- */
+let games = null, featured = ['ludo', 'snake', 'bomber-raid', 'chess', 'zuma', 'brick-blitz'];
+function tables() {
+  const live = Object.entries(games || {}).filter(([slug, n]) => NAMES[slug] && n > 0).sort((a, b) => b[1] - a[1]);
+  const rows = live.slice(0, 2).map(([slug, n]) => [slug, n + ' playing now']);
+  for (const slug of [...featured.slice(4), ...featured]) {
+    if (rows.length < 2 && !rows.some(row => row[0] === slug)) rows.push([slug, games ? 'Nobody on right now' : 'Ready when you are']);
+  }
+  $('[data-tables]').replaceChildren(...rows.map(([slug, note]) => {
+    const row = el('li'), box = el('div', 'cov'), img = el('img'), text = el('span'), link = el('a', 'btn s', 'Play');
+    img.src = cover(slug);
+    img.alt = '';
+    img.width = 320; img.height = 200; img.loading = 'lazy';
+    box.append(img);
+    text.append(el('b', '', NAMES[slug]), el('small', '', note));
+    link.href = '/arcade/' + slug + '/';
+    link.setAttribute('aria-label', 'Play ' + NAMES[slug]);
+    row.append(box, text, link);
+    return row;
+  }));
+}
+tables();
+every(30000, async () => {
+  const data = await json('/api/online/games');
+  games = data?.games || null;
+  const total = Object.entries(games || {}).reduce((sum, [slug, n]) => sum + (NAMES[slug] ? Number(n) || 0 : 0), 0);
+  counter('playing', games ? String(total) : '–', total > 0);
+  tables();
+});
+document.addEventListener('cartofia:display', event => { // chosen in the admin dashboard
+  const list = (event.detail.featured || []).map(game => game.slug).filter(slug => NAMES[slug]);
+  if (list.length !== 6 || list.join() === ['ludo', 'chess', 'snake', 'bomber-raid', 'zuma', 'brick-blitz'].join()) return;
+  featured = list;
+  $$('[data-carts] .ct').forEach((cart, i) => {
+    cart.href = '/arcade/' + list[i] + '/';
+    cart.setAttribute('aria-label', NAMES[list[i]]);
+    const card = el('span', 'gcard'), img = el('img');
+    img.src = cover(list[i]);
+    img.alt = '';
+    card.append(img);
+    cart.replaceChildren(card);
+  });
+  tables();
+});
+
+/* ---------- Minecraft ---------- */
+every(60000, async () => {
+  const info = await json('/api/minecraft/info');
+  const awake = info?.running === true, known = awake || info?.running === false;
+  const people = awake && Number.isInteger(info.players?.online) ? info.players.online : null;
+  const text = awake ? people === null ? 'Awake' : people ? people + ' online' : 'Awake, nobody on' : 'Asleep';
+  counter('minecraft', known ? awake ? 'Awake' : 'Asleep' : '–', awake);
+  for (const line of $$('[data-mc-tag], [data-mc-line]')) {
+    line.hidden = !known;
+    $('.dot', line).style.setProperty('--c', awake ? 'var(--mint)' : 'var(--lemon)');
+    $('span', line).textContent = 'Main world: ' + text.toLowerCase();
+  }
+  const version = $('[data-mc-version]');
+  version.hidden = !info?.version;
+  $('b', version).textContent = info?.version || '';
+});
+
+/* ---------- feed and forum ---------- */
+const ICONS = {'🎮':'crown', '👤':'sprout', '🌙':'wedge'};
+let threads = null, feed = null, member = null;
+const threadLink = thread => '/forum/thread/?id=' + encodeURIComponent(thread.id);
+const author = thread => thread.author?.display_name || thread.author?.username || 'Someone';
+function board() {
+  const rows = [];
+  const latest = threads?.[0];
+  // Everybody sees the plain items. Anything else is news from a members' section.
+  const items = (feed || []).filter(item => ICONS[item.icon] || member?.user?.can_view_archive === true);
+  const quiet = items.length === 1 && items[0].icon === '🌙';
+  for (const item of items.slice(0, latest ? 2 : 3)) {
+    const row = el('li'), text = el('div');
+    text.append(el('span', '', quiet ? 'Quiet night. Be the first to play something.' : String(item.text || '')));
+    row.append(figure(ICONS[item.icon] || 'sack'), text);
+    rows.push(row);
+  }
+  if (latest) {
+    const row = el('li'), text = el('div'), link = el('a'), line = el('span', '', `${author(latest)} in the forum: ${latest.title}`);
+    link.href = threadLink(latest);
+    link.append(line);
+    text.append(link, el('small', '', ago(latest.created_at)));
+    row.append(figure('fries'), text);
+    rows.push(row);
+  }
+  if (!rows.length) {
+    const row = el('li');
+    row.append(figure('wedge'), el('div', '', feed ? 'Quiet night. Be the first to play something.' : "The live board can't be reached right now."));
+    rows.push(row);
+  }
+  $('[data-feed]').replaceChildren(...rows);
+}
+function forum() {
+  const list = threads || [];
+  const line = $('[data-forum-line]');
+  const fresh = list.filter(thread => Date.now() - Date.parse(thread.last_post_at) < 86400000).length;
+  line.hidden = !threads;
+  $('.dot', line).style.setProperty('--c', fresh ? 'var(--mint)' : 'var(--lemon)');
+  $('span', line).textContent = fresh ? 'New posts today' : list.length ? 'Nothing new today' : 'No threads yet';
+  $('[data-threads]').replaceChildren(...list.slice(0, 2).map((thread, i) => {
+    const row = el('li', i % 2 ? 'r' : ''), link = el('a');
+    link.href = threadLink(thread);
+    const replies = Number(thread.reply_count) || 0;
+    link.append(el('span', '', String(thread.title)), el('small', '', `${author(thread)}, ${replies === 1 ? '1 reply' : replies + ' replies'}`));
+    row.append(figure(i % 2 ? 'fries' : 'sprout'), link);
+    return row;
+  }));
+  const island = $('.dio[data-d="forum"]');
+  $$('.bb', island).forEach(node => node.remove());
+  [[27, 33.5], [67, 42.5], [40, 57.5]].forEach(([x, y], i) => {
+    if (!list[i]) return;
+    const bubble = el('span', 'bb lit');
+    bubble.style.cssText = `left:${x}%;top:${y}%;--i:${i}`;
+    bubble.append(el('b', '', String(list[i].title)));
+    island.append(bubble);
+  });
+}
+async function news() {
+  const [items, posts] = await Promise.all([json('/api/homepage/feed'), json('/api/forum/threads?limit=5')]);
+  feed = Array.isArray(items?.items) ? items.items : null;
+  threads = Array.isArray(posts?.threads) ? posts.threads.filter(thread => thread?.title).sort((a, b) => Date.parse(b.last_post_at) - Date.parse(a.last_post_at)) : null;
+  board();
+  forum();
+}
+every(60000, news);
+
+/* ---------- who is looking ---------- */
+window.cartofiaSite.identity.then(me => {
+  if (!me?.authenticated || !me.user) return;
+  member = me;
+  $('[data-you]').href = '/account/profile/';
+  $('[data-you-go]').textContent = 'Go in';
+  $('[data-you-text]').hidden = true;
+  $('[data-hello-name]').textContent = me.user.display_name || me.user.username || 'you';
+  $('[data-hello-member]').hidden = false;
+  if (feed) board();
+});

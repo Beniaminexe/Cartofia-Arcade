@@ -1,390 +1,91 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <script src="/assets/site.js?v=14"></script>
-  <title>Cartofia Arcade — All Games</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="icon" href="/favicon.ico?v=1" sizes="16x16 32x32 48x48" />
-  <link rel="apple-touch-icon" href="/assets/icons/icon-192.png" />
-  <link rel="manifest" href="/manifest.webmanifest" />
-  <meta name="description" content="Free browser games on Cartofia: Ludo, Chess, Snake, Brick Blitz, Bomber Raid and more. No downloads, desktop and mobile." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Unbounded:wght@500;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/assets/site.css?v=8" />
-  <link rel="stylesheet" href="/assets/notifications.css?v=7">
-  <link rel="stylesheet" href="/arcade/arcade-v2.css?v=3" />
-  <meta name="theme-color" content="#0d0a1c">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Cartofia">
+<meta charset="utf-8">
+<script src="/assets/site.js?v=17"></script>
+<title>Arcade · Cartofia</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="/assets/icons/icon-192-2919c5c0.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="description" content="Fifteen browser games, on your own or with friends: Ludo, Cartopoly, Spud Rummy, Chess, Mahjong Solitaire and more. Nothing to install.">
+<meta name="theme-color" content="#0d0a1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cartofia">
+<link rel="stylesheet" href="/assets/site.css?v=9">
+<link rel="stylesheet" href="/assets/notifications.css?v=7">
+<link rel="stylesheet" href="/assets/pages.css?v=1">
+<link rel="stylesheet" href="/arcade/arcade-v3.css?v=1">
+<!-- shell:head -->
+<link rel="preload" href="/assets/fonts/outfit-latin-6c18d579.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/unbounded-latin-22f9b928.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/shell.css?v=1">
+<script src="/assets/shell.js?v=1"></script>
+<!-- /shell:head -->
 </head>
-<body class="ax">
-
-  <header class="nav" id="nav">
-    <a class="nav-brand" href="/">
-      <svg viewBox="0 0 24 24" fill="none" width="22" height="22" aria-hidden="true">
-        <rect x="3"  y="3"  width="7" height="7" rx="1.5" fill="currentColor" opacity="0.55"/>
-        <rect x="14" y="3"  width="7" height="7" rx="1.5" fill="currentColor"/>
-        <rect x="3"  y="14" width="7" height="7" rx="1.5" fill="currentColor"/>
-        <rect x="14" y="14" width="7" height="7" rx="1.5" fill="currentColor" opacity="0.55"/>
-      </svg>
-      Cartofia
-    </a>
-
-    <nav class="nav-links" aria-label="Primary">
-      <a href="/">Home</a>
-      <a href="/arcade/" class="active" aria-current="page">Arcade</a>
-      <a href="/minecraft/">Minecraft</a>
-      <a href="/forum/">Forum</a>
-      <a href="/#tab-messages" class="has-soon">Messages<span class="nav-soon-pill">soon</span></a>
-    </nav>
-
-    <div class="nav-right">
-      <div class="account-menu" data-account-menu>
-        <button class="nav-avatar" type="button" aria-haspopup="menu" aria-expanded="false" data-account-toggle>CA</button>
-        <div class="account-dropdown hidden" data-account-dropdown role="menu">
-          <a class="account-item" href="/account/" role="menuitem">Open Account</a>
-        </div>
+<body class="pg arcade">
+<!-- shell:top -->
+<a class="shell-skip" href="#main">Skip to content</a>
+<header class="nav" id="nav" data-shell="site">
+  <a class="nav-brand" href="/" aria-label="Cartofia, home"><span class="shell-logo"><img src="/assets/logo/word-6dd3a422.svg" alt="" width="128" height="46"><i></i></span></a>
+  <nav class="nav-links" aria-label="Primary">
+    <a href="/">Home</a>
+    <a href="/arcade/" class="active" aria-current="page">Arcade</a>
+    <a href="/minecraft/">Minecraft</a>
+    <a href="/forum/">Forum</a>
+  </nav>
+  <div class="nav-right">
+    <div class="account-menu" data-account-menu>
+      <a class="nav-signin" href="/account/#login">Sign in</a>
+      <button class="nav-avatar" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Account" data-account-toggle>CA</button>
+      <div class="account-dropdown hidden" data-account-dropdown role="menu">
+        <a class="account-item" href="/account/" role="menuitem">Open Account</a>
       </div>
     </div>
-  </header>
-
-  <main id="main">
-
-    <!-- HERO -->
-    <section class="ax-hero" aria-labelledby="ax-title">
-      <div class="ax-hero-copy">
-        <p class="ax-kicker"><span class="ax-bulbs" aria-hidden="true"><i></i><i></i><i></i></span>Cartofia Arcade</p>
-        <h1 class="ax-title" id="ax-title">Insert coin.<br><span>Pick a game.</span></h1>
-        <p class="ax-lead">15 browser games, zero installs. Play solo, challenge friends online, and climb the leaderboards — on desktop or phone.</p>
-        <div class="ax-actions">
-          <a class="ax-btn ax-btn-primary" href="#games">Browse games</a>
-          <a class="ax-btn ax-btn-ghost" href="/arcade/ludo/">Play Ludo online</a>
-        </div>
-        <p class="ax-pulse" data-total-live><span class="ax-live-dot" aria-hidden="true"></span><span data-total-live-text>Checking who's playing…</span></p>
-      </div>
-      <div class="ax-hero-art" aria-hidden="true">
-        <img class="ax-stack ax-stack-1" src="/assets/games/chess.svg" alt="" width="320" height="200" />
-        <img class="ax-stack ax-stack-2" src="/assets/games/ludo.svg" alt="" width="320" height="200" />
-        <img class="ax-stack ax-stack-3" src="/assets/games/cartofia.svg" alt="" width="320" height="200" />
-      </div>
-    </section>
-
-    <!-- RECENT (signed-in) / sign-in nudge (guest) — filled by arcade-v2.js -->
-    <section class="ax-recent" id="recent" aria-labelledby="ax-recent-title" hidden>
-      <div class="ax-recent-head">
-        <h2 class="ax-h2" id="ax-recent-title">Jump back in</h2>
-        <a class="ax-link" href="/account/profile/">Your stats →</a>
-      </div>
-      <ul class="ax-recent-list" data-recent-list></ul>
-    </section>
-    <aside class="ax-nudge" id="nudge" hidden>
-      <p><strong>Playing as a guest.</strong> Sign in to save scores, earn achievements and show up on the leaderboards.</p>
-      <a class="ax-btn ax-btn-small" href="/account/#login">Sign in</a>
-    </aside>
-
-    <!-- GAMES -->
-    <section class="ax-games" id="games" aria-labelledby="ax-games-title">
-      <div class="ax-games-head">
-        <div>
-          <p class="ax-eyebrow">The lineup</p>
-          <h2 class="ax-h2" id="ax-games-title">All games</h2>
-        </div>
-        <div class="ax-games-controls">
-          <input class="input ax-search" type="search" aria-label="Search games" placeholder="Search games" aria-controls="gamesGrid" />
-          <div class="ax-filters" role="group" aria-label="Filter games">
-            <button class="ax-filter" type="button" aria-pressed="true" data-filter="all">All <span>15</span></button>
-            <button class="ax-filter" type="button" aria-pressed="false" data-filter="single">Single player <span>9</span></button>
-            <button class="ax-filter" type="button" aria-pressed="false" data-filter="multiplayer">Multiplayer <span>6</span></button>
-          </div>
-        </div>
-      </div>
-      <p class="ax-sr" aria-live="polite" data-filter-status></p>
-
-      <div class="ax-grid" id="gamesGrid">
-      <article class="ax-card" data-mode="multiplayer" data-slug="cartopoly" style="--g:#67dbca">
-        <div class="ax-cover">
-          <img src="/assets/games/cartopoly.webp?v=20261204b" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          <span class="ax-badge"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="currentColor"/><circle cx="17" cy="9" r="2.6" fill="currentColor" opacity=".7"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z" fill="currentColor"/><path d="M14.5 13.8c.8-.3 1.6-.4 2.5-.4 2.7 0 4.8 1.8 4.8 4.6h-5.5" fill="currentColor" opacity=".7"/></svg><span>Multiplayer</span></span>
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <div class="ax-card-heading">
-            <h3 class="ax-name"><a class="ax-card-link" href="/arcade/cartopoly/">Cartopoly</a></h3>
-            <span class="ax-beta">New · Beta</span>
-          </div>
-          <p class="ax-desc">Property trading in Tofi's potato world. 2-6 players, bots welcome.</p>
-          <ul class="ax-tags" aria-label="Details"><li>2–6 players + bots</li><li>Touch + Mouse</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="multiplayer" data-slug="rummy" style="--g:#c8262d">
-        <div class="ax-cover">
-          <img src="/assets/games/rummy.svg?v=20261216" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          <span class="ax-badge"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="currentColor"/><circle cx="17" cy="9" r="2.6" fill="currentColor" opacity=".7"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z" fill="currentColor"/><path d="M14.5 13.8c.8-.3 1.6-.4 2.5-.4 2.7 0 4.8 1.8 4.8 4.6h-5.5" fill="currentColor" opacity=".7"/></svg><span>Multiplayer</span></span>
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <div class="ax-card-heading">
-            <h3 class="ax-name"><a class="ax-card-link" href="/arcade/rummy/">Spud Rummy</a></h3>
-            <span class="ax-beta">New · Beta</span>
-          </div>
-          <p class="ax-desc">Romanian tile rummy with Tofi. Open at 45, lay down, close first. 2-6 players, bots welcome.</p>
-          <ul class="ax-tags" aria-label="Details"><li>2–6 players + bots</li><li>Touch + Mouse</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="single" data-slug="pip-dash" style="--g:#c3ee45">
-        <div class="ax-cover">
-          <img src="/assets/games/pip-dash.svg?v=20261222a" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <div class="ax-card-heading">
-            <h3 class="ax-name"><a class="ax-card-link" href="/arcade/pip-dash/">Pip Dash</a></h3>
-            <span class="ax-beta">New</span>
-          </div>
-          <p class="ax-desc">One button, three hearts. Run from the potato field to the kitchen and grab every crumb.</p>
-          <ul class="ax-tags" aria-label="Details"><li>Single player</li><li>Touch + Keyboard</li><li>Endless runner</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="single" data-slug="mahjong" style="--g:#4fc69b">
-        <div class="ax-cover">
-          <img src="/assets/games/mahjong.svg?v=20261204" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <div class="ax-card-heading">
-            <h3 class="ax-name"><a class="ax-card-link" href="/arcade/mahjong/">Mahjong Solitaire</a></h3>
-            <span class="ax-beta">New</span>
-          </div>
-          <p class="ax-desc">Match pairs of spud tiles across 1,000 relaxing levels. Saves to your account.</p>
-          <ul class="ax-tags" aria-label="Details"><li>Single player</li><li>Touch + Mouse</li><li>1,000 levels</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="single" data-slug="cartofia" style="--g:#7cc8ff">
-        <div class="ax-cover">
-          <img src="/assets/games/cartofia.svg" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <h3 class="ax-name"><a class="ax-card-link" href="/arcade/cartofia/">Cartofia</a></h3>
-          <p class="ax-desc">The flagship potato platformer — built in Python, playable in your browser.</p>
-          <ul class="ax-tags" aria-label="Details"><li>Single player</li><li>Keyboard</li><li>WebAssembly</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="multiplayer" data-slug="ludo" style="--g:#ffb54a">
-        <div class="ax-cover">
-          <img src="/assets/games/ludo.svg" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          <span class="ax-badge"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="currentColor"/><circle cx="17" cy="9" r="2.6" fill="currentColor" opacity=".7"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z" fill="currentColor"/><path d="M14.5 13.8c.8-.3 1.6-.4 2.5-.4 2.7 0 4.8 1.8 4.8 4.6h-5.5" fill="currentColor" opacity=".7"/></svg><span>Multiplayer</span></span>
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <h3 class="ax-name"><a class="ax-card-link" href="/arcade/ludo/">Ludo</a></h3>
-          <p class="ax-desc">Race four tokens home. Capture rivals, grab power-ups, play bots or friends.</p>
-          <ul class="ax-tags" aria-label="Details"><li>2–4 players + bots</li><li>Touch + Mouse</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="single" data-slug="snake" style="--g:#8bd94a">
-        <div class="ax-cover">
-          <img src="/assets/games/snake.svg" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <h3 class="ax-name"><a class="ax-card-link" href="/arcade/snake/">Snake Classic</a></h3>
-          <p class="ax-desc">The classic snake game. Eat, grow, chase your high score.</p>
-          <ul class="ax-tags" aria-label="Details"><li>Single player</li><li>Touch + Keyboard</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="multiplayer" data-slug="chess" style="--g:#b08cff">
-        <div class="ax-cover">
-          <img src="/assets/games/chess.svg" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          <span class="ax-badge"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="currentColor"/><circle cx="17" cy="9" r="2.6" fill="currentColor" opacity=".7"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z" fill="currentColor"/><path d="M14.5 13.8c.8-.3 1.6-.4 2.5-.4 2.7 0 4.8 1.8 4.8 4.6h-5.5" fill="currentColor" opacity=".7"/></svg><span>Multiplayer</span></span>
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <h3 class="ax-name"><a class="ax-card-link" href="/arcade/chess/">Chess</a></h3>
-          <p class="ax-desc">Play a friend on the same screen, online, or challenge the bot.</p>
-          <ul class="ax-tags" aria-label="Details"><li>Multiplayer + AI</li><li>Mouse + Touch</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="single" data-slug="brick-blitz" style="--g:#ff52a2">
-        <div class="ax-cover">
-          <img src="/assets/games/brick-blitz.svg" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <h3 class="ax-name"><a class="ax-card-link" href="/arcade/brick-blitz/">Brick Blitz</a></h3>
-          <p class="ax-desc">Smash bricks, rack up lives, climb through levels.</p>
-          <ul class="ax-tags" aria-label="Details"><li>Single player</li><li>Touch + Keyboard</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="multiplayer" data-slug="bomber-raid" style="--g:#ff8c3a">
-        <div class="ax-cover">
-          <img src="/assets/games/bomber-raid.svg" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          <span class="ax-badge"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="currentColor"/><circle cx="17" cy="9" r="2.6" fill="currentColor" opacity=".7"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z" fill="currentColor"/><path d="M14.5 13.8c.8-.3 1.6-.4 2.5-.4 2.7 0 4.8 1.8 4.8 4.6h-5.5" fill="currentColor" opacity=".7"/></svg><span>Multiplayer</span></span>
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <h3 class="ax-name"><a class="ax-card-link" href="/arcade/bomber-raid/">Bomber Raid</a></h3>
-          <p class="ax-desc">Drop bombs and grab power-ups. Team up against bots, or battle to be the last one standing.</p>
-          <ul class="ax-tags" aria-label="Details"><li>1-4 players</li><li>Touch + Keyboard</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="single" data-slug="minesweeper" style="--g:#9fb4d8">
-        <div class="ax-cover">
-          <img src="/assets/games/minesweeper.svg" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <h3 class="ax-name"><a class="ax-card-link" href="/arcade/minesweeper/">Minesweeper Classic</a></h3>
-          <p class="ax-desc">The original logic puzzle. Beginner to expert.</p>
-          <ul class="ax-tags" aria-label="Details"><li>Single player</li><li>Mouse + Touch</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="multiplayer" data-slug="blackjack" style="--g:#2fc184">
-        <div class="ax-cover">
-          <img src="/assets/games/blackjack.svg" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          <span class="ax-badge"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="9" cy="8" r="3.2" fill="currentColor"/><circle cx="17" cy="9" r="2.6" fill="currentColor" opacity=".7"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5z" fill="currentColor"/><path d="M14.5 13.8c.8-.3 1.6-.4 2.5-.4 2.7 0 4.8 1.8 4.8 4.6h-5.5" fill="currentColor" opacity=".7"/></svg><span>Multiplayer</span></span>
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <h3 class="ax-name"><a class="ax-card-link" href="/arcade/blackjack/">Blackjack Rooms</a></h3>
-          <p class="ax-desc">Join a table, play hands, try not to bust.</p>
-          <ul class="ax-tags" aria-label="Details"><li>Online multiplayer</li><li>Touch + Mouse</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="single" data-slug="maze-chase" style="--g:#8c84ff">
-        <div class="ax-cover">
-          <img src="/assets/games/maze-chase.svg" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <h3 class="ax-name"><a class="ax-card-link" href="/arcade/maze-chase/">Maze Chase</a></h3>
-          <p class="ax-desc">Eat pellets, dodge the slimes, flip the chase with power orbs.</p>
-          <ul class="ax-tags" aria-label="Details"><li>Single player</li><li>Touch + Keyboard</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="single" data-slug="word-puzzle" style="--g:#f2c94c">
-        <div class="ax-cover">
-          <img src="/assets/games/word-puzzle.svg" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <h3 class="ax-name"><a class="ax-card-link" href="/arcade/word-puzzle/">Word Puzzle</a></h3>
-          <p class="ax-desc">Six attempts. One word. Keep your streak alive.</p>
-          <ul class="ax-tags" aria-label="Details"><li>Single player</li><li>Keyboard + Touch</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <article class="ax-card" data-mode="single" data-slug="zuma" style="--g:#2cc6b4">
-        <div class="ax-cover">
-          <img src="/assets/games/zuma.svg" alt="" width="320" height="200" loading="lazy" decoding="async" />
-          
-          <span class="ax-live" data-live hidden><span class="ax-live-dot" aria-hidden="true"></span><span data-live-text></span></span>
-        </div>
-        <div class="ax-body">
-          <h3 class="ax-name"><a class="ax-card-link" href="/arcade/zuma/">Zuma Temple</a></h3>
-          <p class="ax-desc">Match marbles, chain combos, clear all 12 temples.</p>
-          <ul class="ax-tags" aria-label="Details"><li>Single player</li><li>Mouse + Touch</li></ul>
-        </div>
-        <div class="ax-foot">
-          <div class="ax-top" data-top></div>
-          <span class="ax-play" aria-hidden="true">Play<svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </div>
-      </article>
-      <p class="ax-empty-grid" hidden>No games match.</p>
-      </div>
-    </section>
-
-    <!-- CTA -->
-    <section class="ax-cta" aria-labelledby="ax-cta-title">
-      <div>
-        <h2 class="ax-h2" id="ax-cta-title">Got a game idea?</h2>
-        <p>Cartofia is open source. Suggest a game, report a bug, or build one yourself.</p>
-      </div>
-      <div class="ax-actions">
-        <a class="ax-btn ax-btn-primary" href="https://discord.gg/2uPuU3zyWW" target="_blank" rel="noopener noreferrer">Join Discord</a>
-        <a class="ax-btn ax-btn-ghost" href="https://github.com/Beniaminexe/Cartofia-Arcade" target="_blank" rel="noopener noreferrer">View on GitHub</a>
-      </div>
-    </section>
-  </main>
-
-  <footer class="site-footer">
-    <span class="footer-copy">© 2026 Cartofia. Built on a homelab.</span>
-    <nav class="footer-links" aria-label="Footer">
-      <a href="/arcade/">Arcade</a>
-      <a href="/minecraft/">Minecraft</a>
-      <a href="/forum/">Forum</a>
-      <a href="/account/">Account</a>
-      <a href="https://discord.gg/2uPuU3zyWW" target="_blank" rel="noopener noreferrer">Discord</a>
-      <a href="https://github.com/Beniaminexe" target="_blank" rel="noreferrer">GitHub</a>
-    </nav>
-  </footer>
-
-  <script src="/assets/theme.js?v=4"></script>
-  <script src="/assets/notifications.js?v=5" defer></script>
-  <script src="/arcade/arcade-v2.js?v=4" defer></script>
+  </div>
+</header>
+<!-- /shell:top -->
+<main class="arc" id="main" tabindex="-1"><h1 class="vh">Arcade</h1>
+<div class="finder" role="search"><label><span class="vh">Find a game</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.500 16.500 21 21"/></svg><input type="search" placeholder="Find a game" autocomplete="off" enterkeyhint="search" aria-controls="games"></label><button class="pk" type="button"><span>Pick for me</span><span class="hold" aria-hidden="true"><span class="cube"><i><b style="grid-area:2/2"></b></i><i><b style="grid-area:1/1"></b><b style="grid-area:1/3"></b><b style="grid-area:2/1"></b><b style="grid-area:2/3"></b><b style="grid-area:3/1"></b><b style="grid-area:3/3"></b></i><i><b style="grid-area:1/1"></b><b style="grid-area:2/2"></b><b style="grid-area:3/3"></b></i><i><b style="grid-area:1/1"></b><b style="grid-area:1/3"></b><b style="grid-area:3/1"></b><b style="grid-area:3/3"></b></i><i><b style="grid-area:1/1"></b><b style="grid-area:1/3"></b><b style="grid-area:2/2"></b><b style="grid-area:3/1"></b><b style="grid-area:3/3"></b></i><i><b style="grid-area:1/1"></b><b style="grid-area:3/3"></b></i></span></span></button></div>
+<p class="vh" role="status" data-found></p>
+<section class="back" id="recent" aria-labelledby="rc" hidden><h2 id="rc">Jump back in</h2><ul data-recent-list></ul></section>
+<div class="wall" id="games">
+<div class="gh" style="--b:#ff7a5c;--a:1/1"><h2>Play together</h2><p data-together>Grab a friend</p></div>
+<a class="tl big" data-id="cartopoly" data-who="2 to 6 players" data-find="multiplayer online friends board property trading bots" style="--a:1/2/3/4" href="/arcade/cartopoly/"><span class="gcard"><img src="/assets/games/live/cartopoly-3ae82917.webp" alt="" width="320" height="200" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Cartopoly<small>2 to 6 players</small></b></a>
+<a class="tl" data-id="ludo" data-who="2 to 4 players" data-find="multiplayer online friends board dice bots" style="--a:1/4/3/6" href="/arcade/ludo/"><span class="gcard"><img src="/assets/games/live/ludo-3960eb06.svg" alt="" width="320" height="200" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Ludo</b></a>
+<a class="tl" data-id="rummy" data-who="2 to 6 players" data-find="multiplayer online friends tiles remi etalat cards bots" style="--a:3/2" href="/arcade/rummy/"><span class="gcard"><img src="/assets/games/live/rummy-f9c3a87a.svg" alt="" width="320" height="200" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Spud Rummy</b></a>
+<a class="tl tall" data-id="blackjack" data-who="Online table" data-find="multiplayer online friends cards 21" style="--a:2/1/4/2" href="/arcade/blackjack/"><span class="gcard"><img src="/assets/games/live/blackjack-55d66678.svg" alt="" width="320" height="200" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Blackjack Rooms</b></a>
+<a class="tl" data-id="chess" data-who="1 or 2 players" data-find="multiplayer online friends board bot" style="--a:1/6" href="/arcade/chess/"><span class="gcard"><img src="/assets/games/live/chess-b1d9f2db.svg" alt="" width="320" height="200" loading="lazy" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Chess</b></a>
+<a class="tl" data-id="bomber-raid" data-who="1 to 4 players" data-find="multiplayer online friends bomberman bombs bots" style="--a:2/6" href="/arcade/bomber-raid/"><span class="gcard"><img src="/assets/games/live/bomber-raid-19c3a463.svg" alt="" width="320" height="200" loading="lazy" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Bomber Raid</b></a>
+<div class="gh" style="--b:#3ee6a6;--a:3/3"><h2>Quick go</h2><p>Two minutes, tops</p></div>
+<a class="tl tall" data-id="pip-dash" data-who="1 player" data-find="single player quick runner jump" style="--a:3/4/5/5" href="/arcade/pip-dash/"><span class="gcard"><img src="/assets/games/live/pip-dash-4c655406.svg" alt="" width="320" height="200" loading="lazy" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Pip Dash</b></a>
+<a class="tl" data-id="snake" data-who="1 player" data-find="single player quick apple" style="--a:3/5" href="/arcade/snake/"><span class="gcard"><img src="/assets/games/live/snake-b05839d1.svg" alt="" width="320" height="200" loading="lazy" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Snake Classic</b></a>
+<a class="tl" data-id="brick-blitz" data-who="1 player" data-find="single player quick breakout ball" style="--a:3/6" href="/arcade/brick-blitz/"><span class="gcard"><img src="/assets/games/live/brick-blitz-f493ee9b.svg" alt="" width="320" height="200" loading="lazy" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Brick Blitz</b></a>
+<a class="tl" data-id="maze-chase" data-who="1 player" data-find="single player quick ghost pellets" style="--a:4/5" href="/arcade/maze-chase/"><span class="gcard"><img src="/assets/games/live/maze-chase-4e10a770.svg" alt="" width="320" height="200" loading="lazy" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Maze Chase</b></a>
+<a class="tl" data-id="cartofia" data-who="1 player, keyboard" data-find="single player quick platformer potato" style="--a:4/6" href="/arcade/cartofia/"><span class="gcard"><img src="/assets/games/live/cartofia-14f32b6e.svg" alt="" width="320" height="200" loading="lazy" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Cartofia</b></a>
+<div class="gh" style="--b:#ffd84a;--a:4/1"><h2>Take it slow</h2><p>Tea and no timer</p></div>
+<a class="tl big" data-id="mahjong" data-who="1 player, 1,000 levels" data-find="single player slow puzzle tiles match" style="--a:4/2/6/4" href="/arcade/mahjong/"><span class="gcard"><img src="/assets/games/live/mahjong-cb3718f6.svg" alt="" width="320" height="200" loading="lazy" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Mahjong Solitaire<small>1 player, 1,000 levels</small></b></a>
+<a class="tl" data-id="zuma" data-who="1 player" data-find="single player slow puzzle marbles match" style="--a:5/1" href="/arcade/zuma/"><span class="gcard"><img src="/assets/games/live/zuma-d1a200d2.svg" alt="" width="320" height="200" loading="lazy" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Zuma Temple</b></a>
+<a class="tl" data-id="minesweeper" data-who="1 player" data-find="single player slow puzzle mines logic" style="--a:5/4" href="/arcade/minesweeper/"><span class="gcard"><img src="/assets/games/live/minesweeper-4f3facbf.svg" alt="" width="320" height="200" loading="lazy" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Minesweeper Classic</b></a>
+<a class="tl" data-id="word-puzzle" data-who="1 player" data-find="single player slow puzzle wordle letters" style="--a:5/5" href="/arcade/word-puzzle/"><span class="gcard"><img src="/assets/games/live/word-puzzle-e2b2a0f2.svg" alt="" width="320" height="200" loading="lazy" decoding="async"></span><span class="lv" data-live hidden><i class="dot"></i><span></span></span><b>Word Puzzle</b></a>
+<a class="tl idea" style="--a:5/6" href="/forum/"><strong>Got a game idea?</strong><span>Tell the forum</span></a>
+</div>
+<section class="top" id="leaders" aria-labelledby="tp" hidden><h2 id="tp">Top players</h2><p id="nudge" hidden>You're playing as a guest. <a href="/account/#login">Sign in</a> to get on these lists.</p><ol data-leaders></ol></section>
+<footer class="foot"><span>Cartofia. Built on a homelab.</span><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="https://discord.gg/2uPuU3zyWW" target="_blank" rel="noopener noreferrer">Discord</a><a href="https://github.com/Beniaminexe/Cartofia-Arcade" target="_blank" rel="noopener noreferrer">GitHub</a></footer>
+</main>
+<!-- shell:bottom -->
+<div class="dock-space"></div>
+<nav class="dock" aria-label="Sections">
+  <a href="/arcade/" style="--g:#ff6b4a" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10a5 5 0 0 1 5 5v1a5 5 0 0 1-8.6 3.5L12 14l-1.4 1.5A5 5 0 0 1 2 12v-1a5 5 0 0 1 5-5z"/><path d="M6 11h4M8 9v4"/><circle cx="15.5" cy="10" r=".8" fill="currentColor"/><circle cx="17.5" cy="12.5" r=".8" fill="currentColor"/></svg>Arcade</a>
+  <a href="/minecraft/" style="--g:#3ee6a6"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z"/><path d="M3.5 7 12 11.5 20.5 7M12 11.5v10"/></svg>Minecraft</a>
+  <a href="/forum/" style="--g:#a996ff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h11a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H9l-4 3v-3H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M20 9a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2v3l-4-3h-5"/></svg>Forum</a>
+  <a href="/account/" style="--g:#ffd84a"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg>You</a>
+</nav>
+<a class="mapb" href="/"><img src="/assets/shell/map-6c9b3be5.webp" alt="" width="92" height="92"><span>Home</span></a>
+<!-- /shell:bottom -->
+<script src="/assets/theme.js?v=4"></script>
+<script src="/assets/notifications.js?v=5" defer></script>
+<script type="module" src="/arcade/arcade-v3.js?v=1"></script>
 </body>
 </html>

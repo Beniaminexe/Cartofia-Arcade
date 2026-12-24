@@ -1,0 +1,69 @@
+// Shared shell, on top of site.js: the logo's plant, the skip link and members' extra links.
+// Loads in <head> after site.js. How to use it: assets/SHELL.md
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const stages = ['quiet', 'few', 'busy'];
+  const key = 'cartofia:online';
+  let count = null;
+
+  // The count includes the person looking: 1 means nobody else is here.
+  const stageFor = n => n >= 5 ? 'busy' : n >= 2 ? 'few' : 'quiet';
+
+  function grow(stage) {
+    const was = root.dataset.plant || 'quiet';
+    if (was === stage) return;
+    root.dataset.plant = stage;
+    const plant = document.querySelector('.shell-logo i');
+    if (!plant?.animate || calm.matches || document.hidden) return;
+    const up = stages.indexOf(stage) > stages.indexOf(was);
+    plant.animate(up
+      ? [{transform:'scale(.3) rotate(-10deg)', opacity:0}, {opacity:1, offset:.25}, {transform:'scale(1.05) rotate(1.5deg)', offset:.7}, {transform:'none', opacity:1}]
+      : [{transform:'scale(1.15)', opacity:.4}, {transform:'none', opacity:1}], {duration: up ? 780 : 360, easing: 'cubic-bezier(.3,.6,.3,1)'});
+  }
+
+  // Start where the last page left off, so the plant does not regrow on every click.
+  try {
+    const last = JSON.parse(sessionStorage.getItem(key));
+    if (last && Date.now() - last.time < 300000 && last.count >= 1) root.dataset.plant = stageFor(count = last.count);
+  } catch (_) {}
+
+  async function readOnline() {
+    try {
+      const response = await fetch('/api/online');
+      if (!response.ok) return;
+      const n = Number((await response.json()).count);
+      if (!Number.isFinite(n)) return;
+      count = Math.max(1, Math.round(n));
+      try { sessionStorage.setItem(key, JSON.stringify({count, time: Date.now()})); } catch (_) {}
+      grow(stageFor(count));
+      document.dispatchEvent(new CustomEvent('cartofia:online', {detail: {count}}));
+    } catch (_) { /* Keep the plant as it is. */ }
+  }
+
+  function ready() {
+    const header = document.querySelector('header.nav[data-shell]');
+    if (!header) return;
+    setTimeout(readOnline, 300); // after this page's own heartbeat, so the count has you in it
+    if (header.dataset.shell === 'site') setInterval(() => { if (!document.hidden) readOnline(); }, 60000);
+
+    document.querySelector('.shell-skip')?.addEventListener('click', event => {
+      const main = [...document.querySelectorAll('main')].find(node => node.getClientRects().length);
+      if (!main) return;
+      event.preventDefault();
+      if (!main.hasAttribute('tabindex')) main.tabIndex = -1;
+      main.focus({preventScroll: true});
+      main.scrollIntoView();
+    });
+
+    // Some sections are for certain members only. Nothing about them is on the page before the session allows it.
+    window.cartofiaSite?.identity.then(me => {
+      if (me?.authenticated && me.user?.can_view_archive === true) import('/assets/members.js?v=1').then(m => m.links()).catch(() => {});
+    });
+  }
+
+  window.cartofiaShell = { get online() { return count; }, readOnline };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready);
+  else ready();
+})();

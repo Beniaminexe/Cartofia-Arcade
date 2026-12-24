@@ -17,7 +17,8 @@ const types = {'.html':'text/html', '.js':'application/javascript', '.css':'text
   '.webp':'image/webp', '.png':'image/png', '.woff2':'font/woff2','.json':'application/json','.ico':'image/x-icon',
   '.webmanifest':'application/manifest+json', '.mp3':'audio/mpeg'};
 async function fixture(fn) {
-  const state = {user:{...account}, wait:80, status:200};
+  // api: extra or changed answers by path. down: every call fails. slow: every answer waits this long.
+  const state = {user:{...account}, wait:80, status:200, api:{}, down:false, slow:0};
   const files = new Map();
   const server = createServer(async (req,res) => {
     const path = new URL(req.url,'http://localhost').pathname;
@@ -27,6 +28,8 @@ async function fixture(fn) {
       res.writeHead(302,{ Location:'/' }); res.end(); return;
     }
     if (path.startsWith('/api/')) {
+      if (state.slow) await delay(state.slow);
+      if (state.down) { res.writeHead(503); res.end(); return; }
       const user = state.user;
       const responses = {
         '/api/auth/me': user ? {authenticated:true, user} : {authenticated:false},
@@ -39,6 +42,7 @@ async function fixture(fn) {
         '/api/archive/files': {files:[]},
         '/api/admin/me': {name:'test',roles:[],rights:{}},
         '/api/minecraft/servers/me': {server:null,can_create:true},
+        ...state.api,
       };
       if (path === '/api/auth/me' || path === '/api/profile/me') await delay(state.wait);
       res.writeHead(path === '/api/auth/me' ? state.status : 200, {...headers,'Content-Type':'application/json'});

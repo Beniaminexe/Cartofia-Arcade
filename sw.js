@@ -45,7 +45,7 @@ self.addEventListener('push', (event) => {
 
   event.waitUntil(self.registration.showNotification('Cartofia game invite', {
     body: `${invite.inviter} invited you to play ${invite.game_name}`,
-    icon: '/assets/icons/icon-192.png',
+    icon: '/assets/icons/icon-192-2919c5c0.png',
     actions: [{ action: 'join', title: 'Join' }],
     data: { link: invite.link },
   }));

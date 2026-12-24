@@ -19,31 +19,13 @@
       if (!node.isConnected) document.head.append(node);
     }
     metadata('link', 'rel', 'manifest', { href: '/manifest.webmanifest' });
-    metadata('link', 'rel', 'apple-touch-icon', { href: '/assets/icons/icon-192.png' });
+    metadata('link', 'rel', 'apple-touch-icon', { href: '/assets/icons/icon-192-2919c5c0.png' });
     metadata('meta', 'name', 'apple-mobile-web-app-capable', { content: 'yes' });
     metadata('meta', 'name', 'apple-mobile-web-app-status-bar-style', { content: 'black-translucent' });
     metadata('meta', 'name', 'apple-mobile-web-app-title', { content: 'Cartofia' });
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
 
-  function renderSharedHeader() {
-    const slot = document.querySelector('[data-site-header]');
-    if (!slot) return;
-    slot.classList.add('nav');
-    slot.innerHTML = `<a class="nav-brand" href="/">
-      <svg viewBox="0 0 24 24" fill="currentColor" width="22" height="22" aria-hidden="true">
-        <rect x="3" y="3" width="7" height="7" rx="1.5" opacity=".55"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
-        <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5" opacity=".55"/>
-      </svg> Cartofia</a>
-      <nav class="nav-links" aria-label="Primary">
-        <a href="/">Home</a><a href="/arcade/">Arcade</a><a href="/minecraft/">Minecraft</a><a href="/forum/">Forum</a>
-        <a href="/#tab-messages" class="has-soon">Messages<span class="nav-soon-pill">soon</span></a>
-      </nav>
-      <div class="nav-right"><div class="account-menu" data-account-menu>
-        <button class="nav-avatar" type="button" aria-haspopup="menu" aria-expanded="false" data-account-toggle>CA</button>
-        <div class="account-dropdown hidden" role="menu" data-account-dropdown></div>
-      </div></div>`;
-  }
   /* OIDC configuration */
   var OIDC_USERINFO_URL = "/application/o/userinfo/";
   var OIDC_TOKEN_URL    = "/application/o/token/";
@@ -256,6 +238,14 @@
     img.src = avatarUrl;
   }
 
+  // The header shows a person and "Sign in" to guests, initials or a picture to members,
+  // and the person alone while the session is unknown.
+  function markAccount(button, state) {
+    const menu = button.closest('[data-account-menu]');
+    menu?.classList.toggle('is-member', state === 'member');
+    menu?.classList.toggle('is-guest', state === 'guest');
+  }
+
   function setExpanded(button, dropdown, expanded) {
     button.setAttribute("aria-expanded", expanded ? "true" : "false");
     dropdown.classList.toggle("hidden", !expanded);
@@ -367,6 +357,7 @@
         return;
       }
       setAvatarVisual(button, hint.initials, hint.avatar);
+      markAccount(button, 'member');
     } catch (_) { clearPreview(); }
   }
 
@@ -408,12 +399,13 @@
       localStorage.removeItem('cartofia_theme');
       if (announce) localStorage.setItem(invalidationKey, String(Date.now()));
     } catch (_) {}
-    document.querySelectorAll('.nav-admin, .notif-widget, .notif-toasts').forEach(el => el.remove());
+    document.querySelectorAll('.nav-admin, [data-member-only], .notif-widget, .notif-toasts').forEach(el => el.remove());
     document.querySelectorAll('[data-account-menu]').forEach(menu => {
       const button = menu.querySelector('[data-account-toggle]');
       const dropdown = menu.querySelector('[data-account-dropdown]');
       if (!button || !dropdown) return;
       setAvatarVisual(button, 'CA', '');
+      markAccount(button, 'unknown');
       dropdown.replaceChildren();
       setExpanded(button, dropdown, false);
     });
@@ -473,6 +465,7 @@
     const avatarUrl = session && session.user && session.user.avatar_url ? String(session.user.avatar_url) : "";
     const initials = initialsFrom(displayName || username);
     setAvatarVisual(button, initials, avatarUrl);
+    markAccount(button, session?.authenticated && username ? 'member' : 'guest');
 
     dropdown.innerHTML = "";
     const frag = document.createDocumentFragment();
@@ -509,6 +502,7 @@
       if (options.accent) {
         link.classList.add("accent");
       }
+      if (options.admin) link.classList.add("is-admin");
       link.textContent = label;
       actions.appendChild(link);
     };
@@ -527,9 +521,13 @@
       addLink("Profile", "/account/profile/");
       addLink("Account", "/account/");
       addLink("Minecraft", "/minecraft/");
+      // Shown where the bottom bar replaces the menu button (shell.css): the menu holds these elsewhere.
+      if (session.user.is_admin === true) addLink("Admin", "/admin/", { admin: true });
+      if (!standalone.matches && navigator.standalone !== true) addButton("Install app", { install: "true" });
       addButton("Logout", { logout: "true" });
     } else {
       addLink("Sign In", OIDC_LOGIN_URL, { accent: true });
+      if (!standalone.matches && navigator.standalone !== true) addButton("Install app", { install: "true" });
     }
 
     frag.appendChild(actions);
@@ -556,6 +554,12 @@
     });
 
     dropdown.addEventListener("click", function (event) {
+      if (event.target?.closest?.("[data-install]")) {
+        setExpanded(button, dropdown, false);
+        openSiteMenu?.(button);
+        siteMenu?.querySelector('.site-menu-install')?.click();
+        return;
+      }
       var action = event.target && event.target.closest("[data-logout]");
       if (action) {
         event.preventDefault();
@@ -730,7 +734,6 @@
 
   function init() {
     initApp();
-    renderSharedHeader();
     const menus = document.querySelectorAll("[data-account-menu]");
     menus.forEach(initAccountMenu);
     initMobileNav();
@@ -745,7 +748,9 @@
       }
       menus.forEach(menu => {
         if (me) return renderAccountDropdown(menu, me);
-        setAvatarVisual(menu.querySelector('[data-account-toggle]'), 'CA', '');
+        const toggle = menu.querySelector('[data-account-toggle]');
+        setAvatarVisual(toggle, 'CA', '');
+        markAccount(toggle, 'unknown');
         const dropdown = menu.querySelector('[data-account-dropdown]');
         const retry = document.createElement('button');
         retry.className = 'account-item';
@@ -849,17 +854,7 @@
           main.prepend(notices);
         } else document.body.append(notices);
       }
-      const games = document.querySelector('.hm-mini-games');
-      if (games && data.featured?.length === 6) {
-        const slots = [...games.querySelectorAll('a')];
-        data.featured.forEach(({slug,name},index) => {
-          if (!/^[a-z0-9-]+$/.test(slug) || !slots[index]) return;
-          const a = slots[index];
-          a.href = '/arcade/' + slug + '/';
-          a.querySelector('img').src = '/assets/games/' + slug + (slug === 'cartopoly' ? '.webp' : '.svg');
-          a.querySelector('span').textContent = name;
-        });
-      }
+      document.dispatchEvent(new CustomEvent('cartofia:display', {detail: data}));
     } catch {} finally { pending = false; }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh);
