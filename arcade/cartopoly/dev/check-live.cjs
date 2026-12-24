@@ -1093,79 +1093,32 @@ async function achievementsFilters(origin, newPage) {
   const page = await newPage();
   await login(page, origin, 'Achievements Tester');
   await page.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  const left = '[data-direction="-1"]';
-  const right = '[data-direction="1"]';
-  const bar = '#achGameFilter';
-  const scrollLeft = `document.querySelector('${bar}').scrollLeft`;
-  const point = (game) => `(() => {
-    const chip = document.querySelector(${JSON.stringify(`${bar} [data-game="${game}"]`)});
-    const row = chip.parentElement.getBoundingClientRect();
-    const { left, right, top, height } = chip.getBoundingClientRect();
-    const x = Math.round((left + right) / 2), y = Math.round(top + height / 2);
-    return left >= row.left - 1 && right <= row.right + 1 && chip.contains(document.elementFromPoint(x, y)) ? { x, y } : false;
-  })()`;
-
   for (const [width, height] of [[1456, 720], [1280, 800], [768, 1024], [390, 844]]) {
     const size = `${width}x${height}`;
-    const narrow = width <= 900;
-    await page.resize(width, height, narrow);
+    await page.resize(width, height, width <= 900);
     await page.navigate(`${origin}/achievements/`);
-    await page.wait(`document.querySelectorAll('${bar} button').length > 8`, 'achievement game catalog');
+    await page.wait("document.querySelector('#pg').dataset.mode === 'mine' && document.querySelectorAll('.chips a').length > 8", 'trophy hall for a member');
     await page.evaluate('document.fonts.ready.then(() => true)');
-    const games = await page.evaluate(`[...document.querySelectorAll('${bar} button')].map(chip => chip.dataset.game)`);
+    const games = await page.evaluate("[...document.querySelectorAll('.chips a')].map(chip => chip.dataset.j)");
     assert.ok(games.includes('cartopoly'), 'Cartopoly is listed in the game chips');
-    const rows = await page.evaluate(`new Set([...document.querySelectorAll('${bar} button')].map(chip => chip.offsetTop)).size`);
-    assert.equal(rows === 1, narrow, `${size} chip wrapping`);
+    assert.ok(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), `${size} no sideways scroll`);
     if (width === 1456 || width === 390) await save(page, `site/achievements-${size}`);
-    if (narrow) {
-      assert.ok(await page.evaluate(`document.querySelector('.ach-game-viewport').hasAttribute('data-more-right')`));
-      assert.equal(await page.evaluate(point(games.at(-1))), false, `${size} last chip starts outside the row`);
-    }
     for (const game of games) {
-      let hit = await page.evaluate(point(game));
-      for (let step = 0; narrow && !hit && step < games.length; step++) {
-        assert.equal(await page.evaluate(`document.querySelector('${right}').getAttribute('aria-disabled')`), 'false', `${size} needs another scroll for ${game}`);
-        await page.click(right);
-        hit = await page.evaluate(point(game));
-      }
+      const chip = `.chips [data-j="${game}"]`;
+      const hit = await page.evaluate(`(() => {
+        const chip = document.querySelector('${chip}');
+        chip.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
+        const { left, top, width, height } = chip.getBoundingClientRect();
+        const x = Math.round(left + width / 2), y = Math.round(top + height / 2);
+        return chip.contains(document.elementFromPoint(x, y)) ? { x, y } : false;
+      })()`);
       assert.ok(hit, `${size} ${game} chip hit test`);
       for (const type of ['mousePressed', 'mouseReleased']) {
         await page.call('Input.dispatchMouseEvent', { type, ...hit, button: 'left', clickCount: 1 });
       }
-      assert.equal(await page.evaluate(`document.querySelector('${bar} [aria-pressed="true"]').dataset.game`), game);
+      await page.wait(`(() => { const r = document.querySelector('#h-${game}').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`, `${size} ${game} shelf comes into view`);
     }
-    if (narrow) {
-      await page.wait(`document.querySelector('${right}').getAttribute('aria-disabled') === 'true'`, 'right scroll limit');
-      const end = await page.evaluate(scrollLeft);
-      await page.click(left);
-      const middle = await page.wait(`${scrollLeft} < ${end} && ${scrollLeft}`, 'left arrow moves the chips');
-      const at = await page.evaluate(`(() => { const r = document.querySelector('${bar}').getBoundingClientRect();
-        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
-      for (const [deltaX, deltaY] of [[0, -100], [-100, 0]]) {
-        const before = await page.evaluate(scrollLeft);
-        await page.call('Input.dispatchMouseEvent', { type: 'mouseWheel', ...at, deltaX, deltaY });
-        await page.wait(`${scrollLeft} < ${before}`, deltaX ? 'horizontal trackpad scroll' : 'vertical mouse wheel scroll');
-      }
-      assert.ok(await page.evaluate(scrollLeft) < middle);
-      await page.evaluate(`document.querySelector('${bar} button').focus()`);
-      for (const game of games.slice(1)) {
-        await key(page, 'Tab', 9);
-        assert.equal(await page.evaluate('document.activeElement.dataset.game'), game);
-        assert.ok(await page.evaluate(point(game)), `${size} Tab reveals ${game}`);
-      }
-      await page.call('Emulation.setTouchEmulationEnabled', { enabled: true });
-      const touch = await page.evaluate(`(() => { const r = document.querySelector('${bar}').getBoundingClientRect();
-        return { x: Math.round(r.left + r.width / 3), y: Math.round(r.top + r.height / 2) }; })()`);
-      const beforeTouch = await page.evaluate(scrollLeft);
-      await page.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] });
-      for (const dx of [20, 45, 80, 120]) {
-        await page.call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touch.x + dx, y: touch.y }] });
-      }
-      await page.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await page.wait(`${scrollLeft} < ${beforeTouch}`, 'touch swipe scrolls the chip row');
-      await page.call('Emulation.setTouchEmulationEnabled', { enabled: false });
-    }
-    console.log(`PASS achievements ${size}: ${games.length} chip clicks via elementFromPoint, ${rows} row(s)`);
+    console.log(`PASS achievements ${size}: ${games.length} chips lead to their shelf`);
   }
 }
 
@@ -1201,15 +1154,14 @@ async function achievementsMatch(origin, newPage) {
 
   await host.resize(390, 844, true);
   await host.navigate(`${origin}/achievements/`);
-  const chip = '#achGameFilter [data-game="cartopoly"]';
+  const chip = '.chips [data-j="cartopoly"]';
   await host.wait(`document.querySelector('${chip}')`, 'Cartopoly achievement chip');
   await host.evaluate(`document.querySelector('${chip}').scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' })`);
   await host.click(chip);
-  await host.wait(`document.querySelector('${chip}').getAttribute('aria-pressed') === 'true'
-    && document.querySelector('${chip} img').naturalWidth > 0
-    && document.querySelectorAll('#game-cartopoly .ach-card').length === 26
-    && document.querySelectorAll('#game-cartopoly .ach-card.earned').length === 3
-    && ${visible('#g-cartopoly')}`, 'Cartopoly catalog and persisted wins');
+  await host.wait(`document.querySelector('${chip} small').textContent === '3 of 26'
+    && document.querySelectorAll('#game-cartopoly .sf > li').length === 26
+    && document.querySelectorAll('#game-cartopoly .sf > li:not(.no)').length === 3
+    && ${visible('#h-cartopoly')}`, 'Cartopoly catalog and persisted wins');
   await save(host, 'site-achievements-390x844');
   console.log('PASS Cartopoly chip and three earned achievements on the mobile site');
 }

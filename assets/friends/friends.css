@@ -1,0 +1,113 @@
+/*
+  /friends/: the street. Loaded after assets/profile/profile.css and windows.css, which hold the shared parts:
+  colours, buttons, the round door, one house (.hs), list lines (.fl2), the question (.ask), the short message.
+*/
+#pf .fs-top{position:relative;isolation:isolate}
+#pf .fs-top .sky{z-index:-1;inset:0 0 -230px;-webkit-mask-image:linear-gradient(#000 62%,transparent);mask-image:linear-gradient(#000 62%,transparent)}
+/* the stars keep away from the words */
+#pf .fs-top .stars i{opacity:.6;-webkit-mask-image:linear-gradient(100deg,transparent 48%,#000 88%);mask-image:linear-gradient(100deg,transparent 48%,#000 88%);bottom:230px}
+#pf .fs-top .stars i+i{animation:none}
+#pf .fs-cols{padding:16px 0 4px;display:grid;gap:18px}
+#pf .fs-a, #pf .fs-b{min-width:0}
+#pf .fs-b:not(:has(section)){display:none}
+#pf h1{font-weight:800;font-size:34px;line-height:1.04;letter-spacing:-.05em;padding:0 .08em .04em 0;color:transparent;background:linear-gradient(92deg,var(--a1),var(--a2) 90%);-webkit-background-clip:text;background-clip:text;width:fit-content}
+#pf .fs-lead{font-size:16.5px;line-height:1.45;color:#ddd3ee;margin-top:8px;max-width:33em;text-wrap:pretty}
+#pf .fs-note{font-size:15px;line-height:1.4;color:#cbbfdd;margin-top:16px;max-width:30em}
+/* the tools are for members: site.js knows who was here a moment ago */
+html:not(.fs-in) #pf .fs-find{display:none}
+html.fs-in #pf [data-p=intro]{display:none}
+/* looking for somebody */
+#pf .fs-find label{display:block;color:var(--tx);font-size:17px;font-weight:600;margin:6px 0 8px}
+#pf .fs-box{position:relative}
+#pf .fs-box>svg{position:absolute;left:16px;top:17px;width:24px;color:var(--a1);pointer-events:none}
+#pf .fs-box input{height:58px;padding:0 54px 0 50px;font-size:18px;border-radius:16px;border-color:#8d7fb8;background:#120c25;-webkit-appearance:none;appearance:none}
+#pf .fs-box input::placeholder{color:#b3a8cf;opacity:1}
+#pf .fs-box input::-webkit-search-cancel-button{display:none}
+#pf .fs-box input:focus-visible{outline:3px solid var(--lemon);outline-offset:0;border-color:var(--ink);border-radius:16px}
+#pf .fs-clear{position:absolute;right:6px;top:6px;width:46px;height:46px;display:grid;place-items:center;border-radius:12px;color:#d5cbe9}
+#pf .fs-clear[hidden]{display:none}
+#pf .fs-clear svg{width:20px}
+#pf .fl2 .fb{gap:6px;white-space:nowrap}
+#pf .fl2 .fb svg{width:17px;color:var(--a1)}
+#pf .fb[aria-disabled], #pf .fs-rm[aria-disabled]{opacity:.55;cursor:default}
+#pf [data-p=found]:not(:empty){margin-top:10px;padding:2px 14px;background:#1b1433;border:2px solid var(--ink);border-radius:16px;box-shadow:0 0 0 1px #ffffff2b}
+#pf [data-p=found] .fb.q.s{margin:0 0 14px}
+#pf .pn0 b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#pf .pn0 .ini{display:grid}
+#pf .pn0 small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pf .pn0>span{min-width:0}
+#pf .fl2 li:last-child{border-bottom:0}
+#pf .fl2+.no0{border-top:1px solid var(--line)}
+/* your link */
+#pf .fs-link{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin-top:14px}
+#pf .fs-link p{font-size:15.5px;line-height:1.35;color:#d9cfe9}
+#pf .fs-link b{font-weight:600;color:var(--tx)}
+#pf .fs-link div{display:flex;gap:8px}
+#pf .fs-link .fb{min-height:46px}
+#pf .fs-link svg{width:18px;color:var(--a1)}
+/* requests */
+#pf .fs-card{background:#1b1433;border:2px solid var(--ink);border-radius:18px;box-shadow:0 0 0 1px #ffffff2b;padding:12px 14px 2px}
+#pf .fs-card.new{box-shadow:0 0 0 2px var(--a1),0 0 26px -4px color-mix(in srgb,var(--a1) 55%,transparent)}
+#pf [data-p=asks]:not(:empty)+[data-p=asked]:not(:empty){margin-top:16px}
+#pf .fs-card h2{font-size:17px;display:flex;align-items:center;gap:9px}
+#pf h2:focus{outline:none}
+#pf .fs-card h2 i{font:700 15px/1 Outfit,sans-serif;letter-spacing:0;min-width:25px;height:25px;padding:0 7px;border-radius:13px;display:grid;place-items:center;background:var(--a1);color:var(--ink)}
+/* the street: a line of houses, and a strip of fence and trees behind each line, drawn once by its first house */
+#pf .fs-st{--n:2;--w:calc(100cqw/var(--n));--u:calc(var(--w)*.122);--im:calc((var(--w) + 8px)/1.65);margin-top:26px;position:relative}
+#pf .fs-st+.fs-st{margin-top:34px}
+#pf .fs-row{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));isolation:isolate;margin-top:4px}
+#pf .fs-row li{position:relative;min-width:0;display:grid}
+#pf .fs-row li::before, #pf .fs-row li::after{position:absolute;z-index:-1;left:var(--off,0px);width:100cqw;pointer-events:none}
+#pf .fs-row li::before{top:calc(12px + var(--im) + 10px - var(--u)*5.4);height:calc(var(--u)*5.4);background:url(/assets/profile/street.webp?v=1) 50% 0/calc(var(--u)*24) 100% repeat-x;-webkit-mask-image:linear-gradient(#000 78%,transparent 97%);mask-image:linear-gradient(#000 78%,transparent 97%)}
+#pf .fs-row li::after{z-index:-2;top:calc(var(--im)*.1);bottom:0;background:linear-gradient(transparent,#3b235f8c calc(var(--im)*.55),#5a2f638c calc(var(--im)*.86),var(--soil) calc(var(--im)*.94),transparent)}
+#pf .fs-row li:nth-child(2n+1)::before, #pf .fs-row li:nth-child(2n+1)::after{content:""}
+#pf .fs-row .hs{width:auto;min-width:0;padding:12px 0 14px}
+#pf .fs-row .im{margin-inline:-4px}
+#pf .fs-row .hs b{padding:0 8px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#pf .fs-row .hs small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pf .fs-row .hs:hover b{color:var(--a1)}
+#pf .fs-row .hs:not(.on) .door img{filter:brightness(.82) saturate(.85)}
+#pf .fs-rm{position:absolute;z-index:2;right:max(0px,calc(var(--w)*.09 - 14px));top:4px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%}
+#pf .fs-rm svg{width:28px;padding:8px;box-sizing:border-box;border-radius:50%;background:#120b2499;color:#bfb3d8}
+#pf .fs-rm:hover svg{color:var(--ink);background:var(--a1)}
+#pf .fresh .im{animation:fs-in .7s var(--ease) both;transform-origin:50% 92%}
+@keyframes fs-in{0%{transform:scale(.2,.05);opacity:0}60%{transform:scale(1.05,1.08);opacity:1}100%{transform:none}}
+/* one house to look at, larger: nobody signed in, or no friends yet */
+#pf .fs-one{--n:1.45}
+#pf .fs-one .fs-row{grid-template-columns:repeat(auto-fill,var(--w))}
+#pf .fs-pic{pointer-events:none;grid-template-columns:repeat(5,var(--w))!important}
+#pf .fs-pic .hs{padding-bottom:84px}
+#pf .fs-pic li:nth-child(n+2)::before, #pf .fs-pic li:nth-child(n+2)::after{content:none!important}
+#pf .fs-none{padding-top:26px;color:#d5cbe9}
+#pf .fs-none .fb{margin-top:14px}
+#pf .fs-hold{height:240px}
+@container pg (max-width:379px){
+ #pf .fl2 .fb{padding:0 11px}
+}
+@container pg (min-width:600px){
+ #pf .fs-st{--n:3}
+ #pf .fs-row li:nth-child(n)::before, #pf .fs-row li:nth-child(n)::after{content:none}
+ #pf .fs-row li:nth-child(3n+1)::before, #pf .fs-row li:nth-child(3n+1)::after{content:""}
+ #pf .fs-cols{padding-top:26px}
+ #pf .fs-a, #pf .fs-b{width:min(100%,640px)}
+}
+@container pg (min-width:800px){
+ #pf .fs-st{--n:4}
+ #pf .fs-row li:nth-child(n)::before, #pf .fs-row li:nth-child(n)::after{content:none}
+ #pf .fs-row li:nth-child(4n+1)::before, #pf .fs-row li:nth-child(4n+1)::after{content:""}
+ #pf .fs-cols.two{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:36px;align-items:start}
+ #pf .fs-a, #pf .fs-b{width:auto;max-width:680px}
+}
+@container pg (min-width:1100px){
+ #pf .fs-cols{padding-top:44px}
+ #pf .fs-cols.two{gap:64px}
+ #pf h1{font-size:56px}
+ #pf .fs-lead{font-size:19px;margin-top:14px}
+ #pf .fs-find label{font-size:20px;margin:16px 0 10px}
+ #pf .fs-st{--g:clamp(28px,8.2cqw,118px);--n:5;--w:min(248px,(100cqw - 2*var(--g))/5);--off:calc((var(--w)*5 - 100cqw)/2);margin-top:52px}
+ #pf .fs-row{width:calc(var(--w)*5);margin-inline:auto}
+ #pf .fs-row li:nth-child(n)::before, #pf .fs-row li:nth-child(n)::after{content:none}
+ #pf .fs-row li:nth-child(5n+1)::before, #pf .fs-row li:nth-child(5n+1)::after{content:""}
+ #pf .fs-row .hs b{font-size:18px}
+}
+@media(prefers-reduced-motion:reduce){#pf .fresh .im{transform:none;opacity:1}}

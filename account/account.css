@@ -62,6 +62,7 @@
 .hl .chest::before{content:"";position:absolute;left:-9px;right:-9px;top:-8px;height:19px;border:3px solid var(--ink);border-radius:7px;background:linear-gradient(#cd8450,#a5602f)}
 .hl .chest::after{content:"";position:absolute;z-index:-1;left:16px;right:16px;bottom:-17px;height:16px;background:linear-gradient(90deg,#5d3521 0 26px,transparent 26px calc(100% - 26px),#5d3521 calc(100% - 26px));}
 .hl .dr{min-width:0;scroll-margin:calc(var(--shell-h) + 14px) 0 calc(var(--dock-h) + 14px)}
+.hl .dr :is(a,button,summary,input,select,textarea){scroll-margin:calc(var(--shell-h) + 14px) 0 calc(var(--dock-h) + 14px)}
 .hl .dr h2{font-size:inherit;letter-spacing:0}
 .hl .dr h2>*{position:relative;display:grid;grid-template-columns:44px 1fr 30px;align-items:center;gap:13px;width:100%;min-height:68px;padding:6px 13px 7px 11px;border:3px solid var(--ink);border-radius:8px;background:linear-gradient(#a5623a,#874b2b);box-shadow:inset 0 3px 0 #ffffff2e,inset 0 -4px 0 #0003;transition:transform .18s,box-shadow .18s}
 .hl .dr h2>*:focus-visible{outline-offset:0}
@@ -148,7 +149,7 @@
 .hl .lead{font-size:17.5px;line-height:1.42;margin-top:6px}
 .hl .words .two{margin-top:18px}
 .hl .words .two .fb{flex:1 1 140px;min-height:54px;font-size:17px}
-.hl .words .fine{margin-top:2px}
+.hl .words .fine{margin-top:18px}
 .hl .note{margin-top:14px;padding:12px 14px;border-radius:11px;background:#fff1d6;color:#2a1a1a;font-weight:600;border:2px solid var(--ink)}
 .hl .gets{padding:14px 0 46px}
 .hl .gets h2{font-size:24px}
