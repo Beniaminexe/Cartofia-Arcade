@@ -1,165 +1,162 @@
-// Private account updates. User-entered text is always rendered as text nodes.
-(() => {
-  'use strict';
-  const panel=document.getElementById('safety');
-  const list=document.getElementById('safetyUpdates');
-  const status=document.getElementById('safetyStatus');
-  const report=document.getElementById('playerReport');
-  const areas={site:'Site-wide',user:'Community',forum:'Forum',arcade:'Arcade',archive:'Archive',minecraft:'Minecraft'};
-  const names={kick:'Kick',warn:'Warning',mute:'Mute',ban:'Ban'};
-  const stamp=t=>new Date(t*1000).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'});
-  const node=(tag,text)=>{
-    const el=document.createElement(tag);
-    if (text) el.textContent=text;
-    return el;
+/* The safety drawer (warnings, restrictions, appeals, reports) and the browsers you are signed in on. */
+import {$, node, call, front, ask, again, stamp} from '/account/kit.js?v=1';
+
+const AREAS = {site: 'All of Cartofia', user: 'Community', forum: 'Forum', arcade: 'Arcade', minecraft: 'Minecraft'};
+const KINDS = {kick: 'signed out by staff', warn: 'warning', mute: 'mute', ban: 'ban'};
+const header = {'X-Cartofia-Safety': '1'};
+const list = $('safetyUpdates'), status = $('safetyStatus'), report = $('playerReport');
+let items = null, turn = 0, live = false;
+
+/* One more part of the site, for the members who may see it. */
+export function area(key, label) {
+  AREAS[key] = label;
+  const o = node('option', label);
+  o.value = key;
+  report.querySelector('select').append(o);
+  if (items) draw();
+}
+
+function submit(form, payload, thanks) {
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const send = form.querySelector('button'), data = Object.fromEntries(new FormData(form));
+    if (send.disabled) return;
+    data.message = data.message.replace(/\s+/g, ' ').trim(); // the server takes one line
+    if (data.message.length < 8) { status.textContent = 'Please write a little more, at least 8 letters.'; form.elements.message.focus(); return; }
+    send.disabled = true;
+    status.textContent = 'Sending.';
+    try {
+      await call('/api/safety/me', {body: {...payload, ...data}, headers: header});
+      form.reset();
+      form.closest('details').open = false;
+      status.textContent = thanks;
+      await refresh();
+    } catch (err) { status.textContent = err.message; }
+    finally { send.disabled = false; status.scrollIntoView({block: 'nearest'}); }
   };
-  let serial=0;
-  async function api(body, path='me') {
-    const res=await fetch('/api/safety/'+path,{method:body?'POST':'GET',cache:'no-store',
-      headers:body?{'Content-Type':'application/json','X-Cartofia-Safety':'1'}:{},
-      body:body?JSON.stringify(body):undefined});
-    const json=await res.json();
-    if(!res.ok)throw Error(json.error||'Unable to load account safety.');
-    return json;
+}
+
+function field(label, hint) {
+  const wrap = node('label', label, 'fd'), box = node('textarea');
+  Object.assign(box, {name: 'message', required: true, minLength: 8, maxLength: 600, rows: 3});
+  wrap.append(box);
+  if (hint) wrap.append(node('small', hint));
+  return wrap;
+}
+
+function notice(item) {
+  const card = node('article', null, item.active ? 'case now' : 'case');
+  card.append(node('h3', `${Object.hasOwn(AREAS, item.scope) ? AREAS[item.scope] : 'Another part of Cartofia'}: ${Object.hasOwn(KINDS, item.kind) ? KINDS[item.kind] : 'notice'}`), node('small', `Case ${item.id}, ${stamp(item.created)}`));
+  if (item.active) card.append(node('b', item.expires ? 'Until ' + stamp(item.expires) : 'Until staff lift it'));
+  card.append(node('p', item.reason));
+  if (item.lifted) card.append(node('p', `Lifted ${stamp(item.lifted)}. ${item.lift_reason || ''}`));
+  else if (!item.active && item.expires) card.append(node('small', 'Ended ' + stamp(item.expires)));
+  if (item.appeal) {
+    card.append(node('p', 'You wrote: ' + item.appeal));
+    if (!item.decision) card.append(node('b', 'Waiting for staff to read it'));
+    else if (!item.lifted || item.decision !== 'accept') card.append(node('p', `${item.decision === 'accept' ? 'Staff agreed' : 'Staff said no'}. ${item.response || ''}`));
+  } else if (!item.lifted && (!item.expires || item.active)) {
+    const more = node('details'), form = node('form'), send = node('button', 'Send appeal', 'fb a');
+    form.append(field('What should staff look at again?', 'You can appeal each case once.'), send);
+    more.append(node('summary', 'Appeal this'), form);
+    submit(form, {action: 'appeal', case: item.id}, 'Your appeal is with staff now.');
+    card.append(more);
   }
-  function submit(form, payload) {
-    form.onsubmit=async event=>{
-      event.preventDefault();
-      const send=form.querySelector('button');
-      if (send.disabled)return;
-      send.disabled=true;
-      status.textContent='Sending…';
-      try {
-        await api({...payload,...Object.fromEntries(new FormData(form))});
-        form.reset();
-        form.closest('details').open=false;
-        status.textContent=payload.action==='report'?'Report sent to staff.':'Appeal sent for review.';
-        await refresh();
-      } catch(err){status.textContent=err.message;}
-      finally {send.disabled=false;status.scrollIntoView({block:'nearest'});}
-    };
+  return card;
+}
+
+function draw() {
+  const now = items.filter(i => i.active).length;
+  list.replaceChildren(...items.map(notice));
+  if (!items.length) list.append(node('p', 'No warnings and no restrictions. All good.'));
+  report.hidden = items.some(i => i.active && i.scope === 'site');
+  front('safety', now ? (now === 1 ? 'One restriction right now' : now + ' restrictions right now') : items.length ? (items.length === 1 ? 'One note from staff' : items.length + ' notes from staff') : 'No warnings', now ? 'bad' : items.length ? 'wait' : 'on');
+}
+
+const writing = () => [...list.querySelectorAll('textarea')].some(t => t.value.trim());
+async function refresh() {
+  const v = ++turn;
+  try {
+    const data = await call('/api/safety/me');
+    if (v !== turn) return;
+    items = Array.isArray(data.items) ? data.items : [];
+    draw();
+  } catch (e) {
+    if (v !== turn) return;
+    list.replaceChildren(node('p', e.status === 401 ? 'Please sign out and in again to see this.' : 'We couldn’t check for warnings just now.'), ...(e.status === 401 ? [] : [again(refresh)]));
+    front('safety', 'Couldn’t check', 'off');
   }
-  function notice(item){
-    const card=node('article');
-    card.append(node('strong',areas[item.scope]+' · '+names[item.kind]+' #'+item.id),
-      node('small',stamp(item.created)),node('p',item.reason));
-    if(item.lifted)card.append(node('p','Lifted '+stamp(item.lifted)+' · '+item.lift_reason));
-    else if(item.active)card.append(node('b',item.expires?'Active until '+stamp(item.expires):'Active until lifted'));
-    else if(item.expires)card.append(node('small','Expired '+stamp(item.expires)));
-    if(item.appeal){
-      card.append(node('p','Your appeal · '+item.appeal));
-      if (!item.decision)card.append(node('b','Waiting for staff review'));
-      else if(!item.lifted || item.decision!=='accept')
-        card.append(node('p',(item.decision==='accept'?'Appeal accepted':'Appeal declined')+' · '+item.response));
-    } else if(!item.lifted && (!item.expires || item.active)){
-      const detail=node('details'), form=node('form');
-      const field=node('input');
-      field.name='message'; field.required=true; field.minLength=8; field.maxLength=600;
-      field.placeholder='What should staff reconsider?';
-      field.setAttribute('aria-label','Appeal for case '+item.id);
-      const send=node('button','Send appeal');
-      send.className='btn btn-coral btn-sm';
-      form.append(field,send);
-      detail.append(node('summary','Appeal this decision'),node('small','One appeal per case. Include relevant context in 8–600 characters.'),form);
-      submit(form,{action:'appeal',case:item.id});
-      card.append(detail);
+}
+
+/* ---- browsers ---- */
+const sessions = $('security'), devices = $('personalDevices'), message = $('deviceStatus');
+let round = 0;
+function device(d) {
+  const li = node('li'), words = node('div');
+  words.append(node('strong', d.device), node('small', d.current ? 'This browser' : 'Last used ' + stamp(d.last_used)), node('small', `Signed in ${stamp(d.created)}. Ends ${stamp(d.expires)}.`));
+  li.append(words);
+  if (d.current) { li.className = 'here'; return li; }
+  const end = node('button', 'Sign out', 'fb q');
+  end.type = 'button';
+  end.setAttribute('aria-label', `Sign out ${d.device}, last used ${stamp(d.last_used)}`);
+  end.onclick = async () => {
+    if (!await ask(end, 'Sign this browser out? A game open there will close.', 'Sign it out', 'Leave it')) return;
+    const v = round;
+    end.disabled = true;
+    try {
+      await call('/api/safety/sessions', {body: {ref: d.ref}, headers: header});
+      if (v !== round) return;
+      li.remove();
+      message.textContent = 'That browser is signed out.';
+      message.focus();
+    } catch (e) {
+      if (v !== round) return;
+      message.textContent = e.message;
+      end.disabled = false;
+      end.focus();
     }
-    return card;
-  }
-  async function refresh(){
-    const v=++serial;
-    try{
-      const data=await api();
-      if(v!==serial)return;
-      list.replaceChildren(...data.items.map(notice));
-      if(!data.items.length)list.append(node('small','No warnings or restrictions on your account.'));
-      report.hidden=data.items.some(i=>i.active && i.scope==='site');
-    }catch(err){if(v===serial)list.replaceChildren(node('p',err.message));}
-  }
-  function focus(){
-    if(location.hash!=='#safety')return;
-    const name=new URLSearchParams(location.search).get('report');
-    if(name){
-      report.open=true;
-      report.querySelector('[name=player]').value=name;
+  };
+  li.append(end);
+  return li;
+}
+export async function browsers() {
+  const v = ++round;
+  devices.replaceChildren();
+  message.textContent = '';
+  if (!live || !sessions.classList.contains('open') || document.hidden) return;
+  message.textContent = 'Looking.';
+  try {
+    const data = await call('/api/safety/sessions');
+    if (v !== round) return;
+    const all = data.devices.map(device), some = all.length > 6 ? all.slice(0, 5) : all;
+    devices.replaceChildren(...some);
+    if (some.length < all.length) {
+      const li = node('li'), more = node('button', `Show all ${all.length}`, 'fb q');
+      more.type = 'button';
+      more.onclick = () => { li.replaceWith(...all.slice(5)); all[5].querySelector('button')?.focus(); };
+      li.append(more);
+      devices.append(li);
     }
-    (report.open ? report : panel).scrollIntoView({behavior:'instant',block:report.open?'center':'start'});
+    message.textContent = '';
+  } catch (e) {
+    if (v !== round) return;
+    message.textContent = e.status === 401 ? 'Please sign out and in again to see this list.' : 'We couldn’t load this list just now.';
+    if (e.status !== 401) { const li = node('li'); li.append(again(browsers)); devices.replaceChildren(li); }
   }
-  submit(report.querySelector('form'),{action:'report'});
-  addEventListener('hashchange',()=>{if(location.hash==='#safety')refresh().then(focus);});
-  document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){serial++;list.replaceChildren();}
-    else refresh();
+}
+
+export function start(name) {
+  live = true;
+  submit(report.querySelector('form'), {action: 'report'}, 'Thank you. Your report is with staff now.');
+  if (name) { report.open = true; report.querySelector('[name=player]').value = name.slice(0, 100); }
+  browsers();
+  // Nothing private stays on a screen that was put away. What somebody is writing does.
+  document.addEventListener('visibilitychange', () => {
+    browsers();
+    if (writing()) return;
+    if (document.hidden) { turn++; list.replaceChildren(); } else refresh();
   });
-  const sessions=document.getElementById('ownSessions');
-  const devices=document.getElementById('personalDevices');
-  const message=document.getElementById('deviceStatus');
-  const date=t=>new Date(t).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'});
-  let requestId=0;
-  function deviceCard(d){
-    const card=node('article');
-    card.append(node('strong',d.device),node('small','Last used '+date(d.last_used)),
-      node('small','Signed in '+date(d.created)),node('small','Expires '+date(d.expires)));
-    if(d.current){
-      card.prepend(node('b','This browser'));
-      return card;
-    }
-    const end=node('button','Sign out');
-    end.className='btn btn-ghost btn-sm';
-    end.type='button';
-    end.setAttribute('aria-label','Sign out '+d.device+' last used '+date(d.last_used));
-    end.onclick=()=>{
-      const confirm=node('div');
-      const yes=node('button','Sign out session'), back=node('button','Cancel');
-      yes.className='btn btn-danger-soft btn-sm';
-      back.className='btn btn-ghost btn-sm';
-      confirm.append(node('p','Close this session and any games using it?'),yes,back);
-      back.onclick=()=>{confirm.replaceWith(end);end.focus();};
-      yes.onclick=async()=>{
-        const v=requestId;
-        yes.disabled=back.disabled=true;
-        try{
-          await api({ref:d.ref},'sessions');
-          if(v!==requestId)return;
-          message.textContent='Session signed out.';
-          card.remove();
-        }catch(err){
-          if(v!==requestId)return;
-          message.textContent=err.message;
-          confirm.replaceWith(end);
-        }
-      };
-      end.replaceWith(confirm);
-      back.focus();
-    };
-    card.append(end);
-    return card;
-  }
-  async function loadDevices(){
-    const v=++requestId;
-    devices.replaceChildren();
-    message.textContent='';
-    if(!sessions.open || document.hidden)return;
-    message.textContent='Loading sessions…';
-    try{
-      const data=await api(null,'sessions');
-      if(requestId!==v)return;
-      devices.replaceChildren(...data.devices.map(deviceCard));
-      message.textContent='';
-    }catch(err){
-      if(requestId===v)message.textContent=err.message;
-    }
-  }
-  sessions.addEventListener('toggle',loadDevices);
-  document.addEventListener('visibilitychange',loadDevices);
-  addEventListener('pagehide',()=>{sessions.open=false;requestId++;devices.replaceChildren();});
-  const dash=document.getElementById('dashView');
-  const ready=new MutationObserver(start);
-  function start() {
-    if (dash.classList.contains('acct-hidden'))return;
-    ready.disconnect();
-    refresh().then(focus);
-  }
-  ready.observe(dash,{attributes:true,attributeFilter:['class']});
-  start();
-})();
+  addEventListener('pagehide', () => { round++; devices.replaceChildren(); });
+  return refresh();
+}
+export {refresh};

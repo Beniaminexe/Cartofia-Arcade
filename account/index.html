@@ -1,44 +1,55 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <script src="/assets/site.js?v=20"></script>
-  <title>Account — Cartofia</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48" />
-  <link rel="apple-touch-icon" href="/assets/icons/icon-192-2919c5c0.png" />
-  <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="/assets/site.css?v=9" />
-  <link rel="stylesheet" href="/assets/notifications.css?v=7">
-  <link rel="stylesheet" href="/assets/profile-v2.css?v=880dc215b4" />
-  <meta name="theme-color" content="#0d0a1c">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Cartofia">
-  <link rel="stylesheet" href="/account/safety.css?v=2">
-  <script defer src="/account/safety.js?v=2"></script>
-  <script defer src="/account/minecraft-link.js?v=1"></script>
-  <style>
-    #minecraft{scroll-margin-top:100px}
-    #minecraft .setting-icon{color:#6fe4bc;background:#63e6c51a}
-    #mcLinkForm:not([hidden]){display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-    #mcLinkCode{min-width:0;flex:1 1 178px;border-radius:10px;border:1px solid var(--pf-line-2);background:#100d2060;padding:10px;color:inherit;font:inherit}
-    #mcLinkStatus:not(:empty){margin-top:10px;color:var(--coral,#ffab95)}
-    #mcLinkForm [hidden]{display:none!important}
-    .ac-group:has(#minecraft:not([hidden])) .ac-empty{display:none}
-  </style>
+<meta charset="utf-8">
+<script src="/assets/site.js?v=21"></script>
+<script>
+// Before anything is drawn: #login goes straight to the sign-in, and for somebody this tab knows the drawers' answers are asked for at once.
+(() => {
+  const site = window.cartofiaSite, page = window.acPage = {};
+  // Only this site's own pages: no //host, /\host or a tab in between.
+  page.local = next => { try { return /^\/(?![\/\\])/.test(next) && new URL(next, location.origin).origin === location.origin; } catch { return false; } };
+  page.signIn = () => {
+    const next = new URLSearchParams(location.search).get('next');
+    site.resetAccount();
+    location.href = '/api/auth/start?next=' + encodeURIComponent(next && page.local(next) ? next : '/account/');
+  };
+  if (location.hash === '#login') {
+    page.leaving = true;
+    page.signIn();
+    history.replaceState({}, '', '/account/'); // so that Back does not start it again
+    return;
+  }
+  if (!site.ownPage()) return;
+  const early = window.acEarly = {};
+  for (const url of ['/api/safety/me', '/api/minecraft/link', '/api/discord/me']) { early[url] = fetch(url, {credentials: 'include', cache: 'no-store'}); early[url].catch(() => {}); }
+})();
+</script>
+<title>Your account | Cartofia</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="/assets/icons/icon-192-2919c5c0.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="description" content="Sign in to Cartofia or make an account. Notifications, linked accounts, safety and sign-in, in one place.">
+<meta name="theme-color" content="#0d0a1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cartofia">
+<link rel="stylesheet" href="/assets/site.css?v=9">
+<link rel="stylesheet" href="/assets/notifications.css?v=7">
+<link rel="stylesheet" href="/account/account.css?v=1">
+<link rel="modulepreload" href="/account/kit.js?v=1">
+<link rel="modulepreload" href="/account/links.js?v=1">
+<link rel="modulepreload" href="/account/safety.js?v=1">
 <!-- shell:head -->
 <link rel="preload" href="/assets/fonts/outfit-latin-6c18d579.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/unbounded-latin-22f9b928.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/shell.css?v=3">
+<link rel="stylesheet" href="/assets/shell.css?v=4">
 <script src="/assets/shell.js?v=4"></script>
 <!-- /shell:head -->
 </head>
-<body class="pf pf-account">
-
-  <!-- shell:top -->
+<body class="hl">
+<!-- shell:top -->
 <a class="shell-skip" href="#main">Skip to content</a>
 <header class="nav" id="nav" data-shell="site">
   <a class="nav-brand" href="/" aria-label="Cartofia, home"><span class="shell-logo"><img src="/assets/logo/word-6dd3a422.svg" alt="" width="128" height="46"><i></i></span></a>
@@ -59,282 +70,170 @@
   </div>
 </header>
 <!-- /shell:top -->
+<main id="main">
 
-  <!-- ===== GUEST VIEW (hidden until init decides) ===== -->
-  <main id="guestView" class="pf-wrap ac-main acct-hidden">
-    <section class="ac-guest">
-      <p class="pf-kicker"><span class="pf-bulbs" aria-hidden="true"><i></i><i></i><i></i></span>Cartofia accounts</p>
-      <h1 class="pf-title">Sign in to <span>unlock everything.</span></h1>
-      <p class="pf-lead">
-        Track your game stats, earn achievements, add friends and
-        make your page your own. One account works across all of Cartofia.
-      </p>
-      <div class="ac-guest-actions">
-        <button id="signInButton" type="button" class="btn btn-coral btn-lg">Sign In</button>
-        <a id="registerLink" href="#" class="btn btn-ghost btn-lg">Create Account</a>
-      </div>
-      <p class="ac-fineprint">Powered by single sign-on. Your password never touches Cartofia's servers.</p>
-      <label class="remember-row">
-        <input id="rememberMe" type="checkbox" />
-        Remember me on this device
-      </label>
-    </section>
+  <!-- Until we know who is here -->
+  <section id="waitView" class="mid">
+    <h1>One moment</h1>
+    <p id="waitText">Finding your key.</p>
+    <p><button class="fb q" id="waitRetry" type="button" hidden>Try again</button></p>
+    <noscript><p>This page needs JavaScript.</p></noscript>
+  </section>
 
-    <section class="ac-benefits" aria-label="What you get">
-      <article class="ac-benefit">
-        <span class="ac-benefit-ico" style="--b:var(--coral)" aria-hidden="true">🎮</span>
-        <h2>Game tracking</h2>
-        <p>Every game you play is logged to your profile, with records and leaderboards.</p>
-      </article>
-      <article class="ac-benefit">
-        <span class="ac-benefit-ico" style="--b:var(--lemon)" aria-hidden="true">🏆</span>
-        <h2>Achievements &amp; friends</h2>
-        <p>Unlock trophies in every game and see what your friends are up to.</p>
-      </article>
-      <article class="ac-benefit">
-        <span class="ac-benefit-ico" style="--b:var(--mint)" aria-hidden="true">🎨</span>
-        <h2>Your player card</h2>
-        <p>Avatar, banner, bio, theme — make your public profile yours.</p>
-      </article>
-    </section>
-  </main>
-
-
-  <!-- ===== DASHBOARD VIEW (hidden until init decides) ===== -->
-  <main id="dashView" class="pf-wrap ac-main acct-hidden">
-    <header class="pf-head">
-      <div>
-        <p class="pf-kicker"><span class="pf-bulbs" aria-hidden="true"><i></i><i></i><i></i></span>Your account</p>
-        <h1 class="pf-title">Settings <span>hub</span></h1>
-        <p class="pf-lead">Your profile, connections and security in one place.</p>
-      </div>
-    </header>
-
-    <!-- Profile summary -->
-    <section class="ac-summary pf-rise" aria-label="Profile summary">
-      <div class="ac-summary-top">
-        <div class="identity-avatar" id="dashAvatar"><span class="skeleton" style="width:48px;">CA</span></div>
-        <div style="min-width:0">
-          <div class="identity-username" id="dashUsername"><span class="skeleton" style="width:140px;">loading</span></div>
-          <div class="identity-email" id="dashEmail"><span class="skeleton" style="width:200px;">loading</span></div>
-          <div class="badge-row" id="dashBadges"></div>
-        </div>
-        <div class="ac-summary-actions">
-          <a class="btn btn-coral" href="/account/profile/#edit">Edit profile</a>
-          <a id="viewPublicLink" href="#" class="btn btn-ghost">View public profile</a>
+  <!-- Signed out: the front of the house -->
+  <div id="guestView" hidden>
+    <section class="front">
+      <div class="scene" aria-hidden="true">
+        <div class="place">
+          <picture><source media="(max-width:599px)" data-srcset="/assets/profile/place-phone.webp?v=1"><img data-src="/assets/profile/place.webp?v=1" alt=""></picture>
+          <svg class="gate" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48.5" fill="#6a46d8" stroke="#120b24" stroke-width="3"/><path d="M50 2a48 48 0 0 1 0 96z" fill="#5634bd"/><path d="M26 8v84M50 2v96M74 8v84" stroke="#120b24" stroke-width="2.5"/><path d="M50 20 34 45h32z" fill="none" stroke="#fff1d6" stroke-width="1.6"/><circle cx="50" cy="20" r="2.6" fill="#ffd84a" stroke="#120b24" stroke-width="1.5"/><g transform="rotate(-3 50 55)"><rect x="17" y="43" width="66" height="25" rx="4" fill="#fff1d6" stroke="#120b24" stroke-width="2.5"/><text x="50" y="61" text-anchor="middle" font-family="Unbounded,sans-serif" font-weight="800" font-size="14.5" letter-spacing="-.6" fill="#2a1a1a">Yours?</text></g><circle cx="82" cy="78" r="3.6" fill="#ffd84a" stroke="#120b24" stroke-width="2"/></svg>
         </div>
       </div>
-      <div class="acct-stats-inner">
-        <a class="stat-cell" href="/account/profile/#friends" title="Your friends">
-          <span class="stat-value" id="statFriends">0</span>
-          <span class="stat-label">Friends</span>
-        </a>
-        <div class="stat-cell">
-          <span class="stat-value" id="statPlaytime">0m</span>
-          <span class="stat-label">Play time</span>
-        </div>
-        <div class="stat-cell">
-          <span class="stat-value" id="statUploads">0</span>
-          <span class="stat-label">Uploads</span>
-        </div>
-        <div class="stat-cell">
-          <span class="stat-value" id="statViews">0</span>
-          <span class="stat-label">Profile views</span>
-        </div>
-      </div>
-    </section>
-
-    <section class="pf-panel ac-group ac-invite-notifications" aria-labelledby="invitePushHeading" id="invite-notifications">
-      <div class="ac-group-head"><h2 class="pf-h2" id="invitePushHeading">Phone notifications</h2></div>
-      <div class="settings-list">
-        <div class="setting-row">
-          <span class="setting-icon" aria-hidden="true">🔔</span>
-          <div>
-            <div class="setting-title" id="invitePushLabel">Get a notification when friends invite you</div>
-            <div class="setting-desc" role="status"></div>
+      <div class="in">
+        <div class="words">
+          <h1>Come on in</h1>
+          <p class="lead">Sign in, or make an account. It’s free, and one account works everywhere on Cartofia.</p>
+          <p class="note" id="guestNote" role="alert" hidden></p>
+          <div class="two">
+            <button class="fb a" id="signInButton" type="button">Sign in</button>
+            <a class="fb q" id="registerLink" href="https://accounts.cartofia.com/if/flow/cartofia-enrollment/">Create account</a>
           </div>
-          <button class="btn btn-ghost btn-sm" type="button" aria-describedby="invitePushLabel" hidden>Turn on</button>
+          <p class="fine">You type your password on accounts.cartofia.com, never on this page. On a shared device, sign out when you’re done.</p>
         </div>
       </div>
     </section>
-
-    <section id="safety" class="pf-panel ac-group" aria-labelledby="safetyTitle">
-      <div class="ac-group-head"><p class="pf-eyebrow">Private</p><h2 id="safetyTitle" class="pf-h2">Account safety</h2></div>
-      <div id="safetyUpdates"></div>
-      <details id="playerReport">
-        <summary>Report a player</summary>
-        <small>Your report is visible to staff in the selected area. Include the time and where it happened.</small>
-        <form>
-          <input name="player" aria-label="Cartofia username" placeholder="Cartofia username" required maxlength="100">
-          <select name="scope" aria-label="Report area">
-            <option value="user">Community</option><option value="forum">Forum</option>
-            <option value="arcade">Arcade</option><option value="archive">Archive</option>
-            <option value="minecraft">Minecraft</option>
-          </select>
-          <input name="message" placeholder="What happened? 8–600 characters" aria-label="Report details" required minlength="8" maxlength="600">
-          <button class="btn btn-coral btn-sm">Send report</button>
-        </form>
-      </details>
-      <p id="safetyStatus" role="status"></p>
+    <section class="in gets" aria-labelledby="getsH">
+      <h2 id="getsH">What you get</h2>
+      <ul>
+        <li><img src="/assets/profile/house.webp?v=1" alt="" width="480" height="291" loading="lazy" decoding="async"><div><h3>A house of your own</h3><p>A page with your name, your picture and your colours.</p></div></li>
+        <li><img class="t" src="/assets/trophies/s/ludo_wins_10.webp" alt="" loading="lazy" decoding="async"><div><h3>Scores that stay</h3><p>Your games, records and trophies are kept for you.</p></div></li>
+        <li><img class="g" src="/assets/profile/g-ludo-s.webp?v=1" alt="" width="208" height="130" loading="lazy" decoding="async"><div><h3>Friends to play with</h3><p>See who is in, and invite them to a game.</p></div></li>
+        <li><img src="/assets/forum/fire-lit.webp" alt="" width="420" height="250" loading="lazy" decoding="async"><div><h3>A place by the fire</h3><p>Start threads in the forum and answer other people.</p></div></li>
+      </ul>
     </section>
+  </div>
 
-    <div class="ac-grid">
-      <div class="ac-col">
-        <!-- Profile -->
-        <section class="pf-panel ac-group pf-rise" style="--d:.05s" aria-labelledby="acProfileH">
-          <div class="ac-group-head"><p class="pf-eyebrow">Profile</p><h2 class="pf-h2" id="acProfileH">Your player card</h2></div>
-          <div class="settings-list">
-            <div class="setting-row">
-              <span class="setting-icon" aria-hidden="true">✏️</span>
-              <div>
-                <div class="setting-title">Edit profile</div>
-                <div class="setting-desc">Name, tagline, bio, avatar, banner and theme — with live preview.</div>
-              </div>
-              <a class="btn btn-ghost btn-sm" href="/account/profile/#edit">Edit</a>
+  <!-- Signed in: the hall -->
+  <div id="dashView" hidden>
+    <div class="hall">
+      <div class="in room">
+        <header class="you">
+          <a class="frame" id="frame" href="/account/profile/" aria-label="Your page"><span id="face"></span></a>
+          <div class="nm"><p class="k">Your account</p><h1 id="name">&nbsp;</h1><p id="mail">&nbsp;</p></div>
+          <div class="two"><a class="fb a" id="yourPage" href="/account/profile/">Your page</a><a class="fb q" href="/account/profile/#edit">Change your page</a></div>
+        </header>
+        <div class="chest" id="drawers">
+        <section class="dr" id="notifications">
+          <h2><button type="button" aria-expanded="false" aria-controls="notifications-in"><svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><g stroke="#120b24" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path fill="#ffd84a" d="M24 7c-8 0-12 6-12 13 0 8-2 11-5 14h34c-3-3-5-6-5-14 0-7-4-13-12-13z"/><path fill="#e79a3f" d="M7 34h34v5H7z"/><path fill="#ff6b4a" d="M20 39h8c0 5-8 5-8 0z"/><path d="M18 14c-2 2-2 5-2 8" stroke="#fff6c8" fill="none"/></g></svg><span class="tx"><span class="tt">Notifications</span> <span class="st" data-tone="wait">Checking</span></span><i class="knob" aria-hidden="true"></i></button></h2>
+          <div class="ins" id="notifications-in" hidden><div class="pad">
+            <div id="invitePush">
+              <p>Get a notification on this device when a friend invites you to a game, even when Cartofia is closed.</p>
+              <p class="say" role="status"></p>
+              <button class="fb a" type="button" hidden>Turn on</button>
             </div>
-            <div class="setting-row">
-              <span class="setting-icon" aria-hidden="true">👥</span>
-              <div>
-                <div class="setting-title">Friends</div>
-                <div class="setting-desc">Find players, answer requests, manage your list.</div>
-              </div>
-              <a class="btn btn-ghost btn-sm" href="/account/profile/#friends">Manage</a>
-            </div>
-            <div class="setting-row">
-              <span class="setting-icon" aria-hidden="true">🏆</span>
-              <div>
-                <div class="setting-title">Achievements</div>
-                <div class="setting-desc">Your trophy case across every game.</div>
-              </div>
-              <a class="btn btn-ghost btn-sm" href="/achievements/">Open</a>
-            </div>
-            <div class="setting-row">
-              <span class="setting-icon" aria-hidden="true">👤</span>
-              <div>
-                <div class="setting-title">Public profile</div>
-                <div class="setting-desc">See how other players see you.</div>
-              </div>
-              <a id="viewPublicLink2" class="btn btn-ghost btn-sm" href="#">View</a>
-            </div>
-          </div>
+          </div></div>
         </section>
-
-        <!-- Your stuff -->
-        <section class="pf-panel ac-group pf-rise" style="--d:.15s" aria-labelledby="acStuffH">
-          <div class="ac-group-head"><p class="pf-eyebrow">Your stuff</p><h2 class="pf-h2" id="acStuffH">Your servers</h2></div>
-          <div class="settings-list">
-            <div class="setting-row acct-hidden" data-files>
-              <span class="setting-icon" aria-hidden="true">📦</span>
-              <div>
-                <div class="setting-title">File archive</div>
-                <div class="setting-desc">Browse your uploads and downloads.</div>
-              </div>
-              <a class="btn btn-ghost btn-sm" href="/archive/">Open</a>
-            </div>
-            <div class="setting-row">
-              <span class="setting-icon" aria-hidden="true">⛏️</span>
-              <div>
-                <div class="setting-title">Minecraft</div>
-                <div class="setting-desc">Your servers and the community server status.</div>
-              </div>
-              <a class="btn btn-ghost btn-sm" href="/minecraft/">Open</a>
-            </div>
-          </div>
+        <section class="dr" id="minecraft">
+          <h2><button type="button" aria-expanded="false" aria-controls="minecraft-in"><svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><g stroke="#120b24" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path fill="#3f9d6b" d="M24 5 42 14 24 23 6 14z"/><path fill="#9a5f35" d="M6 14v19l18 10V23z"/><path fill="#7d4a2b" d="M42 14v19L24 43V23z"/><path fill="#5cc98c" stroke="none" d="M24 8.5 34 13.7 27 17 18 12z"/><path fill="#3f9d6b" d="M6 14l18 9v5l-5-1-4-5-5 1-4-4zM42 14l-18 9v5l6-3 5-4 3 2 4-4z"/></g></svg><span class="tx"><span class="tt">Minecraft</span> <span class="st" data-tone="wait">Checking</span></span><i class="knob" aria-hidden="true"></i></button></h2>
+          <div class="ins" id="minecraft-in" hidden><div class="pad">
+            <p id="mcLinkText">One moment.</p>
+            <ol id="mcLinkSteps" hidden><li>Join the Cartofia Minecraft server.</li><li>Type <b>/cartofialink</b> in the chat. You get a private code.</li><li>Put the code here within 3 minutes. Show it to nobody.</li></ol>
+            <form id="mcLinkForm" hidden autocomplete="off" novalidate>
+              <label class="fd" id="mcLinkField">Your private code<input id="mcLinkCode" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="16"></label>
+              <button class="fb a" id="mcLinkButton">Check the code</button>
+              <button class="fb q" id="mcLinkReset" type="button" hidden>Use another code</button>
+            </form>
+            <p class="say" id="mcLinkStatus" role="status"></p><div id="mcLinkRetry"></div>
+            <p><a class="txt" href="/minecraft/">Your Minecraft worlds</a></p>
+          </div></div>
         </section>
-      </div>
-
-      <div class="ac-col">
-        <!-- Connections -->
-        <section class="pf-panel ac-group pf-rise" style="--d:.1s" aria-labelledby="acConnH">
-          <div class="ac-group-head"><p class="pf-eyebrow">Connections</p><h2 class="pf-h2" id="acConnH">Linked accounts</h2></div>
-          <div class="settings-list">
-            <div class="setting-row" id="minecraft" hidden>
-              <span class="setting-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none"><path d="M12 2 2 7v10l10 5 10-5V7z M2 7l10 5 10-5M12 12v10"/></svg></span>
-              <div>
-                <div class="setting-title">Minecraft</div>
-                <div class="setting-desc" id="mcLinkText"></div>
-                <form id="mcLinkForm" hidden autocomplete="off">
-                  <input id="mcLinkCode" aria-label="Private Minecraft code" placeholder="16-character code" spellcheck="false" autocomplete="off" maxlength="16" pattern="[a-fA-F0-9]{16}">
-                  <button id="mcLinkButton" class="btn btn-primary btn-sm">Verify code</button>
-                  <button type="button" id="mcLinkReset" class="btn btn-ghost btn-sm" hidden>Use another code</button>
-                </form>
-                <div class="setting-desc" id="mcLinkStatus" role="status"></div>
-              </div>
-            </div>
-            <div class="setting-row discord-row" id="discord">
-              <span class="setting-icon discord-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.891.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z"/></svg>
-              </span>
-              <div>
-                <div class="setting-title">Discord <span class="discord-state" id="discordState"></span></div>
-                <div class="setting-desc" id="discordDesc">Link Discord to get a DM when your Minecraft server comes online.</div>
-                <div class="discord-msg" id="discordMsg" role="status" aria-live="polite" hidden></div>
-              </div>
-              <span class="discord-actions">
-                <button id="discordLinkBtn" class="btn btn-primary btn-sm" type="button" hidden>Link Discord</button>
-                <button id="discordDisconnectBtn" class="btn btn-danger-soft btn-sm" type="button" hidden>Disconnect</button>
-              </span>
-            </div>
-          </div>
-          <p class="ac-empty">Connections are unavailable right now. Try again later.</p>
+        <section class="dr" id="discord">
+          <h2><button type="button" aria-expanded="false" aria-controls="discord-in"><svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="6" width="40" height="36" rx="11" fill="#5865f2" stroke="#120b24" stroke-width="2.6"/><path transform="translate(11.5 11.8) scale(1.03)" fill="#fff" d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.891.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.182 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.419 0 1.334-.956 2.419-2.157 2.419zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.419 0 1.334-.946 2.419-2.157 2.419z"/></svg><span class="tx"><span class="tt">Discord</span> <span class="st" data-tone="wait">Checking</span></span><i class="knob" aria-hidden="true"></i></button></h2>
+          <div class="ins" id="discord-in" hidden><div class="pad">
+            <p id="discordDesc">One moment.</p>
+            <p class="say" id="discordMsg" role="status"></p>
+            <button class="fb a" id="discordLinkBtn" type="button" hidden>Link Discord</button>
+            <button class="fb q" id="discordDisconnectBtn" type="button" hidden>Unlink Discord</button><div id="discordRetry"></div>
+          </div></div>
         </section>
-
-        <!-- Account & security -->
-        <section class="pf-panel ac-group pf-rise" style="--d:.2s" aria-labelledby="acSecH">
-          <div class="ac-group-head"><p class="pf-eyebrow">Security</p><h2 class="pf-h2" id="acSecH">Account &amp; sign-in</h2></div>
-          <div class="settings-list">
-            <div class="setting-row">
-              <span class="setting-icon" aria-hidden="true">🔐</span>
-              <div>
-                <div class="setting-title">Manage account</div>
-                <div class="setting-desc">Password, email, MFA and active sessions (Cartofia SSO).</div>
-              </div>
-              <a class="btn btn-ghost btn-sm" href="https://accounts.cartofia.com/if/user/" target="_blank" rel="noopener noreferrer">Open settings ↗</a>
-            </div>
-            <details id="ownSessions">
-              <summary>Cartofia browser sessions</summary>
-              <p class="setting-desc">Sign out other browsers here. Use Open settings above to manage Authentik sign-ins.</p>
-              <div id="personalDevices"></div>
-              <p id="deviceStatus" class="setting-desc" role="status"></p>
+        <section class="dr" id="safety">
+          <h2><button type="button" aria-expanded="false" aria-controls="safety-in"><svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><g stroke="#120b24" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path fill="#3ee6a6" d="M24 5 41 11v12c0 10-7 16-17 20C14 39 7 33 7 23V11z"/><path fill="#1f9a6d" stroke="none" d="M24 7.5 38.7 12.6V23c0 9-6 14.2-14.7 17.8z"/><path d="M16 24l6 6 11-12" stroke="#fff" stroke-width="4" fill="none"/></g></svg><span class="tx"><span class="tt">Safety</span> <span class="st" data-tone="wait">Checking</span></span><i class="knob" aria-hidden="true"></i></button></h2>
+          <div class="ins" id="safety-in" hidden><div class="pad">
+            <div id="safetyUpdates"></div>
+            <details id="playerReport">
+              <summary>Report a player</summary>
+              <form>
+                <label class="fd">Their Cartofia name<input name="player" required maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+                <label class="fd">Where did it happen?<select name="scope"><option value="user">Community</option><option value="forum">Forum</option><option value="arcade">Arcade</option><option value="minecraft">Minecraft</option></select></label>
+                <label class="fd">What happened, and when?<textarea name="message" required minlength="8" maxlength="600" rows="3"></textarea><small>Only the staff who look after that part of Cartofia can read it.</small></label>
+                <button class="fb a">Send report</button>
+              </form>
             </details>
-            <div class="setting-row ac-signout-row">
-              <span class="setting-icon" aria-hidden="true">🚪</span>
-              <div>
-                <div class="setting-title">Sign out</div>
-                <div class="setting-desc"><span class="status-dot" aria-hidden="true"></span>Signed in as <b id="dashFooterUsername">…</b></div>
-              </div>
-              <a id="logoutButton" href="#" class="btn btn-danger-soft btn-sm">Logout</a>
-            </div>
-          </div>
+            <p class="say" id="safetyStatus" role="status"></p>
+          </div></div>
         </section>
+        <section class="dr" id="security">
+          <h2><button type="button" aria-expanded="false" aria-controls="security-in"><svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><g stroke="#120b24" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path fill="#ffd84a" d="M27 21 42 36v6h-7v-5h-5v-5h-5l-4-4z"/><circle cx="17" cy="17" r="12" fill="#ffd84a"/><circle cx="14" cy="14" r="4" fill="#4a2f1a"/></g></svg><span class="tx"><span class="tt">Password</span> <span class="st" data-tone="none">Email and devices</span></span><i class="knob" aria-hidden="true"></i></button></h2>
+          <div class="ins" id="security-in" hidden><div class="pad">
+            <p>Your password, email and two step sign-in are kept on accounts.cartofia.com. It opens in a new tab.</p>
+            <p><a class="fb a" href="https://accounts.cartofia.com/if/user/" target="_blank" rel="noopener noreferrer">Change them there</a></p>
+            <h3 id="ownSessions">Where you’re signed in</h3>
+            <ul id="personalDevices" aria-labelledby="ownSessions"></ul>
+            <p class="say" id="deviceStatus" role="status" tabindex="-1"></p>
+            <p class="fine">Want to close your account? <a href="/privacy/#deletion">This is how</a>.</p>
+          </div></div>
+        </section>
+        </div>
+        <div class="mat"><p>Signed in as <b id="who">you</b></p><a class="fb q" id="logoutButton" href="/api/auth/logout">Sign out</a></div>
       </div>
     </div>
-  </main>
+    <section class="in more" aria-labelledby="moreH">
+      <h2 id="moreH">Looking for something else?</h2>
+      <p>Your picture, words, colours, friends and who can see you are on your page.</p>
+      <ul>
+        <li><a class="txt" href="/friends/">Friends</a></li>
+        <li><a class="txt" href="/achievements/">Trophies</a></li>
+        <li><a class="txt" href="/minecraft/">Minecraft worlds</a></li>
+      </ul>
+    </section>
+  </div>
 
-
-  <!-- ===== ERROR VIEW ===== -->
-  <main id="errorView" class="pf-wrap ac-main acct-hidden">
-    <div class="ac-error">
-      <div class="not-found-icon" aria-hidden="true">!</div>
-      <h1>Couldn't load your profile.</h1>
-      <p>Your session may have expired or the profile service is unreachable. Try refreshing or signing in again.</p>
-      <button id="errorSignIn" type="button" class="btn btn-coral">Sign In</button>
-    </div>
-  </main>
-
-  <footer class="site-footer">
-    <span class="footer-copy">© 2026 Cartofia. Built on a homelab.</span>
-    <nav class="footer-links" aria-label="Footer">
-      <a href="/arcade/">Arcade</a>
-      <a href="/achievements/">Achievements</a>
-      <a href="/minecraft/">Minecraft</a>
-      <a href="/forum/">Forum</a>
-      <a href="https://discord.gg/2uPuU3zyWW" target="_blank" rel="noopener noreferrer">Discord</a>
-      <a href="https://github.com/Beniaminexe" target="_blank" rel="noreferrer">GitHub</a>
-    </nav>
-  </footer>
-
-
+  <!-- The server does not answer -->
+  <section id="errorView" class="mid" hidden>
+    <img src="/assets/profile/house-off.webp?v=1" alt="" width="480" height="291" loading="lazy" onerror="this.remove()">
+    <h1>Nobody answers the door</h1>
+    <p>We couldn’t check if you’re signed in. Cartofia may be down for a moment, or you may be offline.</p>
+    <div class="two"><button class="fb a" id="errorRetry" type="button">Try again</button><button class="fb q" id="errorSignIn" type="button">Sign in</button></div>
+  </section>
+  <script>
+  // One view at a time. Somebody this tab knows sees the hall at once, with their own picture; account.js fills in the rest.
+  (() => {
+    const page = window.acPage, $ = id => document.getElementById(id), views = ['wait', 'guest', 'dash', 'error'];
+    page.show = name => {
+      for (const v of views) $(v + 'View').hidden = v !== name;
+      if (name === 'guest') document.querySelectorAll('.place [data-srcset], .place [data-src]').forEach(i => { for (const k of ['srcset', 'src']) if (i.dataset[k]) { i[k] = i.dataset[k]; delete i.dataset[k]; } });
+    };
+    page.face = (url, name) => {
+      const box = $('face'), b = document.createElement('b');
+      b.textContent = [...String(name || '').trim()].slice(0, 2).join('').toUpperCase() || '?';
+      if (!/^\/media\/profiles\/avatars\/[\w.-]+$/.test(url || '')) { box.replaceChildren(b); return; }
+      if (box.querySelector('img')?.getAttribute('src') === url) return;
+      const i = new Image();
+      i.alt = '';
+      i.onerror = () => i.replaceWith(b);
+      i.src = url;
+      box.replaceChildren(i);
+    };
+    if (page.leaving) { $('waitText').textContent = 'Taking you to the sign-in.'; $('waitView').classList.add('now'); return; }
+    const slug = window.cartofiaSite.ownPage(), me = window.cartofiaSite.ownFace();
+    if (!slug || !me || new URLSearchParams(location.search).has('next')) return;
+    page.face(me.avatar, me.initials);
+    $('yourPage').href = $('frame').href = '/u/' + slug;
+    page.show('dash');
+  })();
+  </script>
+</main>
+<footer class="foot"><span>Cartofia. Built on a homelab.</span><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="https://discord.gg/2uPuU3zyWW" target="_blank" rel="noopener noreferrer">Discord</a><a href="https://github.com/Beniaminexe/Cartofia-Arcade" target="_blank" rel="noopener noreferrer">GitHub</a></footer>
 <!-- shell:bottom -->
 <div class="dock-space"></div>
 <nav class="dock" aria-label="Sections">
@@ -345,487 +244,8 @@
 </nav>
 <button class="mapb" type="button" aria-haspopup="dialog"><img src="/assets/shell/map-6c9b3be5.webp" alt="" width="92" height="92"><span>Map</span></button>
 <!-- /shell:bottom -->
-  <script src="/assets/theme.js?v=4"></script>
-  <script src="/assets/notifications.js?v=5" defer></script>
-  <script>
-    /* ============================================================
-       OIDC PKCE auth — same logic as the previous account page.
-       Only applySession() / wiring changed for the new UI.
-       ============================================================ */
-
-    const OIDC = {
-      AUTHORITY:                  "https://accounts.cartofia.com/application/o/cartofia/",
-      CLIENT_ID:                  "cartofia",
-      REDIRECT_URI:               "https://cartofia.com/account/callback/",
-      POST_LOGOUT_REDIRECT_URI:   "https://cartofia.com/",
-      USERINFO_URL:               "https://accounts.cartofia.com/application/o/userinfo/",
-      REGISTRATION_URL:           "https://accounts.cartofia.com/if/flow/cartofia-enrollment/",
-    };
-
-    /* Group display name map — only shows whitelisted groups */
-    const GROUP_DISPLAY = {
-      "member":           "Member",
-      "archive_view":     "Archive Viewer",
-      "archive_upload":   "Uploader",
-      "arcade_player":    "Player",
-    };
-
-    /* DOM refs */
-    const refs = {
-      guestView:          document.getElementById("guestView"),
-      dashView:           document.getElementById("dashView"),
-      errorView:          document.getElementById("errorView"),
-      signInButton:       document.getElementById("signInButton"),
-      registerLink:       document.getElementById("registerLink"),
-      rememberMe:         document.getElementById("rememberMe"),
-      logoutButton:       document.getElementById("logoutButton"),
-      errorSignIn:        document.getElementById("errorSignIn"),
-      dashAvatar:         document.getElementById("dashAvatar"),
-      dashUsername:       document.getElementById("dashUsername"),
-      dashEmail:          document.getElementById("dashEmail"),
-      dashBadges:         document.getElementById("dashBadges"),
-      dashFooterUsername: document.getElementById("dashFooterUsername"),
-      viewPublicLink:     document.getElementById("viewPublicLink"),
-      viewPublicLink2:    document.getElementById("viewPublicLink2"),
-      statFriends:        document.getElementById("statFriends"),
-      statPlaytime:       document.getElementById("statPlaytime"),
-      statUploads:        document.getElementById("statUploads"),
-      statViews:          document.getElementById("statViews"),
-    };
-
-    let inviteNotificationsMounted = false;
-    function showView(name) {
-      refs.guestView.classList.toggle("acct-hidden", name !== "guest");
-      refs.dashView.classList.toggle("acct-hidden", name !== "dash");
-      refs.errorView.classList.toggle("acct-hidden", name !== "error");
-      if (name === "dash" && !inviteNotificationsMounted) {
-        inviteNotificationsMounted = true;
-        const settings = document.getElementById("invite-notifications");
-        import("/assets/invite-push.js?v=1").then(push => push.mountAccount(settings)).catch(() => {
-          settings.querySelector('[role="status"]').textContent = "Phone notifications are unavailable right now.";
-        });
-      }
-    }
-
-    function initialsFrom(name) {
-      const v = (name || "").trim();
-      return v ? v.slice(0, 2).toUpperCase() : "CA";
-    }
-
-    function formatPlaytime(seconds) {
-      const s = Number(seconds) || 0;
-      if (s < 60) return s + "s";
-      const m = Math.floor(s / 60);
-      if (m < 60) return m + "m";
-      const h = Math.floor(m / 60);
-      const rem = m % 60;
-      return rem ? h + "h " + rem + "m" : h + "h";
-    }
-
-    /* PKCE helpers (Web Crypto) */
-    function randomString(length) {
-      const bytes = new Uint8Array(length);
-      crypto.getRandomValues(bytes);
-      return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-    }
-
-    function base64url(buffer) {
-      return btoa(String.fromCharCode(...new Uint8Array(buffer)))
-        .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    }
-
-    async function generatePKCE() {
-      const verifier = randomString(64);
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-      return { verifier, challenge: base64url(digest) };
-    }
-
-    /* OIDC discovery */
-    let _discovery = null;
-    async function discover() {
-      if (_discovery) return _discovery;
-      const url = OIDC.AUTHORITY.replace(/\/$/, "") + "/.well-known/openid-configuration";
-      const resp = await fetch(url);
-      if (!resp.ok) throw new Error("OIDC discovery failed");
-      _discovery = await resp.json();
-      return _discovery;
-    }
-
-    /* Token storage */
-    function getToken()        { return sessionStorage.getItem("oidc_access_token")  || localStorage.getItem("oidc_access_token");  }
-    function getIdToken()      { return sessionStorage.getItem("oidc_id_token")       || localStorage.getItem("oidc_id_token");       }
-    function getRefreshToken() { return sessionStorage.getItem("oidc_refresh_token")  || localStorage.getItem("oidc_refresh_token");  }
-
-    function storeTokens(tokens) {
-      // Always persist to localStorage so a tab/browser close does not log
-      // the user out. Session ends only when they click Logout, which calls
-      // clearTokens() explicitly.
-      localStorage.setItem("oidc_access_token", tokens.access_token);
-      if (tokens.id_token)      localStorage.setItem("oidc_id_token",     tokens.id_token);
-      if (tokens.refresh_token) localStorage.setItem("oidc_refresh_token", tokens.refresh_token);
-      sessionStorage.removeItem("oidc_access_token");
-      sessionStorage.removeItem("oidc_id_token");
-      sessionStorage.removeItem("oidc_refresh_token");
-      // Mark as remembered (legacy flag — reads still find it).
-      localStorage.setItem("cartofia_remember", "true");
-      // Mirror cookie the Flask backend reads for cookie-based auth.
-      document.cookie = "access_token=" + tokens.access_token + "; path=/; max-age=31536000; SameSite=Strict; Secure";
-    }
-
-    function clearTokens() {
-      sessionStorage.removeItem("oidc_access_token");
-      sessionStorage.removeItem("oidc_id_token");
-      sessionStorage.removeItem("oidc_refresh_token");
-      localStorage.removeItem("oidc_access_token");
-      localStorage.removeItem("oidc_id_token");
-      localStorage.removeItem("oidc_refresh_token");
-      localStorage.removeItem("cartofia_remember");
-      document.cookie = "access_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict; Secure";
-    }
-
-    /* Userinfo — returns user object or null */
-    async function fetchUserinfo(token) {
-      const resp = await fetch(OIDC.USERINFO_URL, {
-        headers: { "Authorization": "Bearer " + token },
-      });
-      if (!resp.ok) return null;
-      const claims = await resp.json();
-      return {
-        username: claims.preferred_username || claims.sub || "",
-        email:    claims.email || "",
-        groups:   claims.groups || [],
-      };
-    }
-
-    /* Profile data from our API */
-    async function fetchProfile(token) {
-      try {
-        const resp = await fetch("/api/profile/me", {
-          credentials: "include",
-          headers: token ? { "Authorization": "Bearer " + token } : {},
-        });
-        if (!resp.ok) return null;
-        return await resp.json();
-      } catch (_) {
-        return null;
-      }
-    }
-
-    /* Server-side session (httpOnly cartofia_session cookie) — the primary
-       auth path since the Oct 2026 cookie migration. */
-    async function fetchCookieSession() {
-      try {
-        const data = await window.cartofiaSite.session;
-        if (!data || !data.authenticated || !data.user) return null;
-        return {
-          username: data.user.username || "",
-          email:    data.user.email || "",
-          groups:   data.user.groups || [],
-        };
-      } catch (_) {
-        return null;
-      }
-    }
-
-    /* Silent refresh */
-    async function tryRefresh() {
-      const refreshToken = getRefreshToken();
-      if (!refreshToken) return null;
-      const inLocal = !!localStorage.getItem("oidc_refresh_token");
-      try {
-        const disc = await discover();
-        const resp = await fetch(disc.token_endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({
-            grant_type:    "refresh_token",
-            client_id:     OIDC.CLIENT_ID,
-            refresh_token: refreshToken,
-          }),
-        });
-        if (!resp.ok) { clearTokens(); return null; }
-        const tokens = await resp.json();
-        const store = inLocal ? localStorage : sessionStorage;
-        store.setItem("oidc_access_token", tokens.access_token);
-        if (tokens.id_token)      store.setItem("oidc_id_token",     tokens.id_token);
-        if (tokens.refresh_token) store.setItem("oidc_refresh_token", tokens.refresh_token);
-        document.cookie = "access_token=" + tokens.access_token + "; path=/; SameSite=Strict; Secure";
-        return tokens.access_token;
-      } catch (_) {
-        clearTokens();
-        return null;
-      }
-    }
-
-    /* Start login (PKCE) */
-    async function startLogin() {
-      window.cartofiaSite.resetAccount();
-      /* New flow: let the backend own the PKCE round-trip. The browser just
-         gets a httpOnly session cookie at the end. No tokens in storage, no
-         refresh dance, no multi-tab races. */
-      const next = "/account/";
-      window.location.href = "/api/auth/start?next=" + encodeURIComponent(next);
-    }
-
-    /* Callback handler — runs on /account/callback/ */
-    async function handleCallback() {
-      const params = new URLSearchParams(window.location.search);
-      const code = params.get("code");
-      if (!code) return false;
-
-      if (params.get("error")) {
-        console.error("Login denied:", params.get("error_description") || params.get("error"));
-        window.history.replaceState({}, document.title, "/account/");
-        return true;
-      }
-
-      const storedState = sessionStorage.getItem("oidc_state");
-      if (params.get("state") !== storedState) {
-        console.error("Invalid OIDC state");
-        window.history.replaceState({}, document.title, "/account/");
-        return true;
-      }
-
-      const verifier = sessionStorage.getItem("oidc_pkce_verifier");
-      if (!verifier) {
-        console.error("Missing PKCE verifier");
-        window.history.replaceState({}, document.title, "/account/");
-        return true;
-      }
-
-      try {
-        const disc = await discover();
-        const resp = await fetch(disc.token_endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({
-            grant_type:    "authorization_code",
-            code:          code,
-            redirect_uri:  OIDC.REDIRECT_URI,
-            client_id:     OIDC.CLIENT_ID,
-            code_verifier: verifier,
-          }),
-        });
-        if (!resp.ok) {
-          const errBody = await resp.json().catch(function () { return {}; });
-          throw new Error(errBody.error_description || errBody.error || "Token exchange failed");
-        }
-        const tokens = await resp.json();
-        storeTokens(tokens);
-        sessionStorage.removeItem("oidc_pkce_verifier");
-        sessionStorage.removeItem("oidc_state");
-        window.history.replaceState({}, document.title, "/account/");
-        await loadSession(tokens.access_token);
-      } catch (err) {
-        console.error("Login failed:", err);
-        showView("error");
-      }
-      return true;
-    }
-
-    /* Logout */
-    async function doLogout(ev) {
-      if (ev) ev.preventDefault();
-      /* Clear any legacy localStorage tokens so a stale JWT can't resurrect
-         the old flow after a cookie logout. */
-      try { clearTokens(); } catch (_) {}
-      /* GET /api/auth/logout clears the cookie and redirects to Authentik's
-         end-session, which then redirects back to /. */
-      window.cartofiaSite.resetAccount();
-      window.location.href = "/api/auth/logout";
-    }
-
-    /* Populate dashboard with userinfo + profile data */
-    function applyDashboard(user, profileData) {
-      const username = user.username || "user";
-      const slug = (profileData && profileData.profile && profileData.profile.username_slug) || username;
-      const avatarUrl = (profileData && profileData.profile && profileData.profile.avatar_url) || "";
-      const displayName = (profileData && profileData.profile && profileData.profile.display_name) || username;
-
-      /* Avatar */
-      refs.dashAvatar.innerHTML = "";
-      if (avatarUrl) {
-        const img = document.createElement("img");
-        img.src = avatarUrl;
-        img.alt = displayName;
-        refs.dashAvatar.appendChild(img);
-      } else {
-        refs.dashAvatar.textContent = initialsFrom(displayName);
-      }
-
-      /* Identity text */
-      refs.dashUsername.textContent       = displayName;
-      refs.dashEmail.textContent          = user.email || "";
-      refs.dashFooterUsername.textContent = username;
-
-      /* Group badges (whitelist + map to display names) */
-      refs.dashBadges.innerHTML = "";
-      (user.groups || []).forEach(function (g) {
-        const label = GROUP_DISPLAY[g];
-        if (!label) return; /* skip unknown / internal groups */
-        const pill = document.createElement("span");
-        pill.className = "badge-pill";
-        pill.textContent = label;
-        refs.dashBadges.appendChild(pill);
-      });
-
-      /* Stats */
-      const stats = (profileData && profileData.stats) || {};
-      refs.statFriends.textContent  = String(stats.friends_count || 0);
-      refs.statPlaytime.textContent = formatPlaytime(stats.total_playtime_seconds);
-      refs.statUploads.textContent  = String(stats.uploads || 0);
-      refs.statViews.textContent    = String(stats.profile_views || 0);
-
-      /* Public profile links */
-      const publicUrl = "/u/" + encodeURIComponent(slug);
-      refs.viewPublicLink.href  = publicUrl;
-      refs.viewPublicLink2.href = publicUrl;
-    }
-
-    /* Given a working access token, fetch userinfo + profile and show dashboard */
-    async function loadSession(token) {
-      const user = await fetchUserinfo(token);
-      if (!user) {
-        /* token rejected — try a silent refresh once */
-        const newToken = await tryRefresh();
-        if (!newToken) { showView("guest"); return; }
-        const u2 = await fetchUserinfo(newToken);
-        if (!u2) { showView("error"); return; }
-        return loadSession(newToken);
-      }
-      showView("dash");
-      const profileData = await fetchProfile(token);
-      applyDashboard(user, profileData);
-      initDiscord(token);
-    }
-
-    /* Discord link (Connections). The OAuth callback returns here with
-       ?discord=ok|error&msg=…#discord. */
-    async function initDiscord(token) {
-      const row = document.getElementById("discord");
-      const state = document.getElementById("discordState");
-      const desc = document.getElementById("discordDesc");
-      const msg = document.getElementById("discordMsg");
-      const linkBtn = document.getElementById("discordLinkBtn");
-      const discBtn = document.getElementById("discordDisconnectBtn");
-      const hdrs = token ? { "Authorization": "Bearer " + token } : {};
-      function say(text, ok) {
-        msg.hidden = !text;
-        msg.textContent = text || "";
-        msg.className = "discord-msg " + (ok ? "ok" : "err");
-      }
-      async function refresh() {
-        let d = null;
-        try {
-          const r = await fetch("/api/discord/me", { credentials: "include", headers: hdrs });
-          d = r.ok ? await r.json() : null;
-        } catch (_) {}
-        if (!d) { row.hidden = true; return; }
-        row.hidden = false;
-        if (d.linked) {
-          state.textContent = "Linked";
-          state.className = "discord-state on";
-          desc.textContent = "Linked as @" + (d.username || "unknown") + ". The bot DMs you when your Minecraft server comes online.";
-          linkBtn.hidden = true; discBtn.hidden = false;
-        } else {
-          state.textContent = "";
-          state.className = "discord-state";
-          desc.textContent = "Link Discord to get a DM when your Minecraft server comes online.";
-          linkBtn.hidden = false; discBtn.hidden = true;
-        }
-      }
-      linkBtn.addEventListener("click", async function () {
-        linkBtn.disabled = true;
-        say("");
-        try {
-          const r = await fetch("/api/discord/link/start", { credentials: "include", headers: hdrs });
-          const d = await r.json().catch(function () { return {}; });
-          if (r.ok && d.redirect) { window.location.href = d.redirect; return; }
-          say(r.status === 503 ? "Discord linking isn't available right now." : (d.error || "Could not start Discord link."), false);
-        } catch (e) { say("Could not reach the server.", false); }
-        linkBtn.disabled = false;
-      });
-      discBtn.addEventListener("click", async function () {
-        if (!confirm("Disconnect Discord?")) return;
-        discBtn.disabled = true;
-        try {
-          const r = await fetch("/api/discord/link/disconnect", { method: "POST", credentials: "include", headers: hdrs });
-          if (!r.ok) throw new Error("HTTP " + r.status);
-          say("Discord disconnected.", true);
-          await refresh();
-        } catch (e) { say("Disconnect failed: " + e.message, false); }
-        discBtn.disabled = false;
-      });
-      const params = new URLSearchParams(window.location.search);
-      if (params.has("discord")) {
-        const ok = params.get("discord") === "ok";
-        say(ok ? "Discord linked." : "Discord link failed: " + (params.get("msg") || "unknown error"), ok);
-        history.replaceState(null, "", "/account/#discord");
-        row.scrollIntoView({ block: "center" });
-      }
-      await refresh();
-    }
-
-    /* Wire events */
-    refs.signInButton.addEventListener("click", startLogin);
-    refs.errorSignIn.addEventListener("click", startLogin);
-    refs.registerLink.addEventListener("click", function (e) {
-      e.preventDefault();
-      window.location.href = OIDC.REGISTRATION_URL;
-    });
-    refs.logoutButton.addEventListener("click", doLogout);
-
-    /* Init */
-    (async function init() {
-      /* Hash-triggered login (site.js sends users to /account/#login for sign-in) */
-      if (window.location.hash === "#login") {
-        history.replaceState({}, document.title, "/account/");
-        startLogin();
-        return;
-      }
-
-      /* OAuth callback (legacy client-side flow) */
-      if (await handleCallback()) return;
-
-      /* Cookie session (current flow) */
-      const cookieUser = await fetchCookieSession();
-      if (cookieUser) {
-        if (new URLSearchParams(window.location.search).has("auth_error")) {
-          history.replaceState({}, document.title, "/account/");
-        }
-        const nextParam = new URLSearchParams(window.location.search).get("next");
-        if (nextParam && /^\/(?![\/\\])/.test(nextParam)) {  /* same-origin paths only: no //host or /\host */
-          window.location.replace(nextParam);
-          return;
-        }
-        showView("dash");
-        applyDashboard(cookieUser, {profile: (await window.cartofiaSite.session).user});
-        const profileData = await fetchProfile(null);
-        if (profileData) applyDashboard(cookieUser, profileData);
-        initDiscord(null);
-        return;
-      }
-
-      /* Existing legacy token? */
-      const token = getToken();
-      if (token) {
-        await loadSession(token);
-        return;
-      }
-
-      /* No token — maybe a remembered refresh token */
-      const newToken = await tryRefresh();
-      if (newToken) {
-        await loadSession(newToken);
-        return;
-      }
-
-      showView("guest");
-    })();
-  </script>
-<script>
-// The file shelf is only mentioned to members who may open it.
-window.cartofiaSite?.identity?.then(me => { if (me?.authenticated && me.user?.can_view_archive === true) document.querySelector('[data-files]').classList.remove('acct-hidden'); }).catch(() => {});
-</script>
+<script src="/assets/theme.js?v=4"></script>
+<script src="/assets/notifications.js?v=6" defer></script>
+<script type="module" src="/account/account.js?v=1"></script>
 </body>
 </html>

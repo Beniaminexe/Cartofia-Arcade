@@ -277,7 +277,8 @@ fixture(async (ctx, state) => {
     await page.goto('/u/'); await page.waitForURL('**/u/mara');
     world(state, 'guest'); await page.goto('/account/profile/'); await page.waitForURL(/\/account\/\?next=%2Faccount%2Fprofile%2F/);
     world(state, 'owner'); state.down = true; await page.goto('/account/profile/'); await page.locator('h1', {hasText: 'The lights are out'}).waitFor(); state.down = false;
-    await page.goto('/account/profile/?discord=ok'); await page.waitForURL(/\/account\/\?discord=ok#discord/);
+    const passed = page.waitForRequest(r => r.isNavigationRequest() && /\/account\/\?discord=ok(#discord)?$/.test(r.url())); // the account page tidies the address as soon as it has read it
+    await page.goto('/account/profile/?discord=ok'); await passed; await page.waitForURL(/\/account\/(\?discord=ok)?#discord$/);
   });
   await step('first load on a phone', async () => {
     const w = world(state, 'visitor'), fresh = await ctx.newPage(); w.online = true; await fresh.goto('/u/mara'); await fresh.waitForSelector('.tr.mid'); await delay(1500);

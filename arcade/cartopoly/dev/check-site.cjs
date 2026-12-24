@@ -212,7 +212,7 @@ async function checkWorker(page, stack) {
   await page.wait("navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js')");
   await page.call('Network.setCacheDisabled', { cacheDisabled: true });
   assert.deepEqual(await page.evaluate(`(async () => {
-    const requests = await (await caches.open('cartofia-offline-v1')).keys();
+    const requests = await (await caches.open('cartofia-offline-v2')).keys();
     return requests.map(request => new URL(request.url).pathname);
   })()`), ['/offline.html']);
   await page.navigate(stack.origin + '/arcade/');

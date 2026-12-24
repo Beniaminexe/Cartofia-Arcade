@@ -1,0 +1,49 @@
+/* The owner's console for the two shared worlds. Used by minecraft/console/ only. */
+main:has(> #con){display:block;padding:0;max-width:none;width:auto;margin:0;min-height:calc(100dvh - var(--shell-h) - var(--dock-h));background:linear-gradient(#0d0a24,#1d1547 280px,#34205c 620px,#34203c)}
+#con{--ink:#120b24;--mint:#3ee6a6;position:relative;box-sizing:border-box;max-width:980px;margin:0 auto;padding:12px 16px 34px;color:#f5f0ff;font:400 16px/1.45 Outfit,system-ui,sans-serif}
+#con *{box-sizing:border-box}
+#con h1,#con p{margin:0}
+#con [hidden]{display:none!important}
+#con button,#con input{font:inherit;color:inherit;letter-spacing:0}
+#con :focus-visible{outline:3px solid #ffd84a;outline-offset:3px;border-radius:8px}
+#con .back{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:#e2d9f0;font-weight:600}
+#con .back:hover{color:#ffd84a}
+#con .back svg{width:18px}
+#con h1{font:800 clamp(31px,9vw,54px)/1.04 Unbounded,Outfit,sans-serif;letter-spacing:-.05em}
+#con #status{min-height:24px;margin-top:8px;color:#e2d9f0;font-size:16.500px}
+#con #status:empty{min-height:0;margin:0}
+#con .fb{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border-radius:14px;border:2px solid var(--ink);font-weight:600;color:var(--ink);background:linear-gradient(100deg,#ffd84a,#ff8a4a);box-shadow:0 5px 0 #a8461f;cursor:pointer;touch-action:manipulation}
+#con .fb:active{transform:translateY(4px);box-shadow:0 1px 0 #a8461f}
+#con .fb:disabled{background:#3a2c55;color:#d5cbe9;box-shadow:none;cursor:wait}
+#con #signin,#con #again{margin-top:16px}
+/* which world */
+#con fieldset{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-width:0;margin:10px 0 0;padding:0;border:0}
+#con legend,#con .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#con .w{position:relative;display:block;height:112px;margin:0;border:3px solid var(--ink);border-radius:14px;overflow:hidden;background:linear-gradient(#35267f,#b4558f 75%,#ff936b);box-shadow:0 0 0 2px #ffffff2b;cursor:pointer}
+#con .w img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 24%;filter:brightness(.55) saturate(.7);transition:filter .25s}
+#con .w b{position:absolute;left:0;right:0;bottom:0;padding:16px 10px 6px;background:linear-gradient(transparent,#120b24e6 55%);font:700 16px/1.2 Unbounded,Outfit,sans-serif;letter-spacing:-.03em}
+#con .w input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;z-index:1}
+#con .w:has(:checked){box-shadow:0 0 0 3px var(--mint),0 0 26px -4px #3ee6a688}
+#con .w:has(:checked) img{filter:none}
+#con .w:has(:checked) b{color:#a5f8d8}
+#con .w:has(:focus-visible){outline:3px solid #ffd84a;outline-offset:5px}
+#con .w:has(:disabled){opacity:.7}
+/* the board with the answers, and the line to type on */
+#con .board{margin-top:14px;padding:10px;border:3px solid var(--ink);border-radius:14px;background:repeating-linear-gradient(1.500deg,#8a5432 0 14px,#7d4a2b 14px 16px);box-shadow:inset 0 -6px 0 #5e3520,0 7px 0 #120b2488;padding-bottom:18px}
+#con #output{height:clamp(150px,33dvh,420px);overflow:auto;overscroll-behavior:contain;padding:12px 13px;border:3px solid var(--ink);border-radius:8px;background:#0f0b1d;font:15px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#con #output p+p{margin-top:12px}
+#con #output b{display:block;color:var(--mint);font-weight:600}
+#con #output .bad{color:#ffb9a6}
+#con #output .none{color:#c6bbdf}
+#con .entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;margin-top:10px}
+#con #command{width:100%;min-height:50px;padding:0 14px;border:3px solid var(--ink);border-radius:12px;background:#fff6e4;color:#241a2e;font:16px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+#con #command::placeholder{color:#75657d}
+#con #command:disabled{opacity:.7}
+@media(min-width:600px){#con .w img{left:auto;right:14px;width:290px}}
+@media(min-width:900px){
+ #con{padding:26px 40px 60px}
+ #con .w{height:150px}
+ #con .w b{font-size:19px;padding:20px 14px 9px}
+}
+@media(max-height:500px){#con .w{height:84px}#con .w img{width:170px}#con h1{font-size:32px}}
+@media(prefers-reduced-motion:reduce){#con *{transition:none!important}}

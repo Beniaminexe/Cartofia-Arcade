@@ -539,6 +539,7 @@
 
     if (session && session.authenticated && username) {
       addLink("Profile", session.user.username_slug ? "/u/" + encodeURIComponent(session.user.username_slug) : "/account/profile/");
+      addLink("Friends", "/friends/");
       addLink("Account", "/account/");
       addLink("Minecraft", "/minecraft/");
       // Shown where the bottom bar replaces the menu button (shell.css): the menu holds these elsewhere.

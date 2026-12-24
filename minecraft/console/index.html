@@ -2,33 +2,24 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/assets/site.js?v=21"></script>
+<title>Minecraft console | Cartofia</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Minecraft console · Cartofia</title>
+<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="/assets/icons/icon-192-2919c5c0.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#0d0a1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cartofia">
 <link rel="stylesheet" href="/assets/site.css?v=9">
-<style>
-:root{color-scheme:dark;font:16px/1.5 "DM Sans",system-ui,sans-serif;background:#100c20;color:#f6f2ff}
-*{box-sizing:border-box}body{max-width:52rem;margin:0 auto;padding:clamp(1rem,4vw,3rem)}
-a{color:#ffd66b}h1{font-size:clamp(2rem,6vw,3.4rem);letter-spacing:-.05em;margin:1.5rem 0}
-.panel{background:#211a35;border:1px solid #423851;border-radius:1rem;padding:clamp(1rem,3vw,1.6rem)}
-label{font-weight:650;display:block;margin-bottom:.4rem}select,input,button{font:inherit;border-radius:.5rem;padding:.65rem .85rem}
-select,input{color:inherit;background:#130f20;border:1px solid #83778e}button{color:#130f20;background:#ff966c;border:0;font-weight:750;cursor:pointer}
-button:disabled{opacity:.55;cursor:wait}.entry{display:flex;gap:.6rem}.entry input{flex:1;min-width:0}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;font: .91rem/1.6 "IBM Plex Mono",monospace;background:#120e1b;border-radius:.5rem;padding:1rem;min-height:11rem;max-height:46vh;overflow:auto}
-@media(max-width:26rem){.entry{flex-direction:column}}
-body{padding-top:calc(56px + clamp(1rem,4vw,3rem))}
-</style>
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="apple-touch-icon" href="/assets/icons/icon-192-2919c5c0.png">
-  <meta name="theme-color" content="#0d0a1c">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Cartofia">
-<script src="/assets/site.js?v=20" defer></script>
+<link rel="stylesheet" href="/assets/notifications.css?v=7">
+<link rel="stylesheet" href="console.css?v=1">
 <!-- shell:head -->
 <link rel="preload" href="/assets/fonts/outfit-latin-6c18d579.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/unbounded-latin-22f9b928.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/shell.css?v=3">
+<link rel="stylesheet" href="/assets/shell.css?v=4">
 <script src="/assets/shell.js?v=4"></script>
 <!-- /shell:head -->
 </head>
@@ -54,19 +45,23 @@ body{padding-top:calc(56px + clamp(1rem,4vw,3rem))}
   </div>
 </header>
 <!-- /shell:top -->
-<main>
- <a href="/minecraft/">← Minecraft</a>
+<main id="main"><div id="con">
+ <a class="back" href="/minecraft/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg>Minecraft</a>
  <h1>Server console</h1>
- <p id="status" role="status">Checking access…</p>
- <a id="signin" hidden href="/api/auth/start?next=%2Fminecraft%2Fconsole%2F">Sign in to Cartofia</a>
- <form id="console" class="panel" hidden>
-  <label for="world">World</label>
-  <select id="world"><option value="main">Main</option><option value="public">Public</option></select>
-  <pre id="output" role="log" aria-label="Command history"></pre>
-  <label for="command">Minecraft command</label>
-  <div class="entry"><input id="command" placeholder="list" maxlength="1024" required autocomplete="off" spellcheck="false"><button id="run">Run</button></div>
+ <p id="status" role="status">Checking your access.</p>
+ <a id="signin" class="fb" hidden href="/api/auth/start?next=%2Fminecraft%2Fconsole%2F">Sign in</a>
+ <button id="again" class="fb" type="button" hidden>Try again</button>
+ <form id="console" hidden>
+  <fieldset id="world"><legend>World</legend>
+   <label class="w"><img src="/assets/minecraft/main-on-600.webp?v=1" alt="" decoding="async"><input type="radio" name="world" value="main" checked><b>Main</b></label>
+   <label class="w"><img src="/assets/minecraft/public-on-600.webp?v=1" alt="" decoding="async"><input type="radio" name="world" value="public"><b>Public</b></label>
+  </fieldset>
+  <div class="board">
+   <div id="output" role="log" aria-label="Commands and answers" tabindex="0"></div>
+   <div class="entry"><label class="vh" for="command">Minecraft command</label><input id="command" placeholder="list" maxlength="1024" required autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="send"><button id="run" class="fb">Run</button></div>
+  </div>
  </form>
-</main>
+</div></main>
 <!-- shell:bottom -->
 <div class="dock-space"></div>
 <nav class="dock" aria-label="Sections">
@@ -77,6 +72,8 @@ body{padding-top:calc(56px + clamp(1rem,4vw,3rem))}
 </nav>
 <button class="mapb" type="button" aria-haspopup="dialog"><img src="/assets/shell/map-6c9b3be5.webp" alt="" width="92" height="92"><span>Map</span></button>
 <!-- /shell:bottom -->
-<script src="console.js" defer></script>
+<script src="/assets/theme.js?v=4"></script>
+<script src="/assets/notifications.js?v=6" defer></script>
+<script src="console.js?v=2" defer></script>
 </body>
 </html>

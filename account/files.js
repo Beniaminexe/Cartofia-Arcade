@@ -1,0 +1,3 @@
+/* Loaded by account.js only after the session says this member may open the archive. */
+export const area = ['archive', 'Archive'];
+export const row = `<section class="dr" data-files data-member-only><h2><a href="/archive/"><svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><g stroke="#120b24" stroke-width="2.600" stroke-linejoin="round"><path fill="#5fc3dd" d="M7 19h34v21H7z"/><path fill="#8fe0f2" d="M4 10h40v10H4z"/><path fill="#fff1d6" d="M18 25h12v6H18z"/></g></svg><span class="tx"><span class="tt">Files</span> <span class="st" data-tone="on">Open the archive</span></span><i class="go" aria-hidden="true"></i></a></h2></section>`;

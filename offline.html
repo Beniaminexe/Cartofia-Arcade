@@ -2,31 +2,61 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0d0a1c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Cartofia">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/icons/icon-192-2919c5c0.png">
-  <title>Offline · Cartofia</title>
+  <title>Offline | Cartofia</title>
+  <!-- sw.js keeps this one file and shows it when there is no network, so everything it needs is in here. -->
   <style>
-    * { box-sizing: border-box; }
-    body { font: 1rem/1.5 system-ui, sans-serif; color: #f5eeff; background: #0d0a1c; min-height: 100dvh; margin: 0; padding: 16px; display: grid; place-items: center; }
-    main { width: min(100%, 440px); border: 1px solid #423851; border-radius: 18px; background: #201731; padding: clamp(20px, 6vw, 40px); }
-    h1 { margin: 6px 0 0; font-size: clamp(28px, 7vw, 40px); line-height: 1.1; }
-    p { color: #c2b7d4; }
-    .brand { font-weight: 750; color: #ffac94; }
-    button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 10px; font: inherit; font-weight: 750; background: #ffdc80; color: #30200b; cursor: pointer; }
-    button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+    *{box-sizing:border-box}
+    html{background:#432840}
+    body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;overflow:hidden;color:#f5f0ff;background:radial-gradient(#fff 1.1px,transparent 1.6px) 12px 20px/151px 117px,radial-gradient(#ffe7a8 1.2px,transparent 1.8px) 60px 8px/193px 159px,linear-gradient(#0d0a1c,#17103a 30%,#33205f 65%,#6a3468);font:400 17px/1.45 Outfit,ui-rounded,system-ui,sans-serif}
+    main{position:relative;z-index:1;padding:max(40px,env(safe-area-inset-top)) 20px 0;max-width:560px;width:100%;margin:0 auto;text-align:center;background:radial-gradient(closest-side,#140e30 75%,#140e3000)}
+    .brand{font-weight:800;color:#ffd84a}
+    h1{margin:8px 0 0;font:800 clamp(34px,10vw,56px)/1.02 Unbounded,Outfit,ui-rounded,system-ui,sans-serif;letter-spacing:-.04em}
+    p{margin:12px 0 0;color:#e2d9f0;text-wrap:balance}
+    button{margin-top:20px;min-height:50px;padding:0 26px;border:2px solid #120b24;border-radius:14px;font:inherit;font-weight:700;color:#120b24;background:linear-gradient(100deg,#ffd84a,#ff8a4a);box-shadow:0 5px 0 #a8461f;cursor:pointer;touch-action:manipulation}
+    button:active{transform:translateY(4px);box-shadow:0 1px 0 #a8461f}
+    button:focus-visible{outline:3px solid #ffd84a;outline-offset:4px}
+    svg{display:block;overflow:visible;width:100%;height:48vh;height:max(300px,48dvh);flex:none;margin-top:auto}
+    .tw{animation:tw 4s ease-in-out infinite}
+    .sp{animation:sp 3.4s steps(1) infinite}
+    @keyframes tw{50%{opacity:.2}}
+    @keyframes sp{0%,100%{opacity:0}4%,9%{opacity:1}6%{opacity:0}12%{opacity:0}}
+    @media(max-height:500px){main{padding-top:16px}h1{font-size:32px}button{margin-top:12px}svg{margin-top:-30px;height:240px}}
+    @media(prefers-reduced-motion:reduce){.tw,.sp{animation:none}.sp{opacity:1}}
   </style>
 </head>
 <body>
   <main>
     <span class="brand">Cartofia</span>
     <h1>You're offline</h1>
-    <p>Reconnect to load this page.</p>
-    <button type="button" onclick="location.reload()">Retry</button>
+    <p>The wire to the village is down, and this page opens by itself when it is back.</p>
+    <button type="button" onclick="location.reload()">Try again</button>
   </main>
+  <svg viewBox="0 0 900 430" preserveAspectRatio="xMidYMax slice" aria-hidden="true" fill="none" stroke="#120b24" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <defs>
+      <g id="t"><path d="M0-22V0" stroke-width="12"/><path fill="#1f5a58" d="M0-150-38-92h20L-50-52h24L-60-16H60L26-52h24L18-92h20z"/><path fill="#2c7a6d" stroke="none" d="M-2-138-28-97h20L-38-57h22L-48-21h34c-4-40 4-80 12-117z"/></g>
+      <g id="f"><path fill="#7d4a2b" stroke-width="3" d="M-4 0v-44l6-6 6 6V0zM56 0v-44l6-6 6 6V0zM-30-36H90v9H-30zM-30-20H90v8H-30z"/></g>
+      <g id="h"><path fill="#6b4aa0" d="M-66 0v-74H66V0z"/><path fill="#3c2a72" d="M-84-70 0-136 84-70z"/><path fill="#5a3f97" stroke="none" d="M-70-73 0-129l14 11-52 45z"/><path fill="#2a1a4e" d="M-46-54h30v28h-30zM16-54h30v28H16z"/><path d="M-31-54v28M31-54v28" stroke-width="3"/><path fill="#8a5432" d="M-12 0v-36a12 12 0 0 1 24 0V0z"/></g>
+    </defs>
+    <g class="tw" stroke="none" fill="#ffe7a8"><circle cx="150" cy="110" r="2.200"/><circle cx="380" cy="60" r="2"/><circle cx="560" cy="86" r="2"/><circle cx="800" cy="70" r="2.200"/></g>
+    <path fill="#3a2360" stroke="none" d="M-900 260c300-90 600 20 900 10 120-70 220-60 330-20s210 30 320-14 180-30 250 4c300 40 600-60 900 0v190h-2700z"/>
+    <path fill="#432840" stroke="none" d="M-900 344h2700v90h-2700z"/>
+    <path fill="#2b6b57" d="M-900 334c300-8 600 6 900 0 140-6 300 6 450 0s300-6 450 0c300 6 600-8 900 0v18h-2700z"/>
+    <use href="#t" x="130" y="336"/><use href="#t" transform="translate(40 338) scale(1.200)"/><use href="#t" transform="translate(818 336) scale(1.150)"/><use href="#t" transform="translate(706 338) scale(.72)"/>
+    <use href="#h" x="590" y="336"/>
+    <use href="#f" x="220" y="338"/><use href="#f" x="330" y="338"/><use href="#f" x="400" y="338"/>
+    <path stroke-width="16" d="M284 338V118M470 338V118"/><path stroke="#96592f" stroke-width="9" d="M284 336V120M470 336V120"/>
+    <path fill="#96592f" d="M246 134h76v11h-76zM432 134h76v11h-76z"/><path fill="#8fd0ff" stroke-width="3" d="M252 120h10v14h-10zM306 120h10v14h-10zM438 120h10v14h-10zM492 120h10v14h-10z"/>
+    <path stroke-width="3.500" d="M-900 60c500 120 900 110 1157 60M497 120c50 30 80 50 93 78M311 120c14 60 4 120 20 156 6 14 20 18 30 10M443 120c-14 46-8 84-24 124"/>
+    <g class="sp" stroke="#ffd84a" stroke-width="3.500"><path d="M370 280l10-8M374 290l13 1M367 299l8 9M412 254l-9 8M420 257l-2 12M428 252l8 8"/></g>
+    <g fill="#8a5a48" stroke-width="3"><path d="M96 388l12-8 14 4 3 10-11 8-16-3zM566 392l10-6 13 4 1 9-11 6-12-4z"/><path fill="#57497f" d="M338 402l9-6 12 4v8l-10 5-12-4zM770 384l10-6 12 4 1 8-10 6-13-4z"/></g>
+  </svg>
+  <script>addEventListener('online', () => location.reload())</script>
 </body>
 </html>

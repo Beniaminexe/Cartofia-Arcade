@@ -1,4 +1,4 @@
-const offlineCache = 'cartofia-offline-v1';
+const offlineCache = 'cartofia-offline-v2';
 const offlinePage = '/offline.html';
 const inviteLinkPattern = /^\/arcade\/(?:cartopoly|rummy|ludo|blackjack|chess|bomber-raid)\/\?join=[A-Z0-9]{4,6}$/;
 const inviteLifetime = 30 * 60 * 1000;

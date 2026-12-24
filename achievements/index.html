@@ -1,32 +1,45 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-  <script src="/assets/site.js?v=20"></script>
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48" />
-<link rel="apple-touch-icon" href="/assets/icons/icon-192-2919c5c0.png" />
-<link rel="manifest" href="/manifest.webmanifest" />
-<title>Achievements — Cartofia</title>
-<meta name="description" content="Every Cartofia arcade achievement, grouped by game.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<meta charset="utf-8">
+<script src="/assets/site.js?v=21"></script>
+<title>The trophy hall | Cartofia</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="/assets/icons/icon-192-2919c5c0.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="description" content="Every trophy in the Cartofia arcade, game by game, and what to do for each one.">
+<meta name="theme-color" content="#0d0a1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cartofia">
 <link rel="stylesheet" href="/assets/site.css?v=9">
 <link rel="stylesheet" href="/assets/notifications.css?v=7">
-<link rel="stylesheet" href="/assets/profile-v2.css?v=2">
-  <meta name="theme-color" content="#0d0a1c">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Cartofia">
+<link rel="stylesheet" href="/assets/profile/profile.css?v=4">
+<link rel="stylesheet" href="/assets/profile/windows.css?v=1">
+<link rel="stylesheet" href="/assets/achievements/hall.css?v=1">
+<script>
+// Ask for a member's own trophies right away, before the page's scripts have arrived. call() in core.js picks the answer up.
+(() => {
+  if (!window.cartofiaSite?.ownPage?.()) return;
+  const early = window.pfEarly = {};
+  for (const url of new URLSearchParams(location.search).get('user') ? [] : ['/api/profile/me/achievements', '/api/arcade/stats/me']) {
+    early[url] = fetch(url, {credentials: 'include'});
+    early[url].catch(() => {});
+  }
+})();
+</script>
+<link rel="modulepreload" href="/assets/profile/core.js?v=4">
+<link rel="modulepreload" href="/assets/profile/trophies.js?v=4">
+<link rel="modulepreload" href="/assets/achievements/list.js?v=1">
 <!-- shell:head -->
 <link rel="preload" href="/assets/fonts/outfit-latin-6c18d579.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/unbounded-latin-22f9b928.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/shell.css?v=3">
+<link rel="stylesheet" href="/assets/shell.css?v=4">
 <script src="/assets/shell.js?v=4"></script>
 <!-- /shell:head -->
 </head>
-<body class="pf pf-trophies">
-
+<body class="ho">
 <!-- shell:top -->
 <a class="shell-skip" href="#main">Skip to content</a>
 <header class="nav" id="nav" data-shell="site">
@@ -48,56 +61,36 @@
   </div>
 </header>
 <!-- /shell:top -->
-
-<main class="pf-wrap ach-page">
-  <header class="pf-head ach-head">
-    <div>
-      <p class="pf-kicker"><span class="pf-bulbs" aria-hidden="true"><i></i><i></i><i></i></span>Trophy case</p>
-      <h1 class="pf-title">Achievements</h1>
-      <p class="pf-lead ach-sub" id="achSub">Every achievement in the Cartofia arcade, grouped by game.</p>
-    </div>
-    <div class="ach-progress" id="achProgress" hidden>
-      <span class="ach-progress-cup" aria-hidden="true">🏆</span>
-      <div class="ach-progress-body">
-        <div class="ach-progress-text" id="achProgressText"></div>
-        <div class="ach-progress-bar"><span id="achProgressBar"></span></div>
+<main id="main">
+<div id="pf" class="hall">
+  <div id="pg" data-mode="wait" aria-busy="true">
+    <header class="front">
+      <div class="in say">
+        <p class="kick">Under the arcade</p>
+        <h1 tabindex="-1">The trophy hall</h1>
+        <p class="lead">Every trophy, and what to do for each one.</p><i class="pb" hidden></i>
+        <noscript><p class="lead">This page needs JavaScript.</p></noscript>
+        <div class="go"></div>
       </div>
-    </div>
-  </header>
-
-  <div class="ach-toolbar">
-    <div class="tabs ach-filters" id="achFilters" role="group" aria-label="Filter by state" hidden>
-      <button class="tab ach-filter" type="button" data-filter="all" aria-pressed="true">All <span class="tab-count" data-count="all"></span></button>
-      <button class="tab ach-filter" type="button" data-filter="earned" aria-pressed="false">Earned <span class="tab-count" data-count="earned"></span></button>
-      <button class="tab ach-filter" type="button" data-filter="locked" aria-pressed="false">Locked <span class="tab-count" data-count="locked"></span></button>
-    </div>
-    <div class="ach-game-filters">
-      <button class="ach-game-scroll" type="button" data-direction="-1" aria-label="Scroll game filters left" aria-controls="achGameFilter" aria-disabled="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
-      </button>
-      <div class="ach-game-viewport">
-        <div class="ach-games" id="achGameFilter" role="group" aria-label="Filter by game"></div>
+      <div class="cel">
+        <div class="vault"><div class="dirt"><picture><source media="(max-width:599px)" srcset="/assets/profile/cellar-phone.webp?v=1"><img src="/assets/profile/cellar.webp?v=1" alt=""></picture><div class="arch"></div></div></div>
+        <ul class="names"><li></li><li></li><li></li></ul>
+        <p class="tell"></p>
       </div>
-      <button class="ach-game-scroll" type="button" data-direction="1" aria-label="Scroll game filters right" aria-controls="achGameFilter" aria-disabled="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
-      </button>
-    </div>
+    </header>
+    <nav class="rail" aria-label="Games"><div class="in"><div class="chips"></div></div></nav>
+    <div class="in"><div class="seg" role="group" aria-label="Show" hidden><button type="button" data-show="all" aria-pressed="true">All</button><button type="button" data-show="won" aria-pressed="false">Won</button><button type="button" data-show="left" aria-pressed="false">To win</button></div></div>
+    <p class="none" hidden></p>
+    <div class="rooms"></div>
+    <p class="vh" role="status" id="hall-say"></p>
   </div>
-  <p class="pf-sr" aria-live="polite" id="achStatus"></p>
-
-  <div class="ach-groups" id="achGroups"><div class="ach-empty">Loading achievements…</div></div>
+  <dialog id="pf-win" class="win" aria-labelledby="pf-winh"></dialog>
+  <dialog id="pf-tro" class="tro" aria-labelledby="pf-tn"></dialog>
+  <dialog id="pf-ask" class="ask" aria-labelledby="pf-askh"></dialog>
+  <div id="pf-toast" class="toast" role="status"></div>
+</div>
 </main>
-
-<footer class="site-footer">
-  <span class="footer-copy">© 2026 Cartofia. Built on a homelab.</span>
-  <nav class="footer-links" aria-label="Footer">
-    <a href="/arcade/">Arcade</a>
-    <a href="/forum/">Forum</a>
-    <a href="/account/">Account</a>
-    <a href="https://discord.gg/2uPuU3zyWW" target="_blank" rel="noopener noreferrer">Discord</a>
-  </nav>
-</footer>
-
+<footer class="foot"><span>Cartofia. Built on a homelab.</span><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="https://discord.gg/2uPuU3zyWW" target="_blank" rel="noopener noreferrer">Discord</a><a href="https://github.com/Beniaminexe/Cartofia-Arcade" target="_blank" rel="noopener noreferrer">GitHub</a></footer>
 <!-- shell:bottom -->
 <div class="dock-space"></div>
 <nav class="dock" aria-label="Sections">
@@ -109,220 +102,7 @@
 <button class="mapb" type="button" aria-haspopup="dialog"><img src="/assets/shell/map-6c9b3be5.webp" alt="" width="92" height="92"><span>Map</span></button>
 <!-- /shell:bottom -->
 <script src="/assets/theme.js?v=4"></script>
-<script src="/assets/notifications.js?v=5" defer></script>
-<script>
-(function () {
-  const groupsEl = document.getElementById('achGroups');
-  const gameBar = document.getElementById('achGameFilter');
-  const gameViewport = gameBar.parentElement;
-  const gameArrows = gameViewport.parentElement.querySelectorAll('.ach-game-scroll');
-  const GAME_ALIASES = { 'zuma-temple': 'zuma' };
-  const NO_PAGE = { general: 1, site: 1 };
-  /* Per-game accent (matches the arcade page cartridges) */
-  const GAME_ACCENT = {
-    cartofia: '#7cc8ff', cartopoly: '#ffcc7e', rummy: '#c8262d', ludo: '#ffb54a', snake: '#8bd94a', chess: '#b08cff', 'brick-blitz': '#ff52a2',
-    'bomber-raid': '#ff8c3a', minesweeper: '#9fb4d8', blackjack: '#2fc184', 'maze-chase': '#8c84ff',
-    'word-puzzle': '#f2c94c', zuma: '#2cc6b4', mahjong: '#4fc69b', 'pip-dash': '#c3ee45',
-  };
-  let stateFilter = 'all', gameFilter = 'all';
-
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-  function fmtDate(iso) {
-    const d = new Date(iso);
-    return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  }
-  function slugOf(g) { g = String(g || '').toLowerCase(); return GAME_ALIASES[g] || g; }
-  function gameArt(slug) { return `/assets/games/${encodeURIComponent(slug)}.${slug === 'cartopoly' ? 'webp' : 'svg'}`; }
-
-  async function viewerSlug() {
-    const me = await window.cartofiaSite.identity;
-    return me?.user?.username_slug || '';
-  }
-
-  function card(a, withState, userQ) {
-    const state = withState ? (a.earned ? 'earned' : 'locked') : '';
-    const rarity = String(a.rarity || 'common').toLowerCase();
-    const meta = [`<span class="ach-rarity">${esc(rarity)}</span>`];
-    if (withState && a.earned) meta.push(`<span class="ach-earned">✓ ${esc(fmtDate(a.unlocked_at) || 'earned')}</span>`);
-    else if (withState) meta.push('<span class="ach-locked-tag">Locked</span>');
-    meta.push(`<a class="ach-link" href="/achievements/${userQ}#${encodeURIComponent(a.id)}" aria-label="Link to ${esc(a.name)}">#</a>`);
-    return `<article class="ach-card ${state}" id="${esc(a.id)}" data-state="${state}" data-rarity="${esc(rarity)}">
-        <span class="ach-icon" aria-hidden="true">${esc(a.icon || '🏅')}</span>
-        <div style="min-width:0">
-          <h3 class="ach-name">${esc(a.name)}${state === 'locked' ? '<span class="pf-sr"> (locked)</span>' : ''}</h3>
-          <p class="ach-desc">${esc(a.description)}</p>
-          <div class="ach-meta">${meta.join('')}</div>
-        </div>
-      </article>`;
-  }
-
-  function render(data, withState, userQ) {
-    const games = data.games || [];
-    if (!games.length) { groupsEl.innerHTML = '<div class="ach-empty">No achievements yet.</div>'; return; }
-    groupsEl.innerHTML = games.map(g => {
-      const slug = slugOf(g.game);
-      const accent = GAME_ACCENT[slug] || 'var(--accent)';
-      const pct = withState && g.total ? Math.round(100 * (g.earned || 0) / g.total) : 0;
-      const count = withState ? `${g.earned || 0} / ${g.total} earned` : `${g.total} achievement${g.total === 1 ? '' : 's'}`;
-      const hasPage = !NO_PAGE[slug];
-      const title = hasPage ? `<a href="/arcade/${encodeURIComponent(slug)}/">${esc(g.name)}</a>` : esc(g.name);
-      return `<section class="ach-group" data-game="${esc(slug)}" id="game-${esc(slug)}" style="--g:${accent}" aria-labelledby="g-${esc(slug)}">
-          <div class="ach-group-head">
-            <div class="ach-cover"><img src="${gameArt(slug)}" alt="" loading="lazy" onerror="this.remove()"></div>
-            <div style="min-width:0">
-              <h2 id="g-${esc(slug)}">${title}</h2>
-              <div class="ach-group-sub">
-                ${withState ? `<span class="ach-group-bar" aria-hidden="true"><span style="width:${pct}%"></span></span>` : ''}
-                <span class="ach-group-count">${count}</span>
-              </div>
-            </div>
-            ${hasPage ? `<a class="ach-play" href="/arcade/${encodeURIComponent(slug)}/">Play →</a>` : ''}
-          </div>
-          <div class="ach-grid">${g.achievements.map(a => card(a, withState, userQ)).join('')}</div>
-        </section>`;
-    }).join('');
-
-    gameBar.innerHTML = `<button class="ach-game-chip" type="button" data-game="all" aria-pressed="true"><span class="ach-chip-all" aria-hidden="true">★</span>All games</button>`
-      + games.map(g => {
-        const slug = slugOf(g.game);
-        return `<button class="ach-game-chip" type="button" data-game="${esc(slug)}" aria-pressed="false"><img src="${gameArt(slug)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">${esc(g.name)}</button>`;
-      }).join('');
-    updateGameScroll();
-  }
-
-  function updateGameScroll() {
-    const left = gameBar.scrollLeft > 1;
-    const right = gameBar.scrollLeft + gameBar.clientWidth < gameBar.scrollWidth - 1;
-    gameViewport.toggleAttribute('data-more-left', left);
-    gameViewport.toggleAttribute('data-more-right', right);
-    gameArrows[0].setAttribute('aria-disabled', String(!left));
-    gameArrows[1].setAttribute('aria-disabled', String(!right));
-  }
-
-  gameBar.addEventListener('scroll', updateGameScroll, { passive: true });
-  new ResizeObserver(updateGameScroll).observe(gameBar);
-  document.fonts.ready.then(updateGameScroll);
-
-  for (const arrow of gameArrows) {
-    arrow.addEventListener('click', () => {
-      if (arrow.getAttribute('aria-disabled') === 'true') return;
-      const bounds = gameBar.getBoundingClientRect();
-      const chips = Array.from(gameBar.children, chip => chip.getBoundingClientRect());
-      const right = arrow.dataset.direction === '1';
-      const next = right ? chips.find(chip => chip.right > bounds.right + 1) : chips.findLast(chip => chip.left < bounds.left - 1);
-      if (!next) return;
-      gameBar.scrollBy({ left: right ? next.left - bounds.left - 2 : next.right - bounds.right + 2,
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-    });
-  }
-
-  gameBar.addEventListener('wheel', ev => {
-    if (ev.ctrlKey || ev.shiftKey || ev.deltaX || !ev.deltaY) return;
-    const remaining = ev.deltaY > 0 ? gameBar.scrollWidth - gameBar.clientWidth - gameBar.scrollLeft : gameBar.scrollLeft;
-    if (remaining <= 1) return;
-    ev.preventDefault();
-    const scale = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? gameBar.clientWidth : 1;
-    gameBar.scrollLeft += ev.deltaY * scale;
-  }, { passive: false });
-
-  gameBar.addEventListener('focusin', ev => {
-    if (ev.target.matches('.ach-game-chip')) ev.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  });
-
-  function applyFilter(f, game) {
-    if (f) stateFilter = f;
-    if (game) gameFilter = game;
-    document.querySelectorAll('.ach-filter').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filter === stateFilter)));
-    gameBar.querySelectorAll('.ach-game-chip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.game === gameFilter)));
-    document.querySelectorAll('.ach-card').forEach(c => { c.hidden = stateFilter !== 'all' && c.dataset.state !== stateFilter; });
-    let shown = 0;
-    document.querySelectorAll('.ach-group').forEach(gr => {
-      const gameOk = gameFilter === 'all' || gr.dataset.game === gameFilter;
-      gr.hidden = !gameOk || !gr.querySelector('.ach-card:not([hidden])');
-      if (!gr.hidden) shown += gr.querySelectorAll('.ach-card:not([hidden])').length;
-    });
-    document.getElementById('achStatus').textContent = shown + ' achievement' + (shown === 1 ? '' : 's') + ' shown';
-  }
-
-  function focusHash() {
-    const id = decodeURIComponent((location.hash || '').slice(1));
-    document.querySelectorAll('.ach-card.target').forEach(c => c.classList.remove('target'));
-    if (!id) return;
-    const el = document.getElementById(id);
-    if (!el || !el.classList.contains('ach-card')) return;
-    if (el.hidden || el.closest('.ach-group').hidden) applyFilter('all', 'all');
-    el.classList.add('target');
-    el.setAttribute('tabindex', '-1');
-    el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    el.focus({ preventScroll: true });
-  }
-
-  gameBar.addEventListener('click', ev => {
-    const b = ev.target.closest('[data-game]');
-    if (!b) return;
-    applyFilter(null, b.dataset.game);
-    if (b.dataset.game !== 'all') {
-      const gr = document.getElementById('game-' + b.dataset.game);
-      if (gr && !gr.hidden) {
-        const toolbar = gameBar.closest('.ach-toolbar');
-        const top = parseFloat(getComputedStyle(toolbar).top);
-        gr.style.scrollMarginTop = `${top + toolbar.offsetHeight + 8}px`;
-        gr.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      }
-    }
-  });
-
-  (async function init() {
-    const params = new URLSearchParams(location.search);
-    let user = (params.get('user') || '').trim().toLowerCase();
-    const mine = await viewerSlug();
-    if (!user && mine) user = mine;
-    let data = null, withState = false;
-    if (user) {
-      const r = await fetch('/api/achievements/catalog?user=' + encodeURIComponent(user)).catch(() => null);
-      if (r && r.ok) { data = await r.json(); withState = true; }
-    }
-    if (!data) {
-      const r = await fetch('/api/achievements/catalog').catch(() => null);
-      if (!r || !r.ok) { groupsEl.innerHTML = '<div class="ach-error">Could not load achievements. Try again later.</div>'; return; }
-      data = await r.json();
-      if (user && user !== mine) {
-        document.getElementById('achSub').textContent = 'That profile is private or does not exist. Showing every achievement.';
-      } else {
-        document.getElementById('achSub').innerHTML = 'Every achievement in the Cartofia arcade, grouped by game. <a href="/account/#login">Sign in</a> to track your progress.';
-      }
-    }
-    const userQ = withState ? '?user=' + encodeURIComponent(data.user.username) : '';
-    if (withState) {
-      const own = data.user.username === mine;
-      const who = own ? 'Your progress' : esc(data.user.display_name) + '’s progress';
-      document.getElementById('achSub').innerHTML = who + ' across every game. '
-        + (own ? '' : `<a href="/u/${encodeURIComponent(data.user.username)}">View profile</a>`);
-      document.getElementById('achProgress').hidden = false;
-      document.getElementById('achProgressText').textContent = `${data.earned} of ${data.total} earned · ${data.total ? Math.round(100 * data.earned / data.total) : 0}%`;
-      requestAnimationFrame(() => {
-        document.getElementById('achProgressBar').style.width = (data.total ? (100 * data.earned / data.total) : 0) + '%';
-      });
-      const filters = document.getElementById('achFilters');
-      filters.hidden = false;
-      filters.querySelector('[data-count="all"]').textContent = data.total;
-      filters.querySelector('[data-count="earned"]').textContent = data.earned;
-      filters.querySelector('[data-count="locked"]').textContent = data.total - data.earned;
-      filters.addEventListener('click', ev => {
-        const b = ev.target.closest('[data-filter]');
-        if (b) applyFilter(b.dataset.filter, null);
-      });
-      document.title = (own ? 'Your achievements' : data.user.display_name + '’s achievements') + ' — Cartofia';
-    }
-    render(data, withState, userQ);
-    applyFilter('all', 'all');
-    focusHash();
-    window.addEventListener('hashchange', focusHash);
-  })();
-})();
-</script>
+<script src="/assets/notifications.js?v=6" defer></script>
+<script type="module" src="/assets/achievements/hall.js?v=1"></script>
 </body>
 </html>

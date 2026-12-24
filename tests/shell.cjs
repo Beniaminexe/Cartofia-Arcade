@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { fixture, account, pages, delay } = require('./browser.cjs');
 const shots = process.env.SHOTS;
 const only = process.env.ONLY?.split(',');
-const site = pages.filter(p => !/^\/arcade\/[^/]+\/$/.test(p) && p !== '/admin/' && p !== '/achievements/' && p !== '/account/profile/' && (!only || only.includes(p)));
+const site = pages.filter(p => !/^\/arcade\/[^/]+\/$/.test(p) && p !== '/admin/' && p !== '/account/profile/' && (!only || only.includes(p)));
 const sizes = [[320,568],[360,740],[390,844],[768,1024],[1024,768],[1440,900]];
 const viewers = {
   guest: { user: null },

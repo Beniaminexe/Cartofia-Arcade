@@ -112,7 +112,7 @@
   }
   function hrefFor(n) {
     if (n.link) return n.link;
-    if (n.kind === 'friend_request') return '/account/profile/#friends';
+    if (n.kind === 'friend_request') return '/friends/';
     if (n.kind === 'friend_accepted' && n.actor && n.actor.username) return '/u/' + encodeURIComponent(n.actor.username);
     if (n.thread_id) return '/forum/thread/?id=' + n.thread_id;
     return '#';

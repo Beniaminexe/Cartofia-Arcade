@@ -1,0 +1,73 @@
+/*
+  /privacy/ and /terms/: a paper notice on a wooden board, at night. The words in the pages are legal text:
+  this file is only their look. The classes are the old ones.
+*/
+body.lg-body{--ink:#120b24;--pap:#fff6e4;--ptx:#2a1f33;--red:#a2331b;background:linear-gradient(#0d0a1c,#1b1246 340px,#2a1c55 900px,#171030)}
+body.lg-body::before{content:"";position:absolute;inset:0 0 auto;height:520px;z-index:0;opacity:.7;pointer-events:none;background-image:radial-gradient(#fff 1.1px,transparent 1.6px),radial-gradient(#ffe7a8 1.2px,transparent 1.8px);background-size:131px 97px,173px 139px;background-position:12px 20px,60px 8px;-webkit-mask-image:linear-gradient(#000,transparent);mask-image:linear-gradient(#000,transparent)}
+.lg-body main.legal-page{position:relative;z-index:1;display:block;width:auto;max-width:1096px;margin:0 auto;padding:22px 14px 40px;color:#f5f0ff;font:400 17px/1.6 Outfit,system-ui,sans-serif;letter-spacing:0}
+.lg-body main :focus-visible{outline:3px solid #ffd84a;outline-offset:3px;border-radius:8px}
+.lg-body main :is(h1,h2,p,ul,ol){margin:0}
+.lg-body main :is(ul,ol){padding:0;list-style:none}
+/* the heading */
+.lg-hero{padding:0 4px}
+.lg-hero-icon,.legal-kicker{display:none}
+.legal-title{font:800 clamp(33px,9.600vw,60px)/1.02 Unbounded,Outfit,sans-serif;letter-spacing:-.05em;text-wrap:balance}
+.legal-updated{margin-top:10px!important;color:#e2d9f0;font-size:16px}
+.lg-switch{display:flex;gap:3px;width:max-content;max-width:100%;margin-top:16px;padding:3px;border:0;border-radius:14px;background:#120b24}
+.lg-switch .tab{display:flex;align-items:center;min-height:44px;padding:0 11px;border-radius:11px;background:none;white-space:nowrap;border:0;color:#e2d9f0;font-weight:600;font-size:14.500px;box-shadow:none}
+.lg-switch .tab:hover{color:#ffd84a}
+.lg-switch .tab.active{background:#ffd84a;color:var(--ink)}
+/* what is on the notice */
+.lg-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;margin-top:20px}
+.lg-toc{padding:0 4px}
+.lg-toc-title{font:700 17px/1.2 Unbounded,Outfit,sans-serif;letter-spacing:-.03em}
+.lg-toc ol{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;margin-top:4px!important}
+.lg-toc a{display:flex;align-items:center;min-height:44px;color:#e2d9f0;font-size:15.500px;line-height:1.2;text-decoration:underline;text-decoration-color:#ffd84a88;text-decoration-thickness:2px;text-underline-offset:4px}
+.lg-toc a:hover{color:#ffd84a}
+/* the notice itself */
+.lg-doc{position:relative;min-width:0;padding:30px 20px 18px;color:var(--ptx);background:var(--pap);border:3px solid var(--ink);border-radius:5px;box-shadow:0 0 0 9px #7d4a2b,0 0 0 12px var(--ink),0 20px 0 6px #120b2488;margin:12px 0 18px}
+.lg-doc:focus{outline:none}
+.lg-doc::before,.lg-doc::after{content:"";position:absolute;top:9px;width:15px;height:15px;border-radius:50%;background:radial-gradient(circle at 36% 30%,#ffd1c4,#ff6b4a 45%,#b8391f);border:2px solid var(--ink)}
+.lg-doc::before{left:9px}
+.lg-doc::after{right:9px}
+.lg-section{scroll-margin-top:calc(var(--shell-h) + 14px);padding:12px 0 14px}
+.lg-section+.lg-section{border-top:2px dashed #cdb893;padding-top:22px;margin-top:8px}
+.lg-section h2{font:700 21px/1.15 Unbounded,Outfit,sans-serif;letter-spacing:-.035em;color:var(--ptx);text-wrap:balance}
+.lg-section p,.lg-section li{max-width:66ch;color:var(--ptx);font-size:17px;line-height:1.6}
+.lg-section :is(p,ul){margin-top:11px!important}
+.lg-section ul{display:grid;gap:10px}
+.lg-section li{position:relative;padding-left:21px}
+.lg-section li::before{content:"";position:absolute;left:2px;top:.62em;width:9px;height:9px;border-radius:50%;background:#ff6b4a;border:2px solid var(--ink)}
+.lg-section strong{font-weight:600;color:#120b24}
+.lg-section a{color:var(--red);font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;overflow-wrap:anywhere}
+.lg-section a:hover{color:#120b24}
+.lg-body main .lg-doc :focus-visible{outline-color:#6a46d8}
+.lg-section:target h2{text-decoration:underline;text-decoration-color:#ff6b4a;text-decoration-thickness:3px;text-underline-offset:6px}
+.lg-doc-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 20px;margin-top:14px!important;padding-top:8px;border-top:2px dashed #cdb893}
+.lg-doc-foot a{display:inline-flex;align-items:center;min-height:44px;color:var(--red);font-weight:600}
+.lg-doc-foot a:hover{color:#120b24}
+/* the foot of the page */
+.lg-body .foot{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 20px;max-width:1200px;margin:0 auto;padding:16px;color:#c9bde0;font:400 15px/1.4 Outfit,sans-serif}
+.lg-body .foot span{flex:1 1 230px}
+.lg-body .foot a{color:inherit;display:inline-flex;align-items:center;min-height:44px;min-width:44px}
+.lg-body .foot a:hover{color:#ffd84a}
+@media(min-width:900px){
+ .lg-body main.legal-page{padding:46px 40px 70px}
+ .lg-switch .tab{padding:0 20px;font-size:16px}
+ .lg-layout{grid-template-columns:230px minmax(0,1fr);gap:46px;margin-top:34px;align-items:start}
+ .lg-toc{position:sticky;top:calc(var(--shell-h) + 22px)}
+ .lg-toc ol{grid-template-columns:1fr;gap:0}
+ .lg-toc a{min-height:40px;padding-left:14px;border-left:3px solid #ffffff2b;text-decoration:none;font-size:16px}
+ .lg-toc a[aria-current=true]{border-color:#ffd84a;color:#ffd84a;font-weight:600}
+ .lg-doc{padding:42px 50px 26px}
+ .lg-section h2{font-size:25px}
+ .lg-section p,.lg-section li{font-size:18px}
+}
+@media(min-width:1024px){.lg-body .foot{padding-left:118px}}
+@media(max-height:500px){.lg-toc{position:static}}
+@media print{
+ .lg-body :is(.nav,.dock,.dock-space,.mapb,.foot,.lg-toc,.lg-switch,.shell-skip){display:none!important}
+ body.lg-body,.lg-doc{background:none!important;color:#000}
+ .legal-title,.legal-updated{color:#000!important}
+ .lg-doc{border:0;box-shadow:none;padding:0}
+}
