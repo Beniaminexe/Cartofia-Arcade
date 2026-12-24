@@ -176,6 +176,7 @@
   <script src="/assets/notifications.js?v=6" defer></script>
   <script src="/assets/game-utils.js?v=4"></script>
   <script src="/assets/game-stats.js?v=4" defer></script>
+  <script src="/arcade/word-puzzle/guesses.js?v=1"></script>
   <script src="/arcade/word-puzzle/render.js?v=1"></script>
   <script>
     (function () {
@@ -187,6 +188,12 @@
         "shore", "smile", "solar", "sound", "spark", "spice", "stone", "storm", "sugar", "tiger",
         "toast", "trail", "vivid", "whale", "wheat", "world", "youth", "zebra"
       ];
+
+      const GUESSES = new Set(WORDS);
+      const guessBlob = window.WORD_GUESSES || "";
+      for (let i = 0; i + 5 <= guessBlob.length; i += 5) {
+        GUESSES.add(guessBlob.slice(i, i + 5).toLowerCase());
+      }
 
       const MAX_GUESSES  = 6;
       const WORD_LENGTH  = 5;
@@ -395,7 +402,7 @@
 
       function submitGuess() {
         if (currentGuess.length !== WORD_LENGTH) { setNotice("Word must be exactly 5 letters.", "warn"); art("invalid", guesses.length); return; }
-        if (!WORDS.includes(currentGuess))        { setNotice("Word not in puzzle dictionary.", "warn"); art("invalid", guesses.length); return; }
+        if (!GUESSES.has(currentGuess))           { setNotice("Word not in puzzle dictionary.", "warn"); art("invalid", guesses.length); return; }
         const states = evaluateGuess(currentGuess);
         guesses.push({ word: currentGuess, states });
         for (let i = 0; i < WORD_LENGTH; i++) setKeyColor(currentGuess[i], states[i]);
