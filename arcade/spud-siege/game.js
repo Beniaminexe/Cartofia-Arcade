@@ -1,7 +1,7 @@
 // The page before the game: how far you are, the lists, the trophies. The game is one big file, so it is fetched only when somebody starts it.
 (function () {
   'use strict';
-  var FILE = '/arcade/spud-siege/game.html?v=2', STATS = '/api/arcade/games/spud-siege', $ = function (id) { return document.getElementById(id); };
+  var FILE = '/arcade/spud-siege/game.html?v=3', STATS = '/api/arcade/games/spud-siege', $ = function (id) { return document.getElementById(id); };
   var TROPHIES = [
     ['first_cellar', 'Knock Knock', 'Smash your first Cellar'], ['stars_9', 'Mash Hit', 'Collect 9 stars'],
     ['allotment', 'Cabbage Patched', 'Beat The Big Cabbage'], ['no_losses', 'Not a Scratch', 'Win level 5 or later and lose nobody'],
@@ -13,9 +13,14 @@
   function read(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
 
   /* ---------- how far you are ---------- */
+  function count(l) { return Object.keys(l || {}).reduce(function (n, k) { return n + (l[k].stars || 0); }, 0); }
   function you() {
-    var mine = read('spud-siege-mine'), s = mine && mine.state || read('spud-siege-1'), l = s && s.levels || {}, stars = 0, beaten = 0;
-    Object.keys(l).forEach(function (k) { stars += l[k].stars || 0; if (l[k].stars > 1) beaten = Math.max(beaten, +k); });
+    var mine = read('spud-siege-mine'), old = read('spud-siege-1'), s = mine && mine.state || old, l = s && s.levels || {}, stars = count(l), beaten = 0;
+    Object.keys(l).forEach(function (k) { if (l[k].stars > 1) beaten = Math.max(beaten, +k); });
+    if (mine && mine.state && old && count(old.levels) > stars) {      // played here before signing in, and further
+      $('sgYou').textContent = 'This browser has a better village, with ' + count(old.levels) + ' stars. Carry on to move it to your account';
+      $('preGameStart').textContent = 'Carry on'; return;
+    }
     if (!stars) return;
     $('sgYou').textContent = (beaten >= 24 ? 'All 24 beaten' : 'Level ' + (beaten + 1) + ' is next') + ', ' + stars + ' of 72 stars' + (typeof s.chips === 'number' ? ', ' + s.chips.toLocaleString('en-GB') + ' chips' : '');
     $('preGameStart').textContent = 'Carry on';

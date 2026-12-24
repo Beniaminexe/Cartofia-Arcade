@@ -2935,7 +2935,7 @@ var SpudStore = (function () {
   }
   function take(d) {                                     // the server's word
     if (d.me && d.me !== who) return;
-    if (d.rank !== undefined) me = { rank: d.rank, strength: d.strength, left: d.left, news: d.news, fights: d.fights, wins: d.wins };
+    if (d.rank !== undefined) me = { rank: d.rank, strength: d.strength, left: d.left, news: d.news, fights: d.fights, wins: d.wins, adopt: d.adopt === true };
     else if (me && d.strength) me.strength = d.strength;
     if (sound(d.state)) state = d.state;
     write(MINE, { me: who, state: state, info: me }); tell();
@@ -3065,13 +3065,22 @@ var SpudStore = (function () {
         var some = ids.splice(0, 5); if (!some.length) return Promise.resolve(true);
         return ask('bring', { guest: true, fights: some.map(function (id) { return { id: id, replay: b[id].replay }; }) }).then(function (d) {
           if (!d.ok) { why = d.error; return false; }
-          take(d); got += d.got || 0; (d.fights || []).forEach(function (f) { if (f.ok) count++; else why = why || f.error; }); return part();
+          take(d); got += d.got || 0; (d.fights || []).forEach(function (f) { if (f.ok) { count++; delete b[f.id]; } else why = why || f.error; }); return part();
         });
       }
       return part().then(function (all) {
         if (!all) return no(why);
-        return (bare ? furnish() : Promise.resolve()).then(function () { write(BEST, null); tell(); return { ok: count > 0 || !why, state: state, got: got, levels: count, error: why }; });
+        return (bare ? furnish() : Promise.resolve()).then(function () { write(BEST, Object.keys(b).length ? b : null); tell(); return { ok: count > 0 || !why, state: state, got: got, levels: count, error: why }; });
       });
+    }); });
+  }
+  /* The village from before the account, whole: { stars, level } when it is further than the account's, else null. */
+  function starsOf(s) { return Object.keys(s.levels).reduce(function (n, k) { return n + (s.levels[k].stars || 0); }, 0); }
+  function oldOne() { return signed && me && me.adopt && starsOf(guest) > starsOf(state) ? { stars: starsOf(guest), level: Object.keys(guest.levels).filter(function (k) { return guest.levels[k].stars > 1; }).length, now: starsOf(state) } : null; }
+  function adopt() {
+    return ready.then(function () { return turn(function () {
+      if (!oldOne()) return no('There is no better village in this browser');
+      return ask('adopt', { state: guest }).then(function (d) { if (!d.ok) return no(d.error); take(d); write(BEST, null); return { ok: true, state: state }; });
     }); });
   }
   // Buy the guest's things again with the chips that were just earned: what fits, fits.
@@ -3097,8 +3106,8 @@ var SpudStore = (function () {
     else if (e.key === MINE) { v = read(MINE); if (v && signed && v.me === who && sound(v.state) && v.state.seq >= state.seq) { state = v.state; me = v.info || me; tell(); } }
   });
   return {
-    get state() { return state; }, get signedIn() { return signed; }, get away() { return away; }, get me() { return me; }, get waiting() { return waiting().length; }, get toBring() { return signed ? better().length : 0; },
-    ready: ready, act: act, begin: begin, get: get, bring: bring, leaveBehind: function () { write(BEST, null); tell(); },
+    get state() { return state; }, get signedIn() { return signed; }, get away() { return away; }, get me() { return me; }, get waiting() { return waiting().length; }, get toBring() { return signed && !oldOne() ? better().length : 0; },
+    ready: ready, act: act, begin: begin, get: get, bring: bring, get old() { return oldOne(); }, adopt: adopt, leaveBehind: function () { write(BEST, null); tell(); },
     on: function (f) { list.push(f); return function () { list = list.filter(function (x) { return x !== f; }); }; }
   };
 })();
@@ -7035,7 +7044,7 @@ var SpudShop = (function () {
 (function () {
   'use strict';
   var App = SpudApp, el = App.el, ALONE = !!window.SPUD_ALONE, TABS = ALONE ? [['raid', 'House bases']] : [['raid', 'Raids'], ['friends', 'Friends'], ['news', 'News'], ['top', 'The best']];     // SPUD_ALONE: a page without the server part
-  var root = null, pane = null, tab = 'raid', even = false, turn = 0, off = null, asked = false, kept = {}, busy = false;
+  var root = null, pane = null, tab = 'raid', even = false, turn = 0, off = null, asked = false, offered = false, kept = {}, busy = false;
   try { even = localStorage.getItem('spud-siege-even') === '1'; asked = sessionStorage.getItem('spud-siege-asked') === '1'; } catch (e) {}
 
   /* ---------- words ---------- */
@@ -7130,7 +7139,7 @@ var SpudShop = (function () {
     s.textContent = '';
     if (me && (tab === 'raid' || tab === 'top')) add(s, add(el('div', 'you'), rank(me.rank), el('span', '', me.left ? me.left + (me.left === 1 ? ' raid' : ' raids') + ' with chips left today' : 'No more chips today, raids still move your rank')));
     if (SpudStore.waiting) s.appendChild(el('p', 'wait', SpudStore.waiting === 1 ? 'One fight is waiting to be counted. It is safe.' : SpudStore.waiting + ' fights are waiting to be counted. They are safe.'));
-    if (SpudStore.toBring) s.appendChild(bringCard());
+    if (SpudStore.old) s.appendChild(oldCard()); else if (SpudStore.toBring) s.appendChild(bringCard());
     s.dataset.who = now; if (was && was !== now) show();
   }
   function show() {
@@ -7268,6 +7277,7 @@ var SpudShop = (function () {
     var c = el('div', 'bring'); add(c, el('p', '', bringWords()));
     return add(c, add(el('div', 'two'), btn('side', 'Leave them', function () { SpudStore.leaveBehind(); }), btn('main', 'Bring them', function (b) { b.disabled = true; b.textContent = 'Watching'; bringNow(); })));
   }
+  function oldCard() { var c = el('div', 'bring'); return add(c, el('p', '', 'This browser has a better village, with ' + SpudStore.old.stars + ' stars.'), add(el('div', 'two'), btn('main', 'Move it to my account', function (b) { b.disabled = true; SpudStore.adopt().then(function (d) { App.toast(d.ok ? 'Your village is on your account now.' : d.error, 4200); status(); }); }))); }
   function bringNow() {
     return SpudStore.bring().then(function (d) {
       App.toast(d.ok ? (d.levels ? d.levels + (d.levels === 1 ? ' level' : ' levels') + ' came along' + (d.got ? ', with ' + d.got + ' chips.' : '.') : 'They were already there.') : d.error, 4200); status();
@@ -7275,6 +7285,13 @@ var SpudShop = (function () {
   }
   // Asked once, on the home screen, never in the middle of a fight.
   function offer() {
+    var o = SpudStore.old;
+    if (o && !offered && App.here === 'home') {
+      offered = true;
+      App.ask({ title: 'Is this your village?', text: 'This browser has a village with ' + o.stars + ' stars and ' + o.level + (o.level === 1 ? ' level' : ' levels') + ' beaten. Your account has ' + o.now + (o.now === 1 ? ' star' : ' stars') + '. Put the better one on your account, with its base and its chips?', yes: 'Yes, move it', no: 'Not now' }).then(function (y) {
+        if (y) SpudStore.adopt().then(function (d) { App.toast(d.ok ? 'Your village is on your account now.' : d.error, 4200); });
+      }); return;
+    }
     if (asked || App.here !== 'home' || !SpudStore.toBring) return; asked = true; try { sessionStorage.setItem('spud-siege-asked', '1'); } catch (e) {}
     App.ask({ title: 'Bring your levels along?', text: bringWords(), yes: 'Bring them', no: 'Not now' }).then(function (y) { if (y) bringNow(); });
   }
