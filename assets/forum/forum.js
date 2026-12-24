@@ -32,6 +32,7 @@ window.CartofiaForum = (() => {
     ital: S('<path d="M10 5h7M7 19h7M14 5l-4 14"/>'), link: S('<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700L12 7"/><path d="M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700L12 17"/>'),
     list: S('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.500" cy="6" r=".8" fill="currentColor"/><circle cx="4.500" cy="12" r=".8" fill="currentColor"/><circle cx="4.500" cy="18" r=".8" fill="currentColor"/>'),
     code: S('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>'), you: S('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7"/>'),
+    pic: S('<rect x="3" y="5" width="18" height="14" rx="2.500"/><circle cx="8.500" cy="10" r="1.600"/><path d="M4 17l5-4.500 3.500 3L16 12l4.500 4"/>'),
     again: S('<path d="M20 12a8 8 0 1 1-2.300-5.600M20 3.500V8h-4.500"/>'),
   };
 
@@ -139,7 +140,7 @@ window.CartofiaForum = (() => {
   const catColor = c => CAT_COLORS[c.slug] || PALETTE[Math.max(0, cats.indexOf(c)) % PALETTE.length];
   const catOf = t => cats.find(c => c.id === t.category_id);
   const chip = t => { const c = catOf(t); return c ? `<a class="ct" href="/forum/?category=${encodeURIComponent(c.slug)}" style="--c:${catColor(c)}">${esc(c.name)}</a>` : ''; };
-  const flags = t => (t.pinned ? '<span class="fx">Pinned</span>' : '') + (t.locked ? '<span class="fx">Locked</span>' : '');
+  const flags = t => (t.poll ? `<span class="fx pl">Poll${t.poll.voters ? ', ' + plural(t.poll.voters, 'vote') : ''}</span>` : '') + (t.pinned ? '<span class="fx">Pinned</span>' : '') + (t.locked ? '<span class="fx">Locked</span>' : '');
 
   /* ---------------- new since the last visit, in this browser only ---------------- */
   const seen = (() => {
@@ -257,9 +258,9 @@ window.CartofiaForum = (() => {
   const problem = e => e.safety ? 'You can read, but you can’t write just now. <a href="/account/#safety">See why, and what you can do</a>' : e.status === 404 ? 'This was deleted or hidden while you were writing. Copy your text if you want to keep it.' : e.status === 401 ? 'You’re not signed in any more. Your text is still here. Sign in on another tab, then send it again. <a href="/account/#login" target="_blank" rel="noopener">Sign in</a>' : esc(e.message);
 
   /* ---------------- the text box ---------------- */
-  const FMT = [['b', 'Bold', 'bold'], ['i', 'Italic', 'ital'], ['a', 'Link', 'link'], ['q', 'Quote', 'quote'], ['l', 'List', 'list'], ['c', 'Code', 'code']];
+  const FMT = [['b', 'Bold', 'bold'], ['i', 'Italic', 'ital'], ['a', 'Link', 'link'], ['q', 'Quote', 'quote'], ['l', 'List', 'list'], ['c', 'Code', 'code'], ['p', 'Picture', 'pic']];
   const editor = (id, label, value = '', rows = 4, holder = label) => `<div class="ed" data-ed="${id}"><div class="eh"><div class="wp" role="group" aria-label="View"><button type="button" data-v="w" aria-pressed="true">Write</button><button type="button" data-v="p" aria-pressed="false">Preview</button></div><div class="tb" role="toolbar" aria-label="Formatting">${FMT.map(([f, n, i], k) => `<button type="button" data-f="${f}" aria-label="${n}" title="${n}"${k ? ' tabindex="-1"' : ''}>${IC[i]}</button>`).join('')}</div></div>
-    <label class="vh" for="ta-${id}">${label}</label><textarea id="ta-${id}" rows="${rows}" maxlength="10000" placeholder="${holder}" aria-describedby="df-${id} er-${id}">${esc(value)}</textarea><ul class="mn" id="mn-${id}" role="listbox" aria-label="People" hidden></ul><div class="pv md" hidden></div><div class="ef"><p class="df" id="df-${id}"></p></div><p class="er" id="er-${id}" role="alert"></p></div>`;
+    <label class="vh" for="ta-${id}">${label}</label><textarea id="ta-${id}" rows="${rows}" maxlength="10000" placeholder="${holder}" aria-describedby="df-${id} er-${id}">${esc(value)}</textarea><ul class="mn" id="mn-${id}" role="listbox" aria-label="People" hidden></ul><div class="pv md" hidden></div><div class="ef"><p class="df" id="df-${id}"></p></div><input type="file" class="fp" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><p class="er" id="er-${id}" role="alert"></p></div>`;
   function insert(ta, f) {
     const s = ta.selectionStart, e = ta.selectionEnd, v = ta.value, sel = v.slice(s, e);
     const put = (t, a, b) => { ta.focus(); ta.setRangeText(t, s, e, 'end'); if (a != null) ta.setSelectionRange(s + a, s + b); ta.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -288,14 +289,44 @@ window.CartofiaForum = (() => {
     ta.addEventListener('blur', () => setTimeout(hide, 150));
     if (ta.form) ta.form.addEventListener('submit', () => { n++; clearTimeout(timer); hide(); });
   }
+  // Made smaller here first, which also leaves out where and when a photo was taken. A GIF goes as it is, so that it still moves.
+  async function small(f) {
+    if (f.type === 'image/gif') return f; let img;
+    try { img = await createImageBitmap(f, { imageOrientation: 'from-image' }); } catch { throw new Error('This browser can’t open that picture. Try a JPG or PNG.'); }
+    const k = Math.min(1, 1800 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); img.close();
+    const as = (type, q) => new Promise(ok => c.toBlob(ok, type, q)); let b = await as('image/webp', .86); if (!b || b.type !== 'image/webp') b = await as(f.type === 'image/png' ? 'image/png' : 'image/jpeg', .88); if (b && b.size > 4e6) b = await as('image/jpeg', .8);
+    if (!b) throw new Error('This browser can’t open that picture. Try a JPG or PNG.'); return b;
+  }
+  async function upload(f) {
+    const b = await small(f), d = new FormData(), t = legacyToken(); d.append('file', b, 'picture'); let r, j = null;
+    try { r = await fetch('/api/forum/pictures', { method: 'POST', credentials: 'include', headers: t ? { Authorization: 'Bearer ' + t } : {}, body: d }); j = await r.json().catch(() => null); } catch { throw new Error('The picture didn’t get through. Check your connection and try again.'); }
+    if (r.ok && j && j.url) return j.url; const e = new Error((j && j.error) || 'The picture didn’t get through. Try again in a minute.'); e.status = r.status; e.safety = j && j.safety; throw e;
+  }
   function wireEditor(id, { known = () => [], onInput = () => {} } = {}) {
     const ed = $(`[data-ed="${id}"]`, view), ta = $('textarea', ed), pv = $('.pv', ed), tb = $('.tb', ed), er = $('.er', ed), df = $('.df', ed);
     const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(520, ta.scrollHeight + 4) + 'px'; };
     const mode = p => { $$('.wp button', ed).forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === 'p') === p)); if (p) { pv.style.minHeight = ta.offsetHeight + 'px'; pv.innerHTML = ta.value.trim() ? md(ta.value.trim()) : '<p>Nothing to show yet.</p>'; } ta.hidden = p; pv.hidden = !p; tb.style.visibility = p ? 'hidden' : ''; };
     $$('.wp button', ed).forEach(b => { b.onclick = () => mode(b.dataset.v === 'p'); });
-    tb.addEventListener('click', e => { const b = e.target.closest('button'); if (b) insert(ta, b.dataset.f); });
+    tb.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.dataset.f === 'p') pick.click(); else if (b) insert(ta, b.dataset.f); });
     tb.addEventListener('keydown', e => { const b = $$('button', tb), i = b.indexOf(document.activeElement), j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: b.length - 1 }[e.key]; if (j == null) return; e.preventDefault(); const n = b[(j + b.length) % b.length]; b.forEach(x => { x.tabIndex = -1; }); n.tabIndex = 0; n.focus(); });
     wireNames(ta, $('.mn', ed), known);
+    // Pictures: chosen, pasted or dropped. A line in the text holds the place while one is on its way.
+    const pick = $('.fp', ed); let on = 0;
+    const swap = (a, b) => { const i = ta.value.indexOf(a); if (i < 0) return; const s = ta.selectionStart, e = ta.selectionEnd, d = b.length - a.length; ta.value = ta.value.slice(0, i) + b + ta.value.slice(i + a.length); ta.setSelectionRange(s > i ? Math.max(i, s + d) : s, e > i ? Math.max(i, e + d) : e); ta.dispatchEvent(new Event('input', { bubbles: true })); };
+    async function pictures(files) {
+      const l = [...files].filter(f => /^image\//.test(f.type)).slice(0, 6); if (!l.length) return; fail(''); mode(false);
+      for (const f of l) {
+        const hold = `(picture ${Date.now().toString(36)}${on++} is on its way)`, s = ta.selectionStart, pre = s && ta.value[s - 1] !== '\n' ? '\n' : '';
+        ta.setRangeText(pre + hold + '\n', s, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); ed.dataset.busy = '1';
+        try { const url = await upload(f); swap(hold, `![${(f.name || '').replace(/\.[a-z0-9]+$/i, '').replace(/[\[\]()_*`~<>\s]+/g, ' ').trim().slice(0, 60) || 'picture'}](${url})`); }
+        catch (e) { swap(hold + '\n', ''); swap(hold, ''); fail(problem(e)); break; } finally { delete ed.dataset.busy; }
+      }
+    }
+    pick.addEventListener('change', () => { pictures(pick.files); pick.value = ''; });
+    ta.addEventListener('paste', e => { const l = [...(e.clipboardData && e.clipboardData.files || [])]; if (l.some(f => /^image\//.test(f.type))) { e.preventDefault(); pictures(l); } });
+    ed.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); ed.classList.add('over'); } });
+    ed.addEventListener('dragleave', () => ed.classList.remove('over'));
+    ed.addEventListener('drop', e => { ed.classList.remove('over'); if (!e.dataTransfer.files.length) return; e.preventDefault(); pictures(e.dataTransfer.files); });
     ta.addEventListener('input', () => { grow(); fail(''); const left = 10000 - ta.value.length; df.textContent = left < 1000 ? `${left} characters left` : ''; onInput(ta.value); });
     ta.addEventListener('keydown', e => { if (!(e.ctrlKey || e.metaKey) || e.altKey) return; if (e.key === 'Enter') { e.preventDefault(); ta.form.requestSubmit(); } const f = { b: 'b', i: 'i', k: 'a' }[e.key.toLowerCase()]; if (f) { e.preventDefault(); insert(ta, f); } });
     const fail = html => { er.innerHTML = html; html ? ta.setAttribute('aria-invalid', 'true') : ta.removeAttribute('aria-invalid'); };

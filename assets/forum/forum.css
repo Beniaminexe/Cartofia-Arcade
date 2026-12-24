@@ -571,6 +571,48 @@ main:has(> #forum){display:block;padding:0;max-width:none;width:auto;margin:0}
  #forum .ic .sm{opacity:.28;transform:translate(20%,-120%) scale(1.4)}
  #forum .ic .sm.b{opacity:.18;transform:translate(60%,-270%) scale(1.9)}
 }
+/* pictures in a text */
+#forum .md a.pic{display:block;width:fit-content;max-width:100%;margin:.5em 0}
+#forum .md a.pic img{display:block;max-width:100%;max-height:min(70vh,620px);height:auto;border-radius:12px;border:2px solid #ffffff2b;background:#0d0820}
+#forum .md a.pic+br{display:none}
+#forum .ed.over{border-color:var(--a1);background:#2a2049}
+#forum .fx.pl{background:#3ee6a6;color:#0d2a20}
+/* polls: making one */
+#forum #pollbox{margin:14px 0}
+#forum .wf fieldset.pb{display:block;margin:0;border:2px solid #8073a6;border-radius:14px;padding:6px 14px 12px;background:#120c25}
+#forum .pb legend{padding:0 6px;font-weight:600;font-size:17px}
+#forum .pb .ph{color:#cdc0e2;font-size:15px}
+#forum .pb ol{display:grid;gap:8px;margin:10px 0;padding:0;list-style:none}
+#forum .pb li{display:flex;gap:6px}
+#forum .px{flex:none;width:44px;height:44px;border-radius:10px;color:#cdc0e2;font-size:24px;line-height:1}
+#forum .px:hover{background:#ffffff17;color:#fff}
+#forum .pr{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+#forum .pc{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:500}
+#forum .pb .pc input[type=checkbox]{flex:none;width:22px;height:22px;min-height:0;padding:0;accent-color:#ffd84a}
+#forum .pb .pc span{font-size:16px}
+#forum .pb li input[type=text]{flex:1;min-width:0}
+#forum .pb .where{flex-wrap:wrap}
+/* polls: answering one */
+#forum .poll{margin:18px 0 6px;max-width:680px}
+#forum .poll.wait{opacity:.7}
+#forum .poll ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+#forum .poll li{display:flex;align-items:center;gap:4px}
+#forum .poll .pv0{position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 16px 8px 14px;border:2px solid #8073a6;border-radius:13px;background:#120c25;color:var(--tx);text-align:left;font-size:17px;line-height:1.25}
+#forum .poll button.pv0:hover{border-color:var(--a1)}
+#forum .poll .pv0::before{content:"";position:absolute;inset:0 auto 0 0;z-index:-1;width:var(--w,0);background:#4a3a86;transition:width .5s cubic-bezier(.2,.8,.3,1)}
+#forum .poll .top .pv0::before{background:#6b4fc4}
+#forum .poll .mine .pv0{border-color:#ffd84a}
+#forum .poll i{flex:none;width:20px;height:20px;border:2px solid #cdc0e2;border-radius:50%}
+#forum .poll i.sq0{border-radius:6px}
+#forum .poll .mine i{border-color:#ffd84a;background:#ffd84a;box-shadow:inset 0 0 0 3px #120c25}
+#forum .poll b{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
+#forum .poll .pn{flex:none;font-weight:700;font-variant-numeric:tabular-nums}
+#forum .poll .pn small{display:inline-block;min-width:3.1em;text-align:right;font-weight:500;font-size:14px;color:#d6cbe8}
+#forum .pa{display:flex;gap:8px;margin-top:8px}
+#forum .pa input{flex:1;min-width:0;min-height:48px;padding:0 14px;border:2px dashed #8073a6;border-radius:13px;background:none;color:var(--tx);font:500 16.5px Outfit,sans-serif}
+#forum .pa input:focus{border-style:solid;border-color:var(--a1);outline:none}
+#forum .pf{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-top:8px;min-height:44px;color:#cdc0e2;font-size:15px}
+#forum .pf a{color:#ffdc7c}
 /* the line at the foot of the page */
 .fo{background:#0d0a1c}
 .fo .foot{display:flex;flex-wrap:wrap;align-items:center;gap:2px 20px;max-width:1200px;margin:0 auto;padding:16px;color:#b9add4;font:400 15px/1.4 Outfit,sans-serif}

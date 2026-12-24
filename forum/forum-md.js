@@ -11,6 +11,7 @@
     > quote        line quote
     - item         unordered list (- or *)
     [text](url)    links; http(s) + relative only
+    ![text](/api/forum/pictures/<name>)   a picture that was put into this forum; no others
     @username      auto-link to /u/<username>
     autolinks      bare http(s) URLs
     newlines preserved via <br>
@@ -84,6 +85,10 @@
     const links = [];
     const hold = (html) => '\x00LINK' + (links.push(html) - 1) + '\x00';
     const address = (url) => url.replace(/<[^>]*>/g, '');
+
+    // 8a. Pictures, only our own: a picture from elsewhere would tell that place who is reading.
+    s = s.replace(/!\[([^\]]*)\]\((\/api\/forum\/pictures\/[0-9a-f]{32})\)/g, (_, text, url) =>
+      hold('<a class="pic" href="' + url + '" target="_blank" rel="noopener"><img src="' + url + '" alt="' + address(text).replace(/\x00LINK\d+\x00/g, '') + '" loading="lazy"></a>'));
 
     // 8. Links [text](url).
     s = s.replace(/\[([^\]]+)\]\(([^)\s\x00]+)\)/g, (_, text, url) => {

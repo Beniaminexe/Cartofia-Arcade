@@ -1,7 +1,7 @@
 /* /forum/thread/?id=5: one thread, and the place to answer at its end. */
 (async () => {
   'use strict';
-  const F = window.CartofiaForum, { $, $$, esc, md, view, WIN, IC, api, answers, at, time, quiet, cut, plain, nameOf, avatar, person, heat, chip, flags, seen } = F;
+  const F = window.CartofiaForum, P = window.CartofiaPoll, { $, $$, esc, md, view, WIN, IC, api, answers, at, time, quiet, cut, plain, nameOf, avatar, person, heat, chip, flags, seen } = F;
   const id = parseInt(new URLSearchParams(location.search).get('id') || '0', 10);
   const back = `<p class="bk"><a href="/forum/">${IC.back}All threads</a></p>`;
   const WEEK = 7 * F.DAY_MS;
@@ -44,7 +44,7 @@
     return o + (more ? `<li class="more"><p>${posts.length} of ${answers(Math.max(t.reply_count, posts.length))}</p><button type="button" class="fb q" data-act="moreposts">Show more</button></li>` : '');
   }
   const count = () => Math.max(t.reply_count, posts.length);
-  const top = () => `<p class="fl0">${chip(t)}${flags(t)}</p><h1 id="h" tabindex="-1">${esc(t.title)}</h1><p class="wh0">${avatar(t.author)}<span>${person(t.author, own(t))}<span class="tm">${time(t.created_at)}${editedThread() ? ', edited' : ''}</span></span></p>${t.body ? `<div class="md">${md(t.body)}</div>` : ''}${acts(t, true)}`;
+  const top = () => `<p class="fl0">${chip(t)}${flags(t)}</p><h1 id="h" tabindex="-1">${esc(t.title)}</h1><p class="wh0">${avatar(t.author)}<span>${person(t.author, own(t))}<span class="tm">${time(t.created_at)}${editedThread() ? ', edited' : ''}</span></span></p>${t.body ? `<div class="md">${md(t.body)}</div>` : ''}${P.html(t, me, own(t))}${acts(t, true)}`;
   function aside() {
     const l = people(), tally = a => posts.filter(p => p.author.username === a.username).length;
     return `<h2>Round this fire</h2><ul>${[...l].reverse().slice(0, 8).map(a => { const n = tally(a), s = a.username === t.author.username; return `<li>${avatar(a)}<span>${person(a)}<small>${s ? 'started it' + (n ? ', ' + answers(n) : '') : answers(n)}${more ? ' so far' : ''}</small></span></li>`; }).join('')}</ul>${l.length > 8 ? `<p>and ${l.length - 8} more</p>` : ''}${signed() && !t.locked ? `<button type="button" class="fb q s" data-act="towrite">${IC.pen}Write an answer</button>` : ''}`;
@@ -82,6 +82,7 @@
     if (box.ta.value) box.note('Your draft is back');
     f.onsubmit = async e => {
       e.preventDefault(); const b = $('#send', f), body = box.ta.value.trim(); if (b.disabled) return;
+      if ($('[data-busy]', f)) { box.fail('One moment, a picture is still on its way.'); return; }
       if (!body) { box.write(); box.fail('Write something first.'); box.ta.focus(); return; }
       let d; box.fail('');
       try { d = await F.sending(b, () => api(`/threads/${t.id}/posts`, { method: 'POST', body: { body } })); }
@@ -178,6 +179,7 @@
     const b = e.target.closest('#view [data-act]'); if (!e.target.closest('#menu') && !(b && b.dataset.act === 'menu')) closeMenu();
     if (b && ACT[b.dataset.act]) ACT[b.dataset.act](b);
   });
+  P.wire(view, () => ({ t, redraw: () => { const e = $('#poll', view); if (e) e.outerHTML = P.html(t, me, own(t)); const f = $('.opn .fl0', view); if (f) f.innerHTML = chip(t) + flags(t); } }));
   // Keep the marked words marked while Quote is pressed.
   view.addEventListener('mousedown', e => { if (e.target.closest('[data-act="quote"]')) e.preventDefault(); });
 
