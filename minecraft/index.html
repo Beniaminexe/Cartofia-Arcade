@@ -3,22 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <script src="/assets/site.js?v=17"></script>
-  <title>Cartofia Minecraft — Shared Survival World</title>
+  <title>Cartofia Minecraft: one hub, two worlds</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48" />
   <link rel="apple-touch-icon" href="/assets/icons/icon-192-2919c5c0.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <meta name="description" content="Cartofia's vanilla Minecraft Java server: live status, connect address, and controls to wake the server." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <meta name="description" content="Cartofia's Minecraft Java server: one address into the hub, a public world for everyone, and who is playing right now." />
   <link rel="stylesheet" href="/assets/site.css?v=9" />
   <link rel="stylesheet" href="/assets/notifications.css?v=7">
-  <link rel="stylesheet" href="/assets/community-v2.css?v=1" />
-  <style>
-    /* nav-avatar button reset (matches homepage) */
-    button.nav-avatar { appearance: none; -webkit-appearance: none; font: inherit; cursor: pointer; }
-  </style>
+  <link rel="stylesheet" href="/assets/minecraft/minecraft.css?v=1" />
+  <link rel="preload" as="image" type="image/webp" href="/assets/minecraft/public-off-600.webp" imagesrcset="/assets/minecraft/public-off-600.webp 600w, /assets/minecraft/public-off-1000.webp 1000w" imagesizes="(min-width: 900px) 46vw, (max-width: 599px) and (min-resolution: 2.5dppx) 190px, 300px" />
   <meta name="theme-color" content="#0d0a1c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -30,9 +24,8 @@
 <script src="/assets/shell.js?v=1"></script>
 <!-- /shell:head -->
 </head>
-<body class="cm cm-mc">
+<body class="cm-mc">
 
-  <!-- NAV (matches homepage; no Account in nav-links) -->
   <!-- shell:top -->
 <a class="shell-skip" href="#main">Skip to content</a>
 <header class="nav" id="nav" data-shell="site">
@@ -55,229 +48,120 @@
 </header>
 <!-- /shell:top -->
 
-  <main id="main">
-    <!-- ================================================
-         HERO + LIVE STATUS CONSOLE
-    ================================================= -->
-    <section class="cm-wrap mc-hero" aria-labelledby="mcTitle">
-      <div class="mc-hero-copy">
-        <p class="cm-kicker"><span class="cm-bulbs" aria-hidden="true"><i></i><i></i><i></i></span>Cartofia Minecraft</p>
-        <h1 class="cm-title is-mint" id="mcTitle">A shared<br><span>survival world.</span></h1>
-        <p class="cm-lead">
-          Vanilla Minecraft — no mods, no whitelist, no rules beyond common sense.
-          The server naps when it's empty; approved players can wake it right from this page.
-        </p>
+  <main id="main" class="mcp"><div id="mc">
+    <div id="pg">
 
-        <div class="mc-connect">
-          <div class="mc-connect-text">
-            <span class="mc-connect-label">Server address</span>
-            <code class="mc-connect-addr"><span id="serverIp">mc.cartofia.com</span> <small>: 25565</small></code>
-          </div>
-          <button class="btn btn-lemon mc-copy" id="copyAddressBtn" type="button" aria-live="polite">
-            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>
-            <span data-copy-label>Copy address</span>
-          </button>
-        </div>
-
-        <div class="mc-hero-actions">
-          <a class="btn btn-coral btn-lg" href="https://discord.gg/2uPuU3zyWW" target="_blank" rel="noopener noreferrer">Join Discord</a>
-          <a class="btn btn-ghost btn-lg" href="/account/#minecraft">Link Minecraft account</a>
-          <a class="btn btn-ghost btn-lg" href="#join">How to join</a>
-        </div>
-        <div class="mc-info-tags">
-          <span class="chip">Java Edition</span>
-          <span class="chip">Vanilla survival</span>
-          <span class="chip">Auto-sleep when empty</span>
-        </div>
-      </div>
-
-      <aside class="mc-console mc-status-card is-unknown" id="statusCard" aria-label="Live server status">
-        <div class="mc-console-top">
-          <span class="mc-console-label">Live status</span>
-          <span class="mc-console-time" id="statusChecked" aria-live="off"></span>
-        </div>
-        <div class="status-headline">
-          <span class="server-dot" id="statusDot" aria-hidden="true"></span>
-          <span class="status-text" id="statusText" aria-live="polite">Checking…</span>
-        </div>
-        <p class="mc-status-note" id="statusNote">Asking the server how it's doing…</p>
-
-        <div class="mc-tiles">
-          <div class="mc-tile">
-            <span class="mc-tile-label">Players</span>
-            <span class="mc-tile-value players" id="playerCount">--</span>
-          </div>
-          <div class="mc-tile">
-            <span class="mc-tile-label">Version</span>
-            <span class="mc-tile-value" id="mcVersionTag">Latest</span>
-          </div>
-          <div class="mc-tile">
-            <span class="mc-tile-label">Port</span>
-            <span class="mc-tile-value">25565</span>
-          </div>
-        </div>
-
-        <div class="mc-control-panel" id="mcControlPanel" aria-live="polite"></div>
-      </aside>
-    </section>
-
-
-    <!-- ================================================
-         YOUR OWN SERVER (visible to users in minecraft_creator)
-    ================================================= -->
-    <section class="cm-wrap mc-section" id="myServerSection" aria-labelledby="myServerTitle" hidden>
-      <div class="mc-section-head">
-        <div>
-          <p class="cm-eyebrow">Your server</p>
-          <h2 class="cm-h2" id="myServerTitle">Your private world</h2>
-        </div>
-      </div>
-
-      <!-- Empty state -->
-      <div class="my-server-empty hidden" id="myServerEmpty">
-        <div class="my-server-card">
-          <div class="mc-big-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="30" height="30"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-          </div>
-          <div>
-            <h3>Spin up a server just for you</h3>
-            <p>One private vanilla Minecraft server attached to your account. We handle
-            the hosting, the subdomain and the latest-release upgrades. It sleeps when
-            nobody is on and is removed after 3 months of inactivity.</p>
-            <button id="myServerCreateBtn" class="btn btn-coral" type="button">
-              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
-              Create my server
-            </button>
-            <div class="my-server-note" id="myServerCreateHint" role="status"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Status card -->
-      <div class="my-server-card hidden" id="myServerCard">
-        <div class="my-server-head">
-          <div class="my-server-head-main">
-            <span class="server-dot" id="myServerDot" aria-hidden="true"></span>
-            <div>
-              <p class="my-server-label">Address</p>
-              <code class="my-server-address" id="myServerAddress"></code>
+      <!-- First screen: who is playing, and the one address that gets you in.
+           assets/minecraft/minecraft.js puts the picture into .scene and keeps the words up to date. -->
+      <section class="hero pubw" data-world="public" data-st="look" aria-labelledby="mcTitle">
+        <div class="scene" data-scene="hero"></div>
+        <div class="hd in">
+          <h1 id="mcTitle"><small>Cartofia Minecraft</small><span id="mcHead">One hub,<br>two worlds</span></h1>
+          <p class="st" id="mcStatus" role="status">Having a look who’s in.</p>
+          <div class="act">
+            <div class="go" id="mcAgain" hidden><button class="mb a" type="button" data-act="again">Look again</button></div>
+            <div class="sign">
+              <span><i id="mcSign">One address for everything</i><strong>mc.cartofia.com</strong></span>
+              <button class="mb a" type="button" data-copy="mc.cartofia.com" aria-label="Copy the address mc.cartofia.com"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mc-copy"/></svg><span data-l>Copy</span></button>
+              <p><b>In Java:</b> Multiplayer, Add Server, paste. Then walk through a portal.</p>
             </div>
           </div>
-          <button class="btn btn-ghost btn-sm mc-copy" id="myServerCopy" type="button">
-            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>
-            <span data-copy-label>Copy</span>
-          </button>
         </div>
-        <div class="my-server-grid">
-          <div><p class="my-server-label">Status</p><span id="myServerStatus">—</span></div>
-          <div><p class="my-server-label">Created</p><span id="myServerCreated">—</span></div>
-          <div><p class="my-server-label">Last active</p><span id="myServerLastActive">—</span></div>
+      </section>
+      <div class="after" id="mcHelp" hidden><div class="in"><a class="txt" href="https://discord.gg/2uPuU3zyWW" target="_blank" rel="noopener noreferrer">Still nothing? Ask on Discord</a></div></div>
+
+      <!-- One article per portal. A third world: another article here, and a line in WORLDS in minecraft.js -->
+      <section class="ports" id="portals" aria-labelledby="mcPortals">
+        <div class="in">
+          <h2 class="big" id="mcPortals">Two portals</h2>
+          <p class="lead">You land in the hub. Walk through a portal and you’re in that world.</p>
         </div>
-        <div class="my-server-actions">
-          <button id="myServerStart"  class="btn btn-coral" type="button">Start</button>
-          <button id="myServerStop"   class="btn btn-ghost" type="button">Stop</button>
-          <a id="myServerManage" class="btn btn-ghost hidden" href="/admin/#minecraft">Manage worlds</a>
+        <div class="prow" style="--n:2">
+          <article class="port" aria-labelledby="p-public">
+            <div class="arch"><div class="vw" data-world="public" data-st="look" data-scene="portal"></div><div class="stone"></div><h3 id="p-public" tabindex="-1">Public world<b data-short="public"></b></h3></div>
+            <div class="ptx">
+              <p><b>Open to everyone.</b> Come in and build something.</p>
+              <p class="ln" data-line="public" role="status">If it’s asleep, it wakes up when you walk in.</p>
+            </div>
+          </article>
+          <article class="port" aria-labelledby="p-main">
+            <div class="arch"><div class="vw" data-world="main" data-st="look" data-scene="portal"></div><div class="stone"></div><h3 id="p-main" tabindex="-1">Main<b data-short="main"></b></h3></div>
+            <div class="ptx">
+              <p><b>Everyone may watch.</b> Building is for Stefan and the people he allows.</p>
+              <p class="ln" data-line="main" role="status">If it’s asleep, it wakes up when you walk in.</p>
+              <div id="mcAsk"></div>
+            </div>
+          </article>
         </div>
-        <div class="my-server-note" id="myServerFeedback" role="status"></div>
+        <div class="in keep" id="mcStaff" hidden></div>
+      </section>
+
+      <div id="mcOwn"></div>
+
+      <div class="soil">
+      <section class="news in" id="mcNews" aria-labelledby="mcNewsTitle">
+        <h2 class="big" id="mcNewsTitle">Heard in the worlds</h2>
+        <p class="lead">Builds, plans and questions, from the Minecraft corner of the forum.</p>
+        <ul class="notes" id="mcNotes"></ul>
+        <a class="txt" href="/forum/?category=minecraft">Open the Minecraft forum</a>
+      </section>
       </div>
-    </section>
 
-
-    <!-- ================================================
-         How to join
-    ================================================= -->
-    <section class="cm-wrap mc-section" id="join" aria-labelledby="joinTitle">
-      <div class="mc-section-head">
-        <div>
-          <p class="cm-eyebrow">Getting started</p>
-          <h2 class="cm-h2" id="joinTitle">How to join</h2>
+      <section class="way in" id="join" aria-labelledby="mcWay">
+        <div class="hdr">
+          <h2 class="big" id="mcWay">Four steps and you’re in</h2>
+          <p class="edition"><b>You need Java Edition,</b> on a computer. The phone, tablet and console versions can’t join.</p>
         </div>
+        <div class="stw">
+          <div class="stair" aria-hidden="true"></div>
+          <ol class="how">
+            <li><span class="nb" aria-hidden="true"></span><div><h3>Copy the address</h3><p>mc.cartofia.com</p></div></li>
+            <li><span class="nb" aria-hidden="true"></span><div><h3>Add it to your list</h3><p>In Minecraft: Multiplayer, Add Server, paste, Done.</p></div></li>
+            <li><span class="nb" aria-hidden="true"></span><div><h3>Sign in at the door</h3><p>The server has a sign-in of its own. Follow what it says in the chat.</p></div></li>
+            <li><span class="nb" aria-hidden="true"></span><div><h3>Walk through a portal</h3><p>You land in the hub. If a world is asleep, it wakes up for you.</p></div></li>
+          </ol>
+        </div>
+      </section>
+
+      <div class="in">
+        <section class="link" id="mcLink" aria-labelledby="mcLinkTitle">
+          <div class="tagp" aria-hidden="true"><span class="nt" id="mcTag">Who is this?</span><i class="pp" style="--k:2;--n:2"><span></span></i></div>
+          <div class="lt">
+            <h2 class="big" id="mcLinkTitle" tabindex="-1">Your name in the game</h2>
+            <p class="lead" id="mcLinkText">Link your Minecraft name to your Cartofia account, so the site knows which player is you.</p>
+            <p id="mcLinkAct"><a class="mb q" href="/account/#minecraft">Link it on your account page</a></p>
+          </div>
+        </section>
       </div>
 
-      <ol class="mc-steps">
-        <li class="mc-step" style="--g:#3ee6a6">
-          <div class="mc-step-screen">
-            <span class="mc-step-num">01</span>
-            <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          </div>
-          <div class="mc-step-body">
-            <h3 class="mc-step-title">Open Minecraft</h3>
-            <p class="mc-step-desc">Launch Minecraft Java Edition and go to Multiplayer.</p>
-          </div>
-        </li>
-        <li class="mc-step" style="--g:#ffd84a">
-          <div class="mc-step-screen">
-            <span class="mc-step-num">02</span>
-            <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-          </div>
-          <div class="mc-step-body">
-            <h3 class="mc-step-title">Add the server</h3>
-            <p class="mc-step-desc">Click “Add Server” and paste the address: <strong class="mono">mc.cartofia.com</strong></p>
-          </div>
-        </li>
-        <li class="mc-step" style="--g:#ff6b4a">
-          <div class="mc-step-screen">
-            <span class="mc-step-num">03</span>
-            <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 3v9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6.3 7.5a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-          </div>
-          <div class="mc-step-body">
-            <h3 class="mc-step-title">Server sleeping?</h3>
-            <p class="mc-step-desc">If you have access, hit <strong class="mono">Start Server</strong> above. Otherwise click <strong class="mono">Request Access</strong> and I'll get you in.</p>
-          </div>
-        </li>
-      </ol>
-    </section>
+      <section class="rul in" aria-labelledby="mcRules">
+        <h2 class="big" id="mcRules">Three house rules</h2>
+        <ul>
+          <li><span class="gp" aria-hidden="true"><i class="pp" style="--k:1;--n:0"><span></span></i></span><div><h3>Leave other people’s work alone</h3><p>Ask before you change it.</p></div></li>
+          <li><span class="gp" aria-hidden="true"><i class="pp" style="--k:0;--n:1"><span></span></i></span><div><h3>Play fair</h3><p>No cheats, no tricks.</p></div></li>
+          <li><span class="gp" aria-hidden="true"><i class="pp" style="--k:4;--n:2"><span></span></i></span><div><h3>Be kind</h3><p>Somebody’s mum may be playing.</p></div></li>
+        </ul>
+        <p class="ban">Break them and you can be muted or banned. <a class="txt" href="/account/#safety">Report a player</a></p>
+      </section>
 
+      <section class="end" aria-labelledby="mcEnd">
+        <div class="sky stars" aria-hidden="true"><i></i><i></i></div>
+        <div class="land" aria-hidden="true"></div>
+        <div class="line" aria-hidden="true"><i class="slot"><i class="pp" style="--k:3;--n:0"><span></span></i></i><i class="slot"><i class="pp" style="--k:0;--n:1"><span></span></i></i><i class="slot"><i class="pp" style="--k:2;--n:2"><span></span></i></i><i class="slot"><i class="pp" style="--k:1;--n:3"><span></span></i></i><i class="slot"><i class="pp" style="--k:4;--n:4"><span></span></i></i></div>
+        <div class="in">
+          <h2 class="big" id="mcEnd">See you in the hub</h2>
+          <button class="mb a" type="button" data-copy="mc.cartofia.com" aria-label="Copy the address mc.cartofia.com"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mc-copy"/></svg><span data-l>Copy</span> mc.cartofia.com</button>
+        </div>
+      </section>
+      <p class="fine in"><span id="mcVersion"></span><span id="mcFine"></span>The port is 25565, which Java fills in by itself. Not affiliated with Mojang or Microsoft.</p>
+    </div>
 
-    <!-- ================================================
-         What you're joining
-    ================================================= -->
-    <section class="cm-wrap mc-section" id="details" aria-labelledby="detailsTitle">
-      <div class="mc-section-head">
-        <div>
-          <p class="cm-eyebrow">The server</p>
-          <h2 class="cm-h2" id="detailsTitle">What you're joining</h2>
-        </div>
-      </div>
-      <div class="mc-features">
-        <div class="mc-feature" style="--g:#3ee6a6">
-          <span class="mc-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M14 4l6 6-3 1-7 7-3-3 7-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7 15l-3 5 5-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
-          <h3 class="mc-feature-title">Vanilla survival</h3>
-          <p class="mc-feature-desc">No mods, no plugins, pure Minecraft.</p>
-        </div>
-        <div class="mc-feature" style="--g:#8b6cff">
-          <span class="mc-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
-          <h3 class="mc-feature-title">Auto-sleep</h3>
-          <p class="mc-feature-desc">The server sleeps when empty to save resources.</p>
-        </div>
-        <div class="mc-feature" style="--g:#ff6b4a">
-          <span class="mc-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
-          <h3 class="mc-feature-title">Web control</h3>
-          <p class="mc-feature-desc">Approved players start and stop the server from this page.</p>
-        </div>
-        <div class="mc-feature" style="--g:#ffd84a">
-          <span class="mc-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <h3 class="mc-feature-title">Always current</h3>
-          <p class="mc-feature-desc">Runs the latest Minecraft release.</p>
-        </div>
-      </div>
-    </section>
-
-
-    <!-- ================================================
-         Final CTA
-    ================================================= -->
-    <section class="cm-cta" id="cta" aria-labelledby="ctaTitle">
-      <div>
-        <h2 class="cm-h2" id="ctaTitle">Server sleeping?</h2>
-        <p>Use the controls in the status panel — approved players can wake it in seconds.</p>
-      </div>
-      <div class="cm-actions">
-        <a class="btn btn-coral btn-lg" href="#statusCard">Go to controls</a>
-        <a class="btn btn-ghost btn-lg" href="/forum/?category=minecraft">Minecraft forum</a>
-      </div>
-    </section>
-  </main>
+    <dialog id="mcWin" class="win" aria-labelledby="mcWinTitle"></dialog>
+    <div id="mcToast" class="tst" role="status"></div>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="mc-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.500"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></g></symbol>
+    </svg>
+  </div></main>
 
   <footer class="site-footer">
     <span class="footer-copy">© 2026 Cartofia. Built on a homelab.</span>
@@ -291,8 +175,7 @@
     </nav>
   </footer>
 
-
-<!-- shell:bottom -->
+  <!-- shell:bottom -->
 <div class="dock-space"></div>
 <nav class="dock" aria-label="Sections">
   <a href="/arcade/" style="--g:#ff6b4a"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10a5 5 0 0 1 5 5v1a5 5 0 0 1-8.6 3.5L12 14l-1.4 1.5A5 5 0 0 1 2 12v-1a5 5 0 0 1 5-5z"/><path d="M6 11h4M8 9v4"/><circle cx="15.5" cy="10" r=".8" fill="currentColor"/><circle cx="17.5" cy="12.5" r=".8" fill="currentColor"/></svg>Arcade</a>
@@ -304,552 +187,6 @@
 <!-- /shell:bottom -->
   <script src="/assets/theme.js?v=4"></script>
   <script src="/assets/notifications.js?v=5" defer></script>
-  <script>
-    /* ----------------------------------------------------------
-       Shared helpers: friendly controller errors + callouts
-    ---------------------------------------------------------- */
-    var DISCORD_URL = "https://discord.gg/2uPuU3zyWW";
-    var ICONS = {
-      offline: '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><path d="M12 16v5M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-      warn:    '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 4l9 16H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4M12 17v.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
-      ok:      '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-      lock:    '<svg viewBox="0 0 24 24" width="18" height="18"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>'
-    };
-
-    /* Turn raw API/controller errors ("HTTPConnectionPool… No route to host")
-       into a clear, intentional message; the raw text goes in "details". */
-    async function waitForMinecraftStop(statusUrl, headers, progress) {
-      if (!/^\/api\/minecraft\/(?:servers\/me\/)?stop\/[0-9a-f]{32}$/.test(statusUrl)) {
-        throw new Error("The server did not return a valid stop status.");
-      }
-      for (var deadline = Date.now() + 9 * 60 * 1000; Date.now() < deadline;) {
-        await new Promise(function (resolve) { setTimeout(resolve, 2000); });
-        var response = await fetch(statusUrl, { credentials: "include", cache: "no-store", headers: headers });
-        var data = await response.json().catch(function () { return {}; });
-        if (!response.ok || !data.job) throw new Error(data.error || "The stop status is unavailable.");
-        var job = data.job;
-        if (job.state === "completed" && job.save_verified && job.exited) return "World saved and stopped.";
-        if (job.state === "already_stopped" && job.exited) return "World was already stopped.";
-        if (job.state === "failed") throw new Error(job.error || "The world stop could not be verified.");
-        progress(job.state === "stopping" ? "Save verified. Stopping the world…" : "Saving the world…");
-      }
-      throw new Error("The stop is still unconfirmed. Check the world status before starting it again.");
-    }
-
-    function describeError(raw, status) {
-      var s = String(raw || "");
-      if (status === 401 || /authentication required|sign in/i.test(s)) {
-        return { type: "auth", tone: "warn", icon: "lock", title: "Please sign in again", body: "Your session ended, so the controls can't verify who you are." };
-      }
-      if (status === 403 || /not authori[sz]ed|permission/i.test(s)) {
-        return { type: "perm", tone: "warn", icon: "lock", title: "That needs extra access", body: "Your account isn't allowed to do this yet. Ask an admin on Discord if that seems wrong." };
-      }
-      if (status === 429 || /please wait/i.test(s)) {
-        return { type: "rate", tone: "warn", icon: "warn", title: "Slow down a little", body: s || "Try again in a minute." };
-      }
-      if (/not configured/i.test(s)) {
-        return { type: "offline", tone: "error", icon: "offline", title: "Server controls are switched off", body: "The controller isn't set up on this host, so Start and Stop aren't available right now.", detail: s };
-      }
-      if (status === 502 || status === 503 || status === 504 || /unreachable|no route|timed? ?out|refused|connection|max retries|controller/i.test(s) || !s) {
-        return { type: "offline", tone: "error", icon: "offline", title: "Server controls are offline", body: "The server controller can't be reached right now, so Start and Stop are paused. Your world is safe — try again in a few minutes, or ", link: true, detail: s };
-      }
-      return { type: "other", tone: "error", icon: "warn", title: "Something went wrong", body: s };
-    }
-
-    function buildCallout(info) {
-      var box = document.createElement("div");
-      box.className = "mc-callout is-" + (info.tone || "warn");
-      box.setAttribute("role", info.tone === "error" ? "alert" : "status");
-      var icon = document.createElement("span");
-      icon.className = "mc-callout-icon";
-      icon.setAttribute("aria-hidden", "true");
-      icon.innerHTML = ICONS[info.icon] || ICONS.warn;
-      var text = document.createElement("div");
-      var t = document.createElement("p");
-      t.className = "mc-callout-title";
-      t.textContent = info.title;
-      var b = document.createElement("p");
-      b.className = "mc-callout-body";
-      b.textContent = info.body || "";
-      if (info.link) {
-        var a = document.createElement("a");
-        a.href = DISCORD_URL; a.target = "_blank"; a.rel = "noopener noreferrer";
-        a.textContent = "ping us on Discord";
-        b.appendChild(a);
-        b.appendChild(document.createTextNode("."));
-      }
-      text.appendChild(t);
-      if (info.body || info.link) text.appendChild(b);
-      if (info.detail) {
-        var d = document.createElement("details");
-        var sm = document.createElement("summary");
-        sm.textContent = "Technical details";
-        var code = document.createElement("code");
-        code.textContent = info.detail;
-        d.appendChild(sm); d.appendChild(code);
-        text.appendChild(d);
-      }
-      box.appendChild(icon);
-      box.appendChild(text);
-      return box;
-    }
-
-    function copyText(text) {
-      return new Promise(function (resolve) {
-        try {
-          if (navigator.clipboard && window.isSecureContext) {
-            navigator.clipboard.writeText(text).then(function () { resolve(true); }, function () { resolve(false); });
-            return;
-          }
-          var el = document.createElement("textarea");
-          el.value = text;
-          el.setAttribute("readonly", "");
-          el.style.position = "absolute";
-          el.style.left = "-9999px";
-          document.body.appendChild(el);
-          el.select();
-          var ok = document.execCommand("copy");
-          document.body.removeChild(el);
-          resolve(ok);
-        } catch (_) { resolve(false); }
-      });
-    }
-
-    function wireCopy(btn, getText) {
-      if (!btn) return;
-      var label = btn.querySelector("[data-copy-label]") || btn;
-      var original = label.textContent;
-      btn.addEventListener("click", function () {
-        copyText(getText()).then(function (ok) {
-          label.textContent = ok ? "Copied!" : "Press Ctrl+C";
-          btn.classList.toggle("is-copied", ok);
-          setTimeout(function () { label.textContent = original; btn.classList.remove("is-copied"); }, 2000);
-        });
-      });
-    }
-
-
-    /* ----------------------------------------------------------
-       Minecraft server status — targets #statusDot, #statusText,
-       #playerCount, #serverIp. State classes on the console card:
-       .is-online / .is-sleeping / .is-unknown. "Offline" is shown as
-       "Sleeping" to match the friendlier copy.
-    ---------------------------------------------------------- */
-    const CONFIG = {
-      serverHost: "mc.cartofia.com",
-      serverPort: 25565,
-      statusApi:  "/api/minecraft/info"
-    };
-
-    async function refreshMinecraftStatus() {
-      const card        = document.getElementById("statusCard");
-      const dot         = document.getElementById("statusDot");
-      const statusText  = document.getElementById("statusText");
-      const playerCount = document.getElementById("playerCount");
-      const serverIp    = document.getElementById("serverIp");
-      const note        = document.getElementById("statusNote");
-      const checked     = document.getElementById("statusChecked");
-
-      serverIp.textContent = CONFIG.serverHost;
-
-      function setState(cls) {
-        card.classList.remove("is-online", "is-sleeping", "is-unknown");
-        card.classList.add(cls);
-        dot.classList.remove("online", "offline");
-      }
-
-      try {
-        const response = await fetch(CONFIG.statusApi, { cache: "no-store" });
-        if (!response.ok) throw new Error("HTTP " + response.status);
-        const data = await response.json();
-        const version = document.getElementById("mcVersionTag");
-        if (version && data.version) version.textContent = data.version;
-
-        if (data.online === true) {
-          setState("is-online");
-          dot.classList.add("online");
-          statusText.textContent = "Online";
-          const players = data.players;
-          playerCount.textContent = players ? players.online + " / " + players.max : "--";
-          note.textContent = !players ? "The world is awake. The player count is unavailable."
-            : players.online > 0
-              ? "The world is awake and " + players.online + (players.online === 1 ? " player is" : " players are") + " on. Hop in!"
-              : "The world is awake — nobody's on yet. It will nap again if it stays empty.";
-        } else if (data.running === false) {
-          setState("is-sleeping");
-          dot.classList.add("offline");
-          statusText.textContent = "Sleeping";
-          playerCount.textContent = "0 / --";
-          note.textContent = "The server naps when nobody's online. Approved players can wake it with the controls below.";
-        } else if (data.running === true) {
-          setState("is-unknown");
-          statusText.textContent = "Waiting for server";
-          playerCount.textContent = "--";
-          note.textContent = "The main world is running and its Minecraft status is unavailable.";
-        } else {
-          throw new Error("The main world status is unavailable");
-        }
-      } catch (error) {
-        console.warn("Minecraft status check unavailable:", error && error.message ? error.message : error);
-        setState("is-unknown");
-        statusText.textContent = "Status unknown";
-        playerCount.textContent = "--";
-        note.textContent = "The live status service didn't answer, so we can't see the server from here. It may still be up — try connecting.";
-      }
-      checked.textContent = "checked " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    }
-
-    refreshMinecraftStatus();
-    setInterval(refreshMinecraftStatus, 30000);
-
-
-    /* ----------------------------------------------------------
-       Copy server address to clipboard
-    ---------------------------------------------------------- */
-    wireCopy(document.getElementById("copyAddressBtn"), function () { return "mc.cartofia.com"; });
-
-
-    /* ----------------------------------------------------------
-       Server control panel (admin start/stop + request access)
-    ---------------------------------------------------------- */
-    (function () {
-      const panel = document.getElementById("mcControlPanel");
-      if (!panel) return;
-      let state = null;
-      let lastResult = null;     // { info } from the last action, survives re-render
-
-      function makeBtn(cls, text, onClick, disabled) {
-        const b = document.createElement("button");
-        b.className = "btn " + cls;
-        b.type = "button";
-        b.textContent = text;
-        if (disabled) b.disabled = true;
-        if (onClick) b.addEventListener("click", onClick);
-        return b;
-      }
-
-      function showResult(feedback, info) {
-        feedback.textContent = "";
-        feedback.className = "mc-control-feedback " + (info.tone === "ok" ? "ok" : "err");
-        feedback.appendChild(buildCallout(info));
-      }
-
-      function setBusy(feedback, text) {
-        feedback.textContent = text;
-        feedback.className = "mc-control-feedback is-busy";
-      }
-
-      function render() {
-        if (!state) return;
-        panel.innerHTML = "";
-
-        const head = document.createElement("div");
-        head.className = "mc-control-head";
-        const label = document.createElement("p");
-        label.className = "mc-control-label";
-        label.textContent = "Server controls";
-        const role = document.createElement("span");
-        role.className = "badge " + (state.authorized ? "badge-mint" : "badge-muted");
-        role.textContent = state.authorized ? "Approved player" : (state.authenticated ? "Signed in" : "Guest");
-        head.appendChild(label);
-        head.appendChild(role);
-        panel.appendChild(head);
-
-        const actions = document.createElement("div");
-        actions.className = "mc-control-actions";
-
-        const feedback = document.createElement("div");
-        feedback.className = "mc-control-feedback";
-
-        if (state.authorized) {
-          const running = state.running === true;
-          if (state.controller_error) {
-            panel.appendChild(buildCallout(describeError(state.controller_error, 502)));
-          }
-          actions.appendChild(makeBtn("btn-coral",
-            running ? "Running" : "Start Server",
-            () => doAction("start", feedback), running));
-          actions.appendChild(makeBtn("btn-ghost",
-            "Stop Server",
-            () => doAction("stop", feedback), !running));
-          if (state.controller_error) {
-            actions.appendChild(makeBtn("btn-ghost", "Check again", () => {
-              setBusy(feedback, "Checking the controller…");
-              lastResult = null;
-              fetchStatus();
-            }, false));
-          }
-        } else if (state.authenticated) {
-          const copy = document.createElement("p");
-          copy.className = "mc-control-copy";
-          copy.textContent = "Waking the server is limited to approved players. Ask for access and the admin gets a ping.";
-          panel.appendChild(copy);
-          actions.appendChild(makeBtn("btn-lemon", "Request Access",
-            () => requestAccess(feedback), false));
-        } else {
-          const copy = document.createElement("p");
-          copy.className = "mc-control-copy";
-          copy.textContent = "Sign in with your Cartofia account to request access to the server controls.";
-          panel.appendChild(copy);
-          const a = document.createElement("a");
-          a.className = "btn btn-coral";
-          a.href = "/account/";
-          a.textContent = "Sign in to request access";
-          actions.appendChild(a);
-        }
-
-        panel.appendChild(actions);
-        panel.appendChild(feedback);
-        // Keep the last action's outcome visible across the 30s refresh,
-        // unless it repeats the "controller offline" callout shown above.
-        if (lastResult && !(state.controller_error && lastResult.type === "offline")) {
-          showResult(feedback, lastResult);
-        }
-        panel.classList.add("ready");
-      }
-
-      let consoleAccess;
-      async function showConsoleLink() {
-        if (document.getElementById("mcOwnerConsole")) return;
-        if (!consoleAccess) {
-          consoleAccess = fetch("/api/minecraft/console", {cache: "no-store"})
-            .then(r => r.ok).catch(() => false);
-        }
-        if (await consoleAccess && !document.getElementById("mcOwnerConsole")) {
-          const link = document.createElement("a");
-          link.id = "mcOwnerConsole";
-          link.href = "/minecraft/console/";
-          link.className = "btn btn-ghost btn-lg";
-          link.textContent = "Server console";
-          document.querySelector(".mc-hero-actions").append(link);
-        }
-      }
-
-      async function fetchStatus() {
-        try {
-          const r = await fetch("/api/minecraft/control-status", { credentials: "same-origin" });
-          state = await r.json();
-          if (state.authenticated) void showConsoleLink();
-        } catch (_) {
-          state = { authenticated: false, authorized: false };
-        }
-        render();
-      }
-
-      async function doAction(action, feedback) {
-        setBusy(feedback, action === "start" ? "Starting server…" : "Stopping server…");
-        panel.querySelectorAll("button").forEach(b => b.disabled = true);
-        try {
-          const r = await fetch("/api/minecraft/" + action, {
-            method: "POST", credentials: "same-origin",
-          });
-          const data = await r.json().catch(() => ({}));
-          if (!r.ok) {
-            lastResult = describeError(data.error || ("HTTP " + r.status), r.status);
-          } else if (r.status === 202) {
-            const message = await waitForMinecraftStop(data.status_url || "", {}, text => setBusy(feedback, text));
-            lastResult = { type: "ok", tone: "ok", icon: "ok", title: message };
-          } else {
-            lastResult = { type: "ok", tone: "ok", icon: "ok",
-              title: data.running ? "Server is running." : "Server stopped.",
-              body: data.running ? "Give it a minute to finish loading, then connect to mc.cartofia.com." : "It will stay asleep until someone wakes it." };
-          }
-        } catch (error) {
-          lastResult = describeError(error.message || "The site API didn't answer.", 0);
-        }
-        showResult(feedback, lastResult);
-        setTimeout(function () {
-          fetchStatus();
-          refreshMinecraftStatus();
-        }, 1200);
-      }
-
-      async function requestAccess(feedback) {
-        setBusy(feedback, "Sending request…");
-        panel.querySelectorAll("button").forEach(b => b.disabled = true);
-        try {
-          const r = await fetch("/api/minecraft/request-access", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "same-origin",
-            body: "{}",
-          });
-          const data = await r.json().catch(() => ({}));
-          if (!r.ok) {
-            lastResult = describeError(data.error || ("HTTP " + r.status), r.status);
-            showResult(feedback, lastResult);
-            panel.querySelectorAll("button").forEach(b => b.disabled = false);
-            return;
-          }
-          lastResult = { type: "ok", tone: "ok", icon: "ok", title: "Request sent", body: (data.message && !/^request sent\.?$/i.test(String(data.message).trim())) ? data.message : "The admin will get back to you." };
-          showResult(feedback, lastResult);
-        } catch (_) {
-          lastResult = describeError("Request failed — the site API didn't answer.", 0);
-          showResult(feedback, lastResult);
-          panel.querySelectorAll("button").forEach(b => b.disabled = false);
-        }
-      }
-
-      fetchStatus();
-      setInterval(fetchStatus, 30000);
-    })();
-
-
-    /* ----------------------------------------------------------
-       Footer year stamp
-    ---------------------------------------------------------- */
-    (function () {
-      const el = document.querySelector(".footer-copy");
-      if (el) el.textContent = "© " + new Date().getFullYear() + " Cartofia. Built on a homelab.";
-    })();
-
-    /* ----------------------------------------------------------
-       MY SERVER panel — list / create / start / stop
-    ---------------------------------------------------------- */
-    (function () {
-      var section       = document.getElementById("myServerSection");
-      if (!section) return;
-      var emptyWrap     = document.getElementById("myServerEmpty");
-      var card          = document.getElementById("myServerCard");
-      var createBtn     = document.getElementById("myServerCreateBtn");
-      var createHint    = document.getElementById("myServerCreateHint");
-      var address       = document.getElementById("myServerAddress");
-      var copyBtn       = document.getElementById("myServerCopy");
-      var dot           = document.getElementById("myServerDot");
-      var statusEl      = document.getElementById("myServerStatus");
-      var createdEl     = document.getElementById("myServerCreated");
-      var lastEl        = document.getElementById("myServerLastActive");
-      var startBtn      = document.getElementById("myServerStart");
-      var stopBtn       = document.getElementById("myServerStop");
-      var manageWorlds  = document.getElementById("myServerManage");
-      var feedback      = document.getElementById("myServerFeedback");
-      var lastError     = null;
-
-      wireCopy(copyBtn, function () { return address.textContent; });
-
-      function token() {
-        try { return sessionStorage.getItem("oidc_access_token") || localStorage.getItem("oidc_access_token"); }
-        catch (_) { return null; }
-      }
-
-      function relative(ts) {
-        if (!ts) return "—";
-        var d = new Date(ts);
-        if (isNaN(d.getTime())) return ts;
-        var secs = Math.round((Date.now() - d.getTime()) / 1000);
-        if (secs < 60)    return "just now";
-        if (secs < 3600)  return Math.floor(secs / 60) + "m ago";
-        if (secs < 86400) return Math.floor(secs / 3600) + "h ago";
-        if (secs < 2592000) return Math.floor(secs / 86400) + "d ago";
-        return d.toLocaleDateString();
-      }
-
-      function setFeedback(msg, cls) {
-        feedback.textContent = msg || "";
-        feedback.className = "my-server-note" + (cls ? " " + cls : "");
-      }
-      function setFeedbackCallout(el, info) {
-        el.textContent = "";
-        el.className = "my-server-note";
-        el.appendChild(buildCallout(info));
-      }
-
-      async function fetchState() {
-        if (!token()) {
-          if (!(await window.__cartofiaSignedIn)) { section.hidden = true; return; }
-        }
-        try {
-          var r = await fetch("/api/minecraft/servers/me", {
-            credentials: "include",
-            headers: (token() ? { "Authorization": "Bearer " + token() } : {})
-          });
-          if (!r.ok) { section.hidden = true; return; }
-          var data = await r.json();
-          render(data);
-        } catch (_) { section.hidden = true; }
-      }
-
-      function render(data) {
-        if (!data.server && !data.can_create) { section.hidden = true; return; }
-        section.hidden = false;
-        if (!data.server) {
-          emptyWrap.classList.remove("hidden");
-          card.classList.add("hidden");
-          createBtn.disabled = !data.can_create;
-          if (!data.can_create) createHint.textContent = "You need the minecraft_creator group in Authentik to create a server.";
-          return;
-        }
-        emptyWrap.classList.add("hidden");
-        card.classList.remove("hidden");
-        var s = data.server;
-        address.textContent    = s.address || "Public join address pending";
-        copyBtn.disabled       = !s.address;
-        statusEl.textContent   = s.running === true ? "Online" : (s.running === false ? "Offline" : "Unknown");
-        dot.className          = "server-dot" + (s.running ? " online" : (s.running === false ? " offline" : ""));
-        createdEl.textContent  = relative(s.created_at);
-        lastEl.textContent     = relative(s.last_active_at);
-        startBtn.disabled      = s.running === true;
-        stopBtn.disabled       = s.running !== true;
-        manageWorlds.classList.toggle("hidden", !data.manage_worlds);
-        if (lastError) {
-          setFeedbackCallout(feedback, lastError);
-        } else if (s.running !== true && s.running !== false && !feedback.textContent) {
-          setFeedbackCallout(feedback, { tone: "warn", icon: "warn", title: "Live status unavailable",
-            body: "The server controller didn't answer, so we can't tell whether your world is up. Start may fail until it's back." });
-        }
-      }
-
-      async function call(url, method) {
-        lastError = null;
-        setFeedback("Working…", "is-busy");
-        document.querySelectorAll("#myServerCard .my-server-actions button").forEach(function (b) { b.disabled = true; });
-        try {
-          var r = await fetch(url, {
-            method: method,
-            credentials: "include",
-            headers: (token() ? { "Authorization": "Bearer " + token() } : {})
-          });
-          var data = await r.json().catch(function () { return {}; });
-          if (!r.ok) { var err = new Error(data.error || ("HTTP " + r.status)); err.status = r.status; throw err; }
-          var message = r.status === 202
-            ? await waitForMinecraftStop(data.status_url || "", token() ? { "Authorization": "Bearer " + token() } : {},
-              function (text) { setFeedback(text, "is-busy"); })
-            : "Done.";
-          setFeedback(message, "ok");
-          await fetchState();
-        } catch (e) {
-          lastError = describeError(e.message, e.status);
-          setFeedbackCallout(feedback, lastError);
-          await fetchState();
-        }
-      }
-
-      createBtn.addEventListener("click", async function () {
-        createBtn.disabled = true;
-        createHint.textContent = "Spinning up your server…";
-        createHint.className = "my-server-note is-busy";
-        try {
-          var r = await fetch("/api/minecraft/servers/me", {
-            method: "POST",
-            credentials: "include",
-            headers: (token() ? { "Authorization": "Bearer " + token() } : {})
-          });
-          var data = await r.json().catch(function () { return {}; });
-          if (!r.ok) { var err = new Error(data.error || ("HTTP " + r.status)); err.status = r.status; throw err; }
-          createHint.textContent = "";
-          createHint.className = "my-server-note";
-          await fetchState();
-        } catch (e) {
-          setFeedbackCallout(createHint, describeError(e.message, e.status));
-          createBtn.disabled = false;
-        }
-      });
-
-      startBtn.addEventListener("click", function () { call("/api/minecraft/servers/me/start", "POST"); });
-      stopBtn.addEventListener("click",  function () { call("/api/minecraft/servers/me/stop",  "POST"); });
-      fetchState();
-    })();
-
-  </script>
+  <script src="/assets/minecraft/minecraft.js?v=1" defer></script>
 </body>
 </html>
