@@ -1097,7 +1097,7 @@ async function achievementsFilters(origin, newPage) {
     const size = `${width}x${height}`;
     await page.resize(width, height, width <= 900);
     await page.navigate(`${origin}/achievements/`);
-    await page.wait("document.querySelector('#pg').dataset.mode === 'mine' && document.querySelectorAll('.chips a').length > 8", 'trophy hall for a member');
+    await page.wait("document.querySelector('#pg')?.dataset.mode === 'mine' && document.querySelectorAll('.chips a').length > 8", 'trophy hall for a member');
     await page.evaluate('document.fonts.ready.then(() => true)');
     const games = await page.evaluate("[...document.querySelectorAll('.chips a')].map(chip => chip.dataset.j)");
     assert.ok(games.includes('cartopoly'), 'Cartopoly is listed in the game chips');
