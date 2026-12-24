@@ -60,3 +60,5 @@
 .top .v{font:700 16px/1.2 var(--dis);color:var(--mint);text-align:right}.top .v small{display:block;font:500 13px/1.2 Outfit,sans-serif;color:var(--mut)}
 @media(min-width:700px){.top ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:1024px){.back{margin:14px 10px 4px 0}.top{margin:44px 10px 0 0}.top ol{grid-template-columns:repeat(3,minmax(0,1fr))}.back h2,.top h2{font-size:26px}}
+/* very wide screens: the wall stops growing and sits in the middle, so tiles keep a normal size */
+@media(min-width:1800px){.pg main.arc{max-width:1800px;margin:0 auto}.wall>*{min-height:calc((1800px - 170px)/9.9)}.finder{left:calc((100% - 1800px)/2 + 14px)}}
