@@ -216,7 +216,7 @@ async function checkWorker(page, stack) {
     return requests.map(request => new URL(request.url).pathname);
   })()`), ['/offline.html']);
   await page.navigate(stack.origin + '/arcade/');
-  await page.wait(hit('.nav-menu-btn'));
+  await page.wait(hit('.mapb'));
   assert.match(await page.evaluate('document.title'), /Arcade/);
   assert.equal(await page.evaluate("fetch('/assets/site.css?v=8').then(response => response.ok)"), true);
   await stack.close();
