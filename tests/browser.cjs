@@ -17,7 +17,7 @@ const types = {'.html':'text/html', '.js':'application/javascript', '.css':'text
   '.webp':'image/webp', '.png':'image/png', '.woff2':'font/woff2','.json':'application/json','.ico':'image/x-icon',
   '.webmanifest':'application/manifest+json', '.mp3':'audio/mpeg'};
 async function fixture(fn) {
-  // api: extra or changed answers by path. down: every call fails. slow: every answer waits this long.
+  // api: extra or changed answers by path, or a function (method, body) that gives [status, answer]. down: every call fails. slow: every answer waits this long.
   const state = {user:{...account}, wait:80, status:200, api:{}, down:false, slow:0};
   const files = new Map();
   const server = createServer(async (req,res) => {
@@ -45,6 +45,12 @@ async function fixture(fn) {
         ...state.api,
       };
       if (path === '/api/auth/me' || path === '/api/profile/me') await delay(state.wait);
+      if (typeof responses[path] === 'function') {
+        const parts = [];
+        try { for await (const part of req) parts.push(part); } catch { return; } // the page moved on
+        const [status, answer] = responses[path](req.method, Buffer.concat(parts));
+        res.writeHead(status, {...headers,'Content-Type':'application/json'}); res.end(JSON.stringify(answer)); return;
+      }
       res.writeHead(path === '/api/auth/me' ? state.status : 200, {...headers,'Content-Type':'application/json'});
       res.end(JSON.stringify(responses[path] || {})); return;
     }
@@ -52,7 +58,8 @@ async function fixture(fn) {
       res.writeHead(200, {'Content-Type':'image/svg+xml'});
       res.end('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="16"/></svg>'); return;
     }
-    const file = resolve(root, '.'+path+(path.endsWith('/')?'index.html':''));
+    // The live server answers every /u/<name> with the one profile page.
+    const file = resolve(root, /^\/u\/[^/.]+$/.test(path) ? './u/index.html' : '.'+path+(path.endsWith('/')?'index.html':''));
     const type = types[extname(file)];
     if (!file.startsWith(root+sep) || !type || !existsSync(file)) { res.writeHead(404); res.end(); return; }
     if (!files.has(file)) files.set(file, gzipSync(readFileSync(file),{level:5}));

@@ -41,7 +41,7 @@ fixture(async (ctx,state) => {
         const m = await page.evaluate(metrics);
         if (measure) { console.log(path,JSON.stringify(m)); continue; }
         assert.equal(m.auth,1,'session checks');
-        assert.ok(m.profile <= (['/account/','/account/profile/','/forum/thread/'].includes(path) ? 1 : 0),'extra profile reads');
+        assert.ok(m.profile <= (['/account/','/account/profile/','/u/','/forum/thread/'].includes(path) ? 1 : 0),'extra profile reads');
         assert.ok(!m.guest && !m.admin,'transient guest or admin');
         if (path === '/admin/') continue;
         assert.ok(m.preview-m.button<100, 'slow preview '+JSON.stringify(m));
