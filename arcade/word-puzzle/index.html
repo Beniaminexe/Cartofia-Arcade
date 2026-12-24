@@ -180,14 +180,45 @@
   <script src="/arcade/word-puzzle/render.js?v=1"></script>
   <script>
     (function () {
-      const WORDS = [
-        "apple", "beach", "blend", "brave", "cabin", "charm", "chess", "cloud", "daisy", "dream",
-        "eager", "earth", "fable", "flame", "frost", "giant", "glide", "grape", "heart", "honey",
-        "jolly", "laser", "lemon", "light", "magic", "mango", "metal", "night", "ocean", "orbit",
-        "paint", "pearl", "piano", "plaza", "pride", "quest", "raven", "river", "scope", "shade",
-        "shore", "smile", "solar", "sound", "spark", "spice", "stone", "storm", "sugar", "tiger",
-        "toast", "trail", "vivid", "whale", "wheat", "world", "youth", "zebra"
-      ];
+      const WORDS = (
+        "acorn actor adapt admin admit adopt adult agent aging agree alarm album alert alike alive alley allow alpha " +
+        "alter amber angel anger angle angry ankle apple apply arena argue arise array arrow attic audio avoid awake " +
+        "award aware awful bacon badge bagel baker banjo basic basin basis batch beach beast beech began begin belly " +
+        "bench berry birth blade blank blast blend blind block bloom blunt board boost booth bound brain brake brand " +
+        "brass brave bread break brick brief bring broad brown brush build bunch bunny burst buyer cabin cable camel " +
+        "candy canoe cargo carry catch cause cease cedar cello chain chair chalk charm chart chase cheap cheat check " +
+        "cheek chess chest chief child chirp civil claim clash class clean clear clerk click cliff climb clock close " +
+        "cloth cloud clown coach coast comet comic coral couch cough count cover craft crane crash crazy creek crisp " +
+        "cross crowd crown cruel crumb crush curry curve cycle daily dairy daisy dance delay dense depot depth diary " +
+        "dirty ditch doing donor doubt dough dozen draft drain drama dream dress drill drink drive drone eager eagle " +
+        "early earth elite email empty enemy enjoy enter entry equal error essay event exist extra fable fairy false " +
+        "fancy fault feast fence ferry fever fibre field fight final flame flash fleet float flood floor flour fluff " +
+        "fluid flute focus foggy force forth forum found frame fresh front frost fruit funny fuzzy gauge gecko giant " +
+        "given glass glide globe glory goose grace grade grain grant grape graph grasp grass gravy green gross group " +
+        "grove growl guard guess guest guide guild habit handy happy hardy harsh haven heard heart heavy hippo hobby " +
+        "holly honey horse hotel house human hurry hyena ideal igloo image index input irony issue ivory joint " +
+        "jolly juice karma kayak kebab kitty knock koala label large laser later laugh layer learn least leave lemon " +
+        "level light limit liver llama local lodge logic lover loyal lucky lunar lunch magic major maker mango maple " +
+        "march marsh match medal media melon mercy messy metal meter metre midst minor misty model money month " +
+        "moose motor mouse mouth movie music nerve newly night ninja noble noise north novel nurse occur ocean offer " +
+        "olive orbit order otter owner paint panda panel paste patch patio pause peace peach pearl pecan petal " +
+        "phase phone photo piano piece pilot pixel pizza place plain plane plant plate plaza point polar porch pound " +
+        "power press price pride prime print prize probe proof proud prove pulse punch puppy purse quest quick quiet " +
+        "quilt quote radar radio rainy raise rally ranch range rapid ratio raven reach react ready refer relax relay " +
+        "reply rider ridge risky rival river roast robin robot rough round route royal rugby rural saint salad " +
+        "salty sandy sauce scale scary scene scone scope score scout scrap screw sense setup shade shake shape share " +
+        "shark sharp sheep sheet shelf shell shift shine shiny shirt shock shore short shout shrub sight silky silly " +
+        "skate skies skill skirt sleep sleet slice slide slope small smart smell smile smith smoke snack snake sneak " +
+        "snore solar solid solve sorry sound south space spare spark speak spell spend spice spicy spike spine split " +
+        "spoon sport spray squad squid stack stage stake stand stare start state steak steam steel steep stern stick " +
+        "stiff stock stone store storm story stove straw strip study stuff stunt style sugar suite sunny super swear " +
+        "sweat sweep sweet swift swing syrup table taken tango taste teach teddy teeth theme thick thing think thorn " +
+        "throw thumb tiger tight title toast today tooth topic total touch tough towel tower trace track trade trail " +
+        "train treat trend trick truck trunk trust truth tulip tweet twice twist uncle unite unity upset urban usage " +
+        "usual valid value valve vault venue verse video viola visit vital vivid vocal voice waist waltz watch water " +
+        "weigh whale wheat wheel whole width windy woman women world worry worst worth wrist write young youth yummy " +
+        "zebra "
+      ).trim().split(/\s+/);
 
       const GUESSES = new Set(WORDS);
       const guessBlob = window.WORD_GUESSES || "";
