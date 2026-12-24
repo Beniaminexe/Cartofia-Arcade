@@ -791,12 +791,14 @@
 
 // --- Presence heartbeat ---
 (function() {
-  let visitorId;
+  let visitorId, fresh = false;
   try { visitorId = localStorage.getItem('cartofia_visitor_id'); } catch (_) {}
   if (!visitorId) {
+    fresh = true;
     visitorId = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2);
     try { localStorage.setItem('cartofia_visitor_id', visitorId); } catch (_) {}
   }
+  let started = false;
   function sendHeartbeat() {
     fetch('/api/heartbeat', {
       method: 'POST',
@@ -804,8 +806,24 @@
       body: JSON.stringify({ visitor_id: visitorId, page: window.location.pathname })
     }).catch(function() {});
   }
-  sendHeartbeat();
-  setInterval(sendHeartbeat, 60000);
+  function start() {
+    if (started) return;
+    started = true;
+    sendHeartbeat();
+    setInterval(sendHeartbeat, 60000);
+  }
+  // Services such as Chrome's "Listen to this page" open every page again by themselves, and say so.
+  if (/\(compatible;|bots?\b|crawler|spider|\bgoogle-|lighthouse/i.test(navigator.userAgent)) return;
+  if (!fresh) { start(); return; }
+  // A browser we have never seen counts once somebody is really there: signed in, a touch, a key, a scroll,
+  // or ten seconds of looking. Link checkers and previews open a page as a new browser each time and leave.
+  window.cartofiaSite?.session.then(me => { if (me?.authenticated) start(); }).catch(function() {});
+  for (const sign of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(sign, start, { once: true, passive: true });
+  let seen = 0;
+  const look = setInterval(() => {
+    if (!started && document.visibilityState === 'visible' && ++seen >= 10) start();
+    if (started) clearInterval(look);
+  }, 1000);
 })();
 
 // Site notices are informational. A failed refresh must never interfere with play.
