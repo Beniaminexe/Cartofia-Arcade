@@ -357,9 +357,9 @@
   function ask() {
     askButton();
     if (hasAsked()) {
-      return openWin('You have asked', `<p>The site took your request. It goes to Stefan as a Discord message. This page can’t see whether it got there or whether he has read it, and his answer won’t show up here.</p><p>Until then you can walk in and watch. You can ask again after ten minutes. Heard nothing for a few days? <a class="txt" href="${DISCORD}" target="_blank" rel="noopener noreferrer">Ask on Discord</a></p><div class="rowq"><button class="mb q" type="button" data-act="close">All right</button></div>`);
+      return openWin('You have asked', `<p>The site took your request. It goes to the admins as a Discord message. This page can’t see whether it got there or whether it has been read, and the answer won’t show up here.</p><p>Until then you can walk in and watch. You can ask again after ten minutes. Heard nothing for a few days? <a class="txt" href="${DISCORD}" target="_blank" rel="noopener noreferrer">Ask on Discord</a></p><div class="rowq"><button class="mb q" type="button" data-act="close">All right</button></div>`);
     }
-    openWin('Ask to build on Main', `<p>Main is Stefan’s own world, so he picks who builds there. Your request goes to him on Discord, with your Cartofia name and what you write here.</p><p>Just want to watch? You don’t have to ask, walk right in.</p>
+    openWin('Ask to build on Main', `<p>Building on Main is for allowed players only. Your request goes to the admins on Discord, with your Cartofia name and what you write here.</p><p>Just want to watch? You don’t have to ask, walk right in.</p>
       <form id="mcAskForm" novalidate><label for="mcName">Your Minecraft name</label><input id="mcName" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="mcNameErr"><div id="mcNameErr" aria-live="polite"></div>
       <label for="mcNote">What would you like to build?<span id="mcLeft">0 of 400</span></label><textarea id="mcNote" maxlength="400" rows="3" aria-describedby="mcLeft"></textarea><div id="mcAskErr" aria-live="polite"></div>
       <div class="rowq"><button class="mb a" id="mcSend">Send</button><button class="mb q" type="button" data-act="close">Not now</button></div></form>`);
@@ -403,7 +403,7 @@
     $('#mcLink').classList.toggle('linked', !!linkedName);
     $('#mcTag').textContent = linkedName || 'Who is this?';
     $('#mcLinkTitle').textContent = linkedName ? 'That’s you in there' : 'Your name in the game';
-    if (linkedName) put($('#mcLinkText'), `Your Cartofia account and <b>${T(linkedName)}</b> belong together. To change that, ask Stefan.`);
+    if (linkedName) put($('#mcLinkText'), `Your Cartofia account and <b>${T(linkedName)}</b> belong together. To change that, ask an admin.`);
     $('#mcLinkAct').hidden = !!linkedName;
     $('#mcLinkAct').innerHTML = `<button class="mb q" type="button" data-act="link">${pending ? 'Finish linking' : 'Link my name'}</button>`;
   }
