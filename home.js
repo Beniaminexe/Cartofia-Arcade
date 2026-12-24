@@ -208,6 +208,42 @@ async function news() {
 }
 every(60000, news);
 
+/* ---------- the best player of four games, on signposts ---------- */
+const UNIT = {wins:'wins', games:'games', best_score:'points'};
+async function champions() {
+  const wins = url => json(url).then(data => (data?.entries || []).map(entry => ({...entry, value:entry.wins}))[0]);
+  const [all, ludo, cartopoly, rummy] = await Promise.all([
+    json('/api/arcade/games'),
+    wins('/api/ludo/leaderboard?sort=wins&limit=1'),
+    wins('/api/cartopoly/leaderboard?preset=quick&sort=wins&limit=1'),
+    wins('/api/rummy/leaderboard?preset=quick&sort=wins&limit=1'),
+  ]);
+  const best = new Map();
+  for (const [slug, first] of Object.entries({ludo, cartopoly, rummy})) best.set(slug, [first, 'wins']);
+  for (const game of Array.isArray(all) ? all : all?.games || []) {
+    if (!best.has(game.slug)) best.set(game.slug, [game.top?.[0], game.primary_metric === 'best_score' ? String(game.score_label || 'points').toLowerCase() : UNIT[game.primary_metric] || '']);
+  }
+  const list = [...best].filter(([slug, [first]]) => NAMES[slug] && Number(first?.value) > 0);
+  const day = Math.floor(Date.now() / 86400000); // other games every day
+  const today = list.map((_, i) => list[(day * 4 + i) % list.length]).slice(0, 4);
+  $('[data-beat]').replaceChildren(...today.map(([slug, [first, unit]]) => {
+    const row = el('li'), box = el('span', 'cov'), img = el('img'), number = el('strong', '', Number(first.value).toLocaleString('en-GB'));
+    const person = el(first.username ? 'a' : 'b', 'nm', String(first.display_name || first.username || 'Someone')), play = el('a', 'go', 'Beat it');
+    if (first.username) person.href = '/u/' + encodeURIComponent(first.username);
+    img.src = cover(slug);
+    img.alt = '';
+    img.width = 320; img.height = 200; img.loading = 'lazy';
+    box.append(img);
+    number.append(el('small', '', ' ' + unit));
+    play.href = '/arcade/' + slug + '/';
+    play.setAttribute('aria-label', 'Play ' + NAMES[slug]);
+    row.append(box, el('span', 'gm', NAMES[slug]), number, person, play);
+    return row;
+  }));
+  $('#beat').hidden = !today.length;
+}
+window.cartofiaSite.whenNear($('.doors'), champions);
+
 /* ---------- who is looking ---------- */
 window.cartofiaSite.identity.then(me => {
   if (!me?.authenticated || !me.user) return;
