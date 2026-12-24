@@ -1,5 +1,5 @@
 // The arcade wall: search, "Pick for me", who is playing, your last games and the top players.
-import {player, play, moving, json, el, ago, every} from '/assets/cards.js?v=1';
+import {player, play, moving, json, el, ago, every} from '/assets/cards.js?v=2';
 
 const $ = (selector, from = document) => from.querySelector(selector);
 const wall = $('.wall'), all = [...wall.children];

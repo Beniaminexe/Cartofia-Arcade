@@ -1,6 +1,6 @@
 // The map, opened by the corner button. shell.js loads this file, map.css and the pictures only then.
 // A building is lit when something is going on there, and its label says what. All of it comes from the API.
-import {el, json, moving} from '/assets/cards.js?v=1';
+import {el, json, moving, minecraft as mine} from '/assets/cards.js?v=2';
 
 // Two drawings, one for tall screens and one for wide ones. Numbers are percent of the picture:
 // box is [left, top, right, bottom], glow is [picture, left, top, width], road runs from the square to the door.
@@ -98,18 +98,17 @@ function fit() { // no label may leave the screen
 
 /* ---------- what is going on ---------- */
 async function news() {
-  const [games, minecraft, forum, feed] = await Promise.all([json('/api/online/games'), json('/api/minecraft/info'), json('/api/forum/threads?limit=5'), extra ? json('/api/homepage/feed') : null]);
+  const [games, minecraft, forum, feed] = await Promise.all([json('/api/online/games'), mine(), json('/api/forum/threads?limit=5'), extra ? json('/api/homepage/feed') : null]);
   if (!dialog.open || trip) return;
   const playing = GAMES.reduce((sum, slug) => sum + (Number(games?.games?.[slug]) || 0), 0);
-  const online = minecraft?.running === true ? Number(minecraft.players?.online) || 0 : 0;
   const fresh = Array.isArray(forum?.threads) && forum.threads.some(thread => Date.now() - Date.parse(thread?.last_post_at) < DAY);
   Object.assign(reasons, {
     arcade: playing ? playing + ' playing' : '',
-    minecraft: minecraft?.running === true ? online ? online + ' online' : 'Awake' : '',
+    minecraft: minecraft.online ? minecraft.online + ' online' : minecraft.open ? 'Open' : '',
     forum: fresh ? 'New posts today' : '',
   });
   if (extra) reasons[extra.key] = extra.reason(feed);
-  $('.lost').textContent = games || minecraft || forum ? '' : "The live news can't be reached right now, so the lights are off.";
+  $('.lost').textContent = games || minecraft.known || forum ? '' : "The live news can't be reached right now, so the lights are off.";
   lights();
 }
 

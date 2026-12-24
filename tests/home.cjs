@@ -7,7 +7,8 @@ const thread = (id, title, hours) => ({ id, title, created_at: iso(hours + 1), l
 const busy = {
   '/api/online': { count: 7 }, '/api/online/games': { games: { ludo: 3, rummy: 2, [evil]: 9 } },
   '/api/homepage/feed': { items: [{ icon: '🎮', text: evil + ' played today' }, { icon: '📦', text: '1 file added to the archive' }] },
-  '/api/minecraft/info': { version: evil, running: true, players: { online: 2, max: 20 } },
+  '/api/minecraft/worlds': { hub: { open: true }, worlds: [{ id: 'public', state: 'awake', players: 2 }, { id: 'main', state: 'asleep', players: null }] },
+  '/api/minecraft/info': { version: evil, running: false },
   '/api/forum/threads': { threads: [thread(9, evil, 2), thread(8, 'A much longer title that has to wrap onto a second and even a third line on a phone', 30)] },
   '/api/arcade/games': [{ slug: 'snake', primary_metric: 'best_score', score_label: 'Score', top: [{ username: 'dan', display_name: evil, value: 1240 }] }],
   '/api/ludo/leaderboard': { entries: [{ username: 'mara', display_name: 'Mara', wins: 3 }] },
@@ -43,7 +44,7 @@ fixture(async (ctx, state) => {
       if (seen.archive !== (who === 'archive member')) issues.push('archive in the page: ' + seen.archive);
       if (path === '/') {
         const want = { down: null, 'guest, quiet': '1,0,Asleep' }[who];
-        if (want !== null && seen.counts !== (want || '7,5,Awake')) issues.push('counters ' + seen.counts);
+        if (want !== null && seen.counts !== (want || '7,5,2 online')) issues.push('counters ' + seen.counts);
         if (who === 'down' && !/can't be reached/.test(seen.feed)) issues.push('no word about the outage');
       } else if (seen.tiles !== 15) issues.push(seen.tiles + ' games');
       if (issues.length) failures.push(`${who} ${path} ${width}: ${issues.join('; ')}`);

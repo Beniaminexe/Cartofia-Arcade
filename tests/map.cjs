@@ -6,7 +6,8 @@ const shots = process.env.SHOTS;
 const iso = hours => new Date(Date.now() - hours * 3600000).toISOString();
 const busy = {
   '/api/online': { count: 7 }, '/api/online/games': { games: { ludo: 3, rummy: 2, unknown: 9 } },
-  '/api/minecraft/info': { running: true, players: { online: 2, max: 20 } },
+  '/api/minecraft/worlds': { hub: { open: true }, worlds: [{ id: 'public', state: 'awake', players: 2 }, { id: 'main', state: 'asleep', players: null }] },
+  '/api/minecraft/info': { running: false },
   '/api/forum/threads': { threads: [{ id: 1, title: 'x', created_at: iso(3), last_post_at: iso(2), reply_count: 1, author: { username: 'dan' } }] },
   '/api/homepage/feed': { items: [{ icon: '📦', text: '3 files added to the archive' }] },
 };

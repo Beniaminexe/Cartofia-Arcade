@@ -286,6 +286,7 @@ window.CartofiaForum = (() => {
     });
     box.addEventListener('mousedown', e => e.preventDefault()); box.addEventListener('click', e => { const l = e.target.closest('li'); if (l) take(l.dataset.u); });
     ta.addEventListener('blur', () => setTimeout(hide, 150));
+    if (ta.form) ta.form.addEventListener('submit', () => { n++; clearTimeout(timer); hide(); });
   }
   function wireEditor(id, { known = () => [], onInput = () => {} } = {}) {
     const ed = $(`[data-ed="${id}"]`, view), ta = $('textarea', ed), pv = $('.pv', ed), tb = $('.tb', ed), er = $('.er', ed), df = $('.df', ed);

@@ -68,7 +68,7 @@ async function checkSiteMenu(page, url, name, width, height) {
   assert.ok(current.trim(), `${url} labels the current page`);
   assert.ok(await page.evaluate(`(${hitTest})(document.querySelector('.site-menu-current'))`), `${url} current page label is unobstructed`);
   for (const target of ['.site-menu-close', '#cartofia-menu a[href="/"]', '#cartofia-menu a[href="/arcade/"]',
-    '#cartofia-menu a[href="/minecraft/"]', '#cartofia-menu a[href="/forum/"]', '#cartofia-menu .has-soon',
+    '#cartofia-menu a[href="/minecraft/"]', '#cartofia-menu a[href="/forum/"]',
     '#cartofia-menu .site-menu-account', '.site-menu-install']) {
     await near(page, target, 44);
   }
@@ -84,7 +84,7 @@ async function checkSiteMenu(page, url, name, width, height) {
 
 async function checkInstall(page, origin) {
   await page.resize(390, 844, true);
-  await page.navigate(origin);
+  await page.navigate(origin + cartopoly);
   await page.click('.nav-menu-btn');
   for (const [agent, expected] of [
     ['Mozilla/5.0 (Linux; Android 13) Chrome/120', 'In Chrome, open the menu, then tap Install app.'],
@@ -255,7 +255,7 @@ async function main() {
           await page.wait('document.readyState === "complete"');
           if (url === cartopoly) await checkHome(page, name, width, height);
           else await save(page, `site/${name}-${width}x${height}`);
-          if (/assets\/site\.js\?v=\d+/.test(source) && /class="nav-links\b/.test(source)) {
+          if (/assets\/site\.js\?v=\d+/.test(source) && /data-shell="game"/.test(source)) {
             await checkSiteMenu(page, url, name, width, height);
             menus++;
           }

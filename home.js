@@ -1,5 +1,5 @@
 // Home page. Everything shown here comes from the API; text goes in with textContent.
-import {player, sleepers, moving, json, el, ago, every} from '/assets/cards.js?v=1';
+import {player, sleepers, moving, json, el, ago, every, minecraft} from '/assets/cards.js?v=2';
 
 const $ = (selector, from = document) => from.querySelector(selector);
 const $$ = (selector, from = document) => [...from.querySelectorAll(selector)];
@@ -130,19 +130,16 @@ document.addEventListener('cartofia:display', event => { // chosen in the admin 
 
 /* ---------- Minecraft ---------- */
 every(60000, async () => {
-  const info = await json('/api/minecraft/info');
-  const awake = info?.running === true, known = awake || info?.running === false;
-  const people = awake && Number.isInteger(info.players?.online) ? info.players.online : null;
-  const text = awake ? people === null ? 'Awake' : people ? people + ' online' : 'Awake, nobody on' : 'Asleep';
-  counter('minecraft', known ? awake ? 'Awake' : 'Asleep' : '–', awake);
+  const {version:number, known, open, online, text} = await minecraft();
+  counter('minecraft', known ? online ? online + ' online' : open ? 'Open' : 'Asleep' : '–', open);
   for (const line of $$('[data-mc-tag], [data-mc-line]')) {
     line.hidden = !known;
-    $('.dot', line).style.setProperty('--c', awake ? 'var(--mint)' : 'var(--lemon)');
-    $('span', line).textContent = 'Main world: ' + text.toLowerCase();
+    $('.dot', line).style.setProperty('--c', open ? 'var(--mint)' : 'var(--lemon)');
+    $('span', line).textContent = text;
   }
   const version = $('[data-mc-version]');
-  version.hidden = !info?.version;
-  $('b', version).textContent = info?.version || '';
+  version.hidden = !number;
+  $('b', version).textContent = number;
 });
 
 /* ---------- feed and forum ---------- */

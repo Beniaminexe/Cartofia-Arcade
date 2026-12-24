@@ -86,7 +86,7 @@
       let d; box.fail('');
       try { d = await F.sending(b, () => api(`/threads/${t.id}/posts`, { method: 'POST', body: { body } })); }
       catch (x) { box.fail(x.message === 'Thread is locked' ? 'A moderator locked this thread while you were writing. Your text is kept.' : F.problem(x)); b.focus(); return; }
-      clearTimeout(timer); drafts.set(t.id, null); box.ta.value = ''; box.grow(); box.note(''); box.write();
+      clearTimeout(timer); drafts.set(t.id, null); box.ta.value = ''; box.grow(); box.note(''); box.write(); $('h2', f).textContent = 'Pull up a log';
       const end = $('.end', view), y = end.getBoundingClientRect().top;
       try { if (more) await load(false, true); } catch { more = false; }
       if (!posts.some(p => p.id === d.post.id)) { posts.push(d.post); t.reply_count += 1; }

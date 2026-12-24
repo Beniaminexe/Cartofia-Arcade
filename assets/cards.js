@@ -89,3 +89,17 @@ export function every(ms, job) {
   job();
   setInterval(() => { if (!document.hidden) job(); }, ms);
 }
+
+/* Minecraft in one answer: the hub and every world behind it. Older servers only know the main world. */
+export async function minecraft() {
+  const [all, info] = await Promise.all([json('/api/minecraft/worlds'), json('/api/minecraft/info')]);
+  const version = typeof info?.version === 'string' ? info.version : '';
+  if (Array.isArray(all?.worlds)) {
+    const awake = all.worlds.filter(world => world?.state === 'awake');
+    const online = awake.reduce((sum, world) => sum + (Number(world.players) || 0), 0);
+    return {version, known:typeof all.hub?.open === 'boolean' || awake.length > 0, open:all.hub?.open === true || awake.length > 0, online,
+      text:online ? online + ' online now' : awake.length ? 'A world is awake, nobody on' : all.hub?.open === true ? 'Hub open, worlds asleep' : 'Asleep'};
+  }
+  const open = info?.running === true, online = open ? Number(info.players?.online) || 0 : 0;
+  return {version, known:typeof info?.running === 'boolean', open, online, text:online ? online + ' online now' : open ? 'Awake, nobody on' : 'Asleep'};
+}
