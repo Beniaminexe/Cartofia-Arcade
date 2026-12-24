@@ -58,4 +58,10 @@ fixture(async (ctx) => {
     await page.close();
   }
   if (failed) process.exitCode = 1;
+  // Each game known to the profile page needs its two small pictures there.
+  const { readFileSync, existsSync } = require('node:fs');
+  const known = [...readFileSync('assets/profile/core.js', 'utf8').match(/export const G = \{([^}]*)\}/)[1].matchAll(/'?([a-z-]+)'?:/g)].map(m => m[1]);
+  const bare = known.filter(k => !existsSync(`assets/profile/g-${k}.webp`) || !existsSync(`assets/profile/g-${k}-s.webp`));
+  console.log(`${bare.length ? 'FAIL' : 'OK'} profile pictures of ${known.length} games${bare.length ? ', missing: ' + bare.join(', ') : ''}`);
+  if (bare.length) process.exitCode = 1;
 }).catch(e => { console.error(e.message); process.exitCode = 1; });
