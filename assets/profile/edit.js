@@ -6,14 +6,14 @@
   (PUT /api/profile/me), then trophies, sky and wall (PUT /api/profile/me/showcases).
   When one step fails, edit mode stays open, and Save goes on from there.
 */
-import {$, $$, S, root, esc, num, moving, call, G, HUE, hue, SKY, skyArt, face, gameImg, IC, say, keepToast} from '/assets/profile/core.js?v=4';
-import * as T from '/assets/profile/trophies.js?v=4';
-import {hold} from '/assets/profile/windows.js?v=4';
+import {$, $$, S, root, esc, num, moving, call, G, HUE, hue, SKY, skyArt, face, gameImg, IC, say, keepToast} from '/assets/profile/core.js?v=5';
+import * as T from '/assets/profile/trophies.js?v=5';
+import {hold} from '/assets/profile/windows.js?v=5';
 
 const ED = $('#pf-ed'), html = document.documentElement;
 const side = matchMedia('(min-width:900px), (max-height:500px) and (min-width:640px)');
 const css = new Promise((ok, no) => {
-  const l = Object.assign(document.createElement('link'), {rel: 'stylesheet', href: '/assets/profile/edit.css?v=1'});
+  const l = Object.assign(document.createElement('link'), {rel: 'stylesheet', href: '/assets/profile/edit.css?v=5'});
   l.onload = ok;
   l.onerror = () => { l.remove(); no(Error('edit.css')); };
   document.head.append(l);
