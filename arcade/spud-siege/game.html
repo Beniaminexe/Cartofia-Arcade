@@ -331,6 +331,9 @@ h1, h2, .main, .chips, .kit .count, .kit .name, .kit .purse b, #toast, #s-fight 
 /* The level screen. Every rule lives inside #s-levels. */
 #s-levels { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0; background: var(--night); color: var(--cream); }
 #s-levels > header { flex: none; position: relative; z-index: 3; margin: 0; padding: max(7px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 7px max(12px, env(safe-area-inset-left)); background: var(--plum); border-bottom: 4px solid var(--ink); box-shadow: 0 4px 0 rgba(5, 3, 13, .45); }
+#endless-road { display:flex; align-items:center; justify-content:space-between; flex:none; gap:8px; min-height:54px; margin:5px 10px; padding:6px 14px; color:#fff6d6; background:linear-gradient(110deg,#503276,#2d2454); border:2px solid #ffc955; border-radius:16px; box-shadow:0 3px 0 #140e28; font-size:17px; text-align:left; }
+#endless-road span { display:flex; align-items:center; gap:6px; color:#ffda68; white-space:nowrap; }
+#endless-road:focus-visible { outline:3px solid white; }
 #s-levels .road { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; outline: 0; scrollbar-width: none; }
 #s-levels .road::-webkit-scrollbar { display: none; }
 #s-levels .inner { position: relative; overflow: hidden; }
@@ -907,7 +910,7 @@ var SpudSim = (function () {
 
   /* ---------- bases as they are saved and sent ---------- */
   var PLACED = ['cellar', 'mill', 'lobber', 'burrow', 'stash', 'crate', 'oil', 'snap', 'biter', 'spitter'];
-  var PLOT = { x0: 3, y0: 5, x1: 13, y1: 21 };   // first and last tile anything may stand on
+  var PLOT = { x0: 2, y0: 3, x1: 14, y1: 23 };   // first and last tile anything may stand on
   var SKINS = ['beetles', 'spuds'];              // looks only
   var MAX_GUNS = 14, MAX_GUARDS = 30, MAX_HATCH = 30, MAX_CELLAR = 6, TOP_TIER = 3;
   function whole(n, a, b) { return typeof n === 'number' && n >= a && n <= b && Math.floor(n) === n; }
@@ -943,11 +946,11 @@ var SpudSim = (function () {
   // Rows of letters (see above) into a base: the whole field (17 x 27) or only the plot (11 x 17).
   // meta: { name, skin, cellar, tiers, hatch }. A letter nobody knows stays in, so that checkBase finds it.
   function fromMap(rows, meta) {
-    var m = meta || {}, small = rows.length === PLOT.y1 - PLOT.y0 + 1, items = [];
+    var m = meta || {}, classic = rows.length === 17, small = rows.length === PLOT.y1 - PLOT.y0 + 1, items = [];
     rows.forEach(function (row, y) {
       for (var x = 0; x < row.length; x++) {
         var ch = row.charAt(x); if (ch === '.' || ch === ' ') continue;
-        items.push([has(LETTERS, ch) ? LETTERS[ch] : ch, x + (small ? PLOT.x0 : 0), y + (small ? PLOT.y0 : 0)]);
+        items.push([has(LETTERS, ch) ? LETTERS[ch] : ch, x + (classic ? 3 : small ? PLOT.x0 : 0), y + (classic ? 5 : small ? PLOT.y0 : 0)]);
       }
     });
     var b = { v: 1, name: m.name || '', skin: m.skin || 'beetles', cellar: m.cellar || 1, tiers: Object.assign({}, m.tiers), items: items };
@@ -973,9 +976,20 @@ var SpudSim = (function () {
     var cx = c % W, cy = (c - cx) / W;
     return dist(x, y, clamp(x, cx, cx + 1), clamp(y, cy, cy + 1));
   }
-  function canDrop(x, y) {
+  // Old recordings keep their original deployment lanes. Only occupied extensions move the line.
+  function dropZone(plan) {
+    var z = { x0: NO_DROP.x0, x1: NO_DROP.x1, y0: NO_DROP.y0, y1: NO_DROP.y1 };
+    plan.items.forEach(function (it) {
+      var n = sizeOf(it[0]);
+      z.x0 = Math.min(z.x0, it[1] - 0.5); z.x1 = Math.max(z.x1, it[1] + n + 0.5);
+      z.y0 = Math.min(z.y0, it[2] - 0.7); z.y1 = Math.max(z.y1, it[2] + n + 0.7);
+    });
+    return z;
+  }
+  function canDrop(x, y, zone) {
     if (!(x >= 0.3 && y >= 0.3 && x <= W - 0.3 && y <= H - 0.3)) return false;
-    return x < NO_DROP.x0 || x > NO_DROP.x1 || y < NO_DROP.y0 || y > NO_DROP.y1;
+    var z = zone || NO_DROP;
+    return x < z.x0 || x > z.x1 || y < z.y0 || y > z.y1;
   }
   function armyCost(army, tiers) {         // Infinity when a number makes no sense
     return UNIT_TYPES.reduce(function (sum, u) {
@@ -1019,7 +1033,7 @@ var SpudSim = (function () {
     if (typeof opt.seed !== 'number' && opt.seed !== undefined) wrong = wrong || 'the seed';
     var even = !!opt.even, level = even ? 1 : plan.cellar, start = stat('gravy', 1).start, seed = typeof opt.seed === 'number' ? opt.seed | 0 : 0;
     var f = {
-      version: VERSION, valid: !wrong && !bad, wrong: wrong || bad, base: old, plan: plan, skin: plan.skin || 'beetles', baseTiers: {}, level: level, even: even, seed: seed, rng: seed, tick: 0, over: false, result: null,
+      version: VERSION, valid: !wrong && !bad, wrong: wrong || bad, base: old, plan: plan, zone: dropZone(plan), skin: plan.skin || 'beetles', baseTiers: {}, level: level, even: even, seed: seed, rng: seed, tick: 0, over: false, result: null,
       army: {}, tiers: {}, powers: {}, order: o.order.slice(), auto: !!opt.auto,
       ents: [], builds: [], walls: [], bumped: {}, wallTier: 1, wallMax: 0,
       shots: [], oils: [], traps: [], patches: [], fallen: [], events: [], nextId: 1, fields: {}, alarm: false, breached: false,
@@ -1803,7 +1817,7 @@ var SpudSim = (function () {
   /* ---------- dropping ---------- */
   // Uses a potato you still hold; with none left it buys one. False = refused.
   function drop(f, type, x, y) {
-    if (!known(f.order, type) || !canDrop(x, y)) return false;
+    if (!known(f.order, type) || !canDrop(x, y, f.zone)) return false;
     var held = f.army[type] > 0, cost = stat(type, f.tiers[type]).cost, alive = 0;
     if (!held && f.starch < cost) return false;
     for (var i = 0; i < f.ents.length; i++) if (!f.ents[i].dead) alive++;
@@ -1883,6 +1897,8 @@ var SpudSim = (function () {
     var x = clamp(sd.x + (ai.along + spread) * sd.ax + deep * sd.ay, 0.5, W - 0.5);
     var y = clamp(sd.y + (ai.along + spread) * sd.ay + deep * sd.ax, 0.5, H - 0.5);
     ai.wait = type === 'baker' || type === 'masher' ? 9 : 4;
+    if (sd.ax) y = sd.y < H / 2 ? Math.min(y, f.zone.y0 - 0.2) : Math.max(y, f.zone.y1 + 0.2);
+    else x = sd.x < W / 2 ? Math.min(x, f.zone.x0 - 0.2) : Math.max(x, f.zone.x1 + 0.2);
     return drop(f, type, Math.round(x * 100) / 100, Math.round(y * 100) / 100);
   }
   function autoBuy(f, ai) {
@@ -2591,14 +2607,75 @@ var SpudLevels = (function () {
     'WWWWW.WWWWW'] });
 
   /* ------------------------------------------------------------ the rules */
-  function get(id) { return typeof id === 'number' && id % 1 === 0 && id >= 1 && id <= LIST.length ? LIST[id - 1] : null; }
-  function beaten(s, id) { var l = s.levels[id]; return !!l && l.stars > 1; }                   // 2 stars = the Cellar is down
-  function open(s, id) { return !!get(id) && (id === 1 || beaten(s, id - 1)); }
+  // The Long Road. Keep only the number cleared, never a growing list of maps.
+  // Geometry is seeded by level number. Combat still uses the server's own seed.
+  function endless(id) {
+    var round = id - LIST.length, step = (round - 1) % 6, boss = step === 5;
+    var seed = (id ^ Math.imul(Math.floor(id / 4294967296), 0x85ebca6b) ^ 0x76de231b) >>> 0;
+    function roll(n) {
+      seed = (seed + 0x6D2B79F5) >>> 0;
+      var z = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      z ^= z + Math.imul(z ^ z >>> 7, 61 | z);
+      return Math.floor(((z ^ z >>> 14) >>> 0) / 4294967296 * n);
+    }
+    var depth = Math.min(3, Math.floor((round - 1) / 6)), heat = step + depth;
+    var plan = (round + Math.floor(round / 6)) % 5, side = roll(2), cx = 4 + roll(3), cy = 6 + roll(5);
+    var items = [], used = {}, gate = cy + roll(3) - 1;
+    function add(k, x, y, size) {
+      var i, j;
+      if (x < 0 || y < 0 || x + size > WIDE || y + size > HIGH) return false;
+      for (i = x; i < x + size; i++) for (j = y; j < y + size; j++) {
+        if (used[j * WIDE + i] || (k !== 'cellar' && Math.abs(j - gate) <= 1 && (side ? i > cx : i < cx))) return false;
+      }
+      for (i = x; i < x + size; i++) for (j = y; j < y + size; j++) used[j * WIDE + i] = true;
+      items.push([k, x + X0, y + Y0]); return true;
+    }
+    add('cellar', cx - 1, cy - 1, 3);
+    for (var y = 0; y < HIGH; y++) for (var x = 0; x < WIDE; x++) {
+      var dx = Math.abs(x - cx), dy = Math.abs(y - cy), wall;
+      if (plan === 0) wall = Math.max(dx, dy) === 4;
+      if (plan === 1) wall = (y === cy - 3 || y === cy + 3) && x !== (y < cy ? 2 : 8);
+      if (plan === 2) wall = dx + dy === 5 || dx + dy === 6;
+      if (plan === 3) wall = dx === 3 && dy < 7 || dy === 6 && dx < 3;
+      if (plan === 4) wall = (dx === 4 && dy < 5) || (dy === 4 && dx < 4) || (dy === 2 && dx < 2);
+      if (wall && roll(10)) add('crate', x, y, 1);
+    }
+    function scatter(k, count, size) {
+      for (var tries = 0; count && tries < 250; tries++) {
+        if (add(k, roll(WIDE + 1 - size), roll(HIGH + 1 - size), size)) count--;
+      }
+    }
+    var guns = 4 + Math.floor(heat / 2) + (boss ? 1 : 0);
+    for (var i = 0; i < guns; i++) scatter(i < 2 ? 'mill' : i === 2 ? 'lobber' : ['mill','lobber','burrow'][roll(3)], 1, 2);
+    scatter('stash', 3, 1); scatter('oil', 2 + roll(3), 1); scatter('snap', 1 + roll(3), 1);
+    scatter('biter', 7 + heat, 1); scatter('spitter', 4 + Math.floor(heat / 2), 1);
+    var title = ['Bramble','Turnip','Copper','Clover','Pickle','Pepper','Thistle','Squash','Juniper','Honey'][roll(10)] +
+      ' ' + ['Ring','Crossing','Bastion','Narrows','Courtyard'][plan];
+    var soft = side ? 'right' : 'left', tiers = {};
+    Object.keys(LETTERS).forEach(function (key) { if (key !== 'C') tiers[LETTERS[key]] = heat >= 4 || boss ? 3 : 2; });
+    return { id: id, endless: true, area: 5, boss: boss, name: title, soft: soft,
+      hint: 'A gap on the ' + soft + ' leads to the Cellar. ' + (boss ? 'Expect a swarm inside.' : 'Watch the flanks.'),
+      tip: 'Try sending your toughest troops through the gap on the ' + soft + ' first.',
+      chips: 650 + 70 * heat + (boss ? 400 : 0),
+      base: { v: 1, name: title, skin: 'beetles', cellar: heat < 3 ? 5 : 6, tiers: tiers,
+        hatch: Math.min(30, 10 + 2 * heat + (boss ? 4 : 0)), items: items } };
+  }
+  function get(id) {
+    if (!Number.isSafeInteger(id) || id < 1) return null;
+    return id <= LIST.length ? LIST[id - 1] : endless(id);
+  }
+  function beaten(s, id) { var l = s.levels[id]; return !!l && l.stars > 1; }
+  function open(s, id) {
+    if (!Number.isSafeInteger(id) || id < 1) return false;
+    if (id > LIST.length) return beaten(s, LIST.length) && id === LIST.length + 1 + (s.endless || 0);
+    return id === 1 || beaten(s, id - 1);
+  }
   /* Chips for ending a level with "now" stars when "was" was the best before.
      The first time: 1 star a fifth of the prize, the Cellar the rest of it, the third star a third more.
      After that a win pays a fifth. No new star and no win: a little for what was wrecked (score 0..100),
      nothing for giving up at once, and always less than a win on the same level. */
   function pays(l, was, now, score) {
+    if (l.endless && now < 2) return 0;
     var parts = [0, 0.2, 1, 1.33], first = now > was ? Math.round(l.chips * (parts[now] - parts[was])) : 0;
     if (first) return first;
     if (now > 1) return Math.round(l.chips * 0.2);
@@ -2689,7 +2766,7 @@ var SpudModel = (function () {
   }
 
   function fresh() {
-    var s = { v: 1, seq: 0, chips: 200, cellar: 1, own: {}, tiers: {}, levels: {}, base: null, layouts: [], army: null, raids: 0 };
+    var s = { v: 1, seq: 0, chips: 200, cellar: 1, own: {}, tiers: {}, levels: {}, endless: 0, base: null, layouts: [], army: null, raids: 0 };
     KINDS.forEach(function (k) { if (ITEMS[k].raise) s.tiers[k] = 1; if (ITEMS[k].limit) s.own[k] = 0; });
     s.own.crate = 30; s.own.mill = 2; s.own.biter = 4; s.own.stash = 1;
     s.base = { name: '', items: starter() };
@@ -2793,7 +2870,9 @@ var SpudModel = (function () {
       if (!whole(a.stars, 0, 3)) return no('That is not a result');
       var was = s.levels[a.id] || { stars: 0, score: 0 }, score = typeof a.score === 'number' && a.score >= 0 && a.score <= 100 ? Math.floor(a.score) : 0;
       got = levelPays(s, a.id, a.stars, score); s.chips += got;
-      if (a.stars > was.stars || (a.stars === was.stars && score > was.score)) s.levels[a.id] = { stars: a.stars, score: score };
+      if (a.id > Levels.LIST.length) {
+        if (a.stars > 1) s.endless = (s.endless || 0) + 1;
+      } else if (a.stars > was.stars || (a.stars === was.stars && score > was.score)) s.levels[a.id] = { stars: a.stars, score: score };
     } else if (a.do === 'raid') {
       if (!whole(a.stars === undefined ? 0 : a.stars, 0, 3)) return no('That is not a result');
       got = a.paid === true ? raidPays(s, a.won === true, a.stars || 0) : 0; s.chips += got; s.raids++;
@@ -2996,7 +3075,7 @@ var SpudStore = (function () {
     } else if (a.do === 'level' || a.do === 'raid') return no('A fight needs its recording');
     var r = SpudModel.apply(guest, a);
     if (r.ok) {
-      if (replay && a.do === 'level') remember(a.id, f.result, replay);
+      if (replay && a.do === 'level' && a.id <= SpudLevels.LIST.length) remember(a.id, f.result, replay);
       guest = state = r.state; write(GUEST, guest); tell();
       if (replay) r.result = f.result;
       if (a.do === 'raid') r.words = window.SPUD_ALONE ? 'Just for fun. Raids on other players are still being dug.' : 'Just for fun: sign in and raids pay chips and rank.';
@@ -4255,7 +4334,7 @@ var SpudArt = (function () {
 
   /* ---------- the garden ---------- */
   // P(x, y) turns field tiles into screen tiles (the field lies on its side in landscape).
-  function drawGarden(k, px, land, sim, rnd) {
+  function drawGarden(k, px, land, sim, rnd, expanded) {
     var c = k.getContext('2d'), gw = land ? sim.H : sim.W, gh = land ? sim.W : sim.H, i, x, y;
     function P(a, b) { return land ? [b, a] : [a, b]; }
     c.setTransform(px, 0, 0, px, 0, 0);
@@ -4266,9 +4345,13 @@ var SpudArt = (function () {
     function tuft(x, y, s, col) { [-0.09, 0, 0.1].forEach(function (d) { line(c, [[x + d * s, y], [x + d * 2 * s, y - 0.2 * s]], 0.045 * s, col); }); }
     for (i = 0; i < 210; i++) { x = rnd() * gw; y = rnd() * gh; tuft(x, y, 0.8 + rnd() * 0.6, i % 3 ? '#3f8a40' : '#b9e46f'); }
     // the vegetable bed the base stands on
-    var bed = [], a, b, n = 11;
-    for (i = 0; i < n; i++) bed.push(P(2.62 + i / n * 11.76, 4.72 + (rnd() - 0.5) * 0.3)); for (i = 0; i < 17; i++) bed.push(P(14.38 + (rnd() - 0.5) * 0.3, 4.75 + i / 17 * 17.6));
-    for (i = 0; i < n; i++) bed.push(P(14.38 - i / n * 11.76, 22.35 + (rnd() - 0.5) * 0.3)); for (i = 0; i < 17; i++) bed.push(P(2.62 + (rnd() - 0.5) * 0.3, 22.35 - i / 17 * 17.6));
+    var bed = [], a, b, n = expanded ? 13 : 11, rows = expanded ? 21 : 17;
+    var left = (17 - n) / 2 - 0.38, top = (27 - rows) / 2 - 0.28, right = 17 - left, bottom = 27 - top;
+    function wobble() { return (rnd() - 0.5) * 0.3; }
+    for (i = 0; i < n; i++) bed.push(P(left + i / n * (right - left), top + wobble()));
+    for (i = 0; i < rows; i++) bed.push(P(right + wobble(), top + i / rows * (bottom - top)));
+    for (i = 0; i < n; i++) bed.push(P(right - i / n * (right - left), bottom + wobble()));
+    for (i = 0; i < rows; i++) bed.push(P(left + wobble(), bottom - i / rows * (bottom - top)));
     var path = curve(bed);
     c.save(); c.translate(0.06, 0.12); path(c); c.strokeStyle = 'rgba(25,50,30,.45)'; c.lineWidth = 0.34; c.stroke(); c.restore();
     path(c); c.strokeStyle = INK; c.lineWidth = 0.13; c.stroke(); c.fillStyle = '#94603f'; c.fill();
@@ -4285,7 +4368,7 @@ var SpudArt = (function () {
     // daisies and pebbles on the lawn
     for (i = 0; i < 34; i++) {
       x = rnd() * gw; y = rnd() * gh; a = land ? y : x; b = land ? x : y;
-      if (a > 2.1 && a < 14.9 && b > 4 && b < 23) continue;
+      if (a > left - 0.5 && a < right + 0.5 && b > top - 0.7 && b < bottom + 0.7) continue;
       if (i % 3 === 0) { c.save(); c.translate(x, y); BITS.stone(c); c.restore(); continue; }
       for (var q = 0; q < 6; q++) dot(c, x + Math.cos(q * 1.047) * 0.09, y + Math.sin(q * 1.047) * 0.075, 0.06, '#fff8ea'); dot(c, x, y, 0.055, '#ffcf3f');
     }
@@ -4461,17 +4544,17 @@ var SpudArt = (function () {
    ========================================================================== */
 var SpudScene = (function () {
   'use strict';
-  var Art = SpudArt, TAU = Math.PI * 2, W = 17, H = 27, PLOT = [3, 5, 14, 22], NEAR = [2, 3.2, 15, 23];
+  var Art = SpudArt, TAU = Math.PI * 2, W = 17, H = 27, PLOT = [2, 3, 15, 24], NEAR = [1.4, 1, 15.6, 24.7];
   var SIZE = { cellar: 3, mill: 2, lobber: 2, burrow: 2 };
   function size(k) { return SIZE[k] || 1; }
 
   /* ---------- kept in memory: lawns and sprites, oldest out first ---------- */
   var lawns = [], things = {}, count = 0;
   function noise(s) { return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
-  function lawn(px, land) {
-    for (var i = 0; i < lawns.length; i++) if (lawns[i].px === px && lawns[i].land === land) return lawns[i].img;
-    var img = Art.sheet((land ? H : W) * px, (land ? W : H) * px); Art.drawGarden(img, px, land, { W: W, H: H }, noise(77));
-    lawns.unshift({ px: px, land: land, img: img }); lawns.length = Math.min(lawns.length, 3); return img;
+  function lawn(px, land, expanded) {
+    for (var i = 0; i < lawns.length; i++) if (lawns[i].px === px && lawns[i].land === land && lawns[i].expanded === expanded) return lawns[i].img;
+    var img = Art.sheet((land ? H : W) * px, (land ? W : H) * px); Art.drawGarden(img, px, land, { W: W, H: H }, noise(77), expanded);
+    lawns.unshift({ expanded: expanded, px: px, land: land, img: img }); lawns.length = Math.min(lawns.length, 3); return img;
   }
   function thing(kind, tier, skin, px, o) {
     var key = kind + tier + skin + px + (o.v || 0) + (o.walk || 0) + (o.back ? 'b' : '') + (o.state || '');
@@ -4511,7 +4594,7 @@ var SpudScene = (function () {
     function tiles(q, col) { var n = size(q.k); c.fillStyle = col; c.fillRect(sx(q.x, q.y) + 0.04, sy(q.x, q.y) + 0.04, n - 0.08, n - 0.08); }
 
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = '#6cae47'; c.fillRect(0, 0, cw, ch);
-    var img = lawn(keep, land), z = px / keep;
+    var img = lawn(keep, land, !!o.grid || skin === 'spuds'), z = px / keep;
     c.setTransform(z, 0, 0, z, Math.round(-x0 * px), Math.round(-y0 * px)); c.drawImage(img, 0, 0);
     c.setTransform(px, 0, 0, px, Math.round(-x0 * px), Math.round(-y0 * px));
     if (o.grid) {
@@ -5044,7 +5127,7 @@ var SpudFight = (function () {
   function bitOf(name) { var s = sprites; return s.bit[name] || (s.bit[name] = Art.bitSprite(Art.BITS[name] ? name : 'star', s.px)); }
   function makeSprites(px) {
     var s = sprites = { px: px, land: land, unit: {}, build: {}, bit: {}, rubble: {}, word: {} };
-    s.lawn = Art.sheet(GW * px, GH * px); Art.drawGarden(s.lawn, px, land, Sim, seededNoise(77));
+    s.lawn = Art.sheet(GW * px, GH * px); Art.drawGarden(s.lawn, px, land, Sim, seededNoise(77), skin() === 'spuds');
     var c = s.lawn.getContext('2d'); c.setTransform(px, 0, 0, px, 0, 0);     // chalk line round the base
     c.strokeStyle = 'rgba(255,252,238,.78)'; c.lineWidth = 0.1; c.setLineDash([0.55, 0.2]); zonePath(c); c.stroke();
     s.ground = Art.sheet(s.lawn.width, s.lawn.height); s.ground.getContext('2d').drawImage(s.lawn, 0, 0);
@@ -5060,7 +5143,7 @@ var SpudFight = (function () {
     fight.builds.forEach(function (b) { [1, 2].forEach(function (g) { var v = b.type === 'stash' ? b.id % 2 : 0, key = b.type + g + '-' + b.tier + '-' + v; if (seen[key]) return; seen[key] = 1; cold.push(function () { houseOf(b.type, g, b.tier, v); }); }); });
   }
   function zonePath(c, more) {
-    var z = Sim.NO_DROP, x = sx(z.x0, z.y0), y = sy(z.x0, z.y0), w = sx(z.x1, z.y1) - x, h = sy(z.x1, z.y1) - y, r = 0.7;
+    var z = fight && fight.zone || Sim.NO_DROP, x = sx(z.x0, z.y0), y = sy(z.x0, z.y0), w = sx(z.x1, z.y1) - x, h = sy(z.x1, z.y1) - y, r = 0.7;
     if (!more) c.beginPath();
     c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
   }
@@ -5481,8 +5564,8 @@ var SpudFight = (function () {
   }
   function snap(x, y) {                // forgive a finger that lands just inside the line
     x = Math.max(0.4, Math.min(Sim.W - 0.4, x)); y = Math.max(0.4, Math.min(Sim.H - 0.4, y));
-    if (Sim.canDrop(x, y)) return { x: x, y: y };
-    var z = Sim.NO_DROP, d = [[x - z.x0, z.x0 - 0.15, y], [z.x1 - x, z.x1 + 0.15, y], [y - z.y0, x, z.y0 - 0.15], [z.y1 - y, x, z.y1 + 0.15]].sort(function (a, b) { return a[0] - b[0]; })[0];
+    if (Sim.canDrop(x, y, fight && fight.zone)) return { x: x, y: y };
+    var z = fight && fight.zone || Sim.NO_DROP, d = [[x - z.x0, z.x0 - 0.15, y], [z.x1 - x, z.x1 + 0.15, y], [y - z.y0, x, z.y0 - 0.15], [z.y1 - y, x, z.y1 + 0.15]].sort(function (a, b) { return a[0] - b[0]; })[0];
     return d[0] <= 1.1 ? { x: d[1], y: d[2] } : null;
   }
 
@@ -5703,7 +5786,7 @@ var SpudFight = (function () {
   // Two buttons under the result. The big one is what most people want next.
   function buttons(small, big) { var a = $('#change'), b = $('#again'); a.hidden = !small; if (small) { a.textContent = small.text; a.onclick = small.go; } b.textContent = big.text; b.onclick = big.go; }
   function offer(got) {
-    var win = fight.result.win, next = (got && got.next) || job.next, on = { text: next && win ? next.text : 'Carry on', go: function () { App.back(); if (next && next.go && win) next.go(); } }, once = job.again === false;
+    var win = fight.result.win, next = (got && got.next) || job.next, on = { text: next && win ? next.text : 'Carry on', go: function () { App.back(); if (next && next.go && win) next.go(); } }, once = job.again === false || (job.endless && win);
     if (job.kind === 'test') buttons({ text: 'Again', go: startFight }, { text: 'Back to building', go: leave });
     else if (win) buttons(once ? null : { text: 'Again', go: startFight }, on);
     else if (once) buttons(null, on);
@@ -5861,6 +5944,7 @@ var SpudFight = (function () {
   // The one thing most worth doing now: [words, screen]
   function advice(s) {
     var l = nextLevel(s), beaten = Object.keys(s.levels).filter(function (i) { return s.levels[i].stars > 1; }).length, open = l && [l.boss ? 'A boss! Level ' + l.id + ' is open' : 'Level ' + l.id + ' is open', 'levels'], kinds = Object.keys(M.ITEMS), found = null, t = M.maxTier(s.cellar);
+    if (SpudLevels.beaten(s, 24)) return ['Earn chips on the Long Road', 'levels'];
     if (beaten < 2 && open) return open;
     kinds.some(function (k) { var n = (s.own[k] || 0) - placed(s, k); if (M.ITEMS[k].limit && n > 0 && k !== 'crate') { found = [n > 1 ? n + ' ' + A.nameOf(k, 'spuds', true) + ' are waiting in the shed' : 'There is ' + an(A.nameOf(k, 'spuds')) + ' in the shed', 'build']; return true; } });
     if (found) return found;
@@ -5872,7 +5956,7 @@ var SpudFight = (function () {
   }
   function under(s, name) {
     var l = nextLevel(s), n = M.TROOPS.filter(function (k) { return M.unlocked(s, k); }).length;
-    return { levels: l ? 'Next: level ' + l.id : 'All beaten', build: 'Cellar level ' + s.cellar, army: n + ' of ' + M.TROOPS.length + ' kinds', people: 'Storm their Cellars' }[name];
+    return { levels: l ? 'Next: level ' + l.id : 'Endless · level ' + (25 + (s.endless || 0)), build: 'Cellar level ' + s.cellar, army: n + ' of ' + M.TROOPS.length + ' kinds', people: 'Storm their Cellars' }[name];
   }
 
   function open(section) {
@@ -6292,8 +6376,8 @@ var SpudLevelMap = (function () {
   /* ---------- the sheet of one level ---------- */
   function hush(on) { [el.top, road].forEach(function (e) { e.inert = on; }); }
   function sheet(id) {
-    var l = SpudLevels.get(id), s = SpudStore.state, st = stars(id), won = st > 1, p = panel('card'), A = SpudLevels.AREAS[l.area - 1];
-    backTo = el.stones[id - 1];
+    var l = SpudLevels.get(id), s = SpudStore.state, st = stars(id), won = st > 1, p = panel('card'), A = l.endless ? { name: 'The Long Road' } : SpudLevels.AREAS[l.area - 1];
+    backTo = l.endless ? el.endless : el.stones[id - 1];
     var art = make('div', 'art', null, p), k = make('canvas', '', null, art), crop = [2.3, 4, 14.7, 22.6], land = innerWidth > innerHeight; k.setAttribute('role', 'img'); k.setAttribute('aria-label', 'A picture of the base');
     var words = make('div', 'words', null, p); make('small', '', A.name + (l.boss ? ', the big one' : ''), words); make('h2', '', id + '. ' + l.name, words); make('p', 'hint', l.hint, words);
     if (st) { var row = make('div', 'best', null, words); for (var i = 1; i <= 3; i++) row.appendChild(icon(i <= st ? 'star' : 'nostar', 28)); row.setAttribute('role', 'img'); row.setAttribute('aria-label', st + ' of 3 stars'); }
@@ -6319,7 +6403,7 @@ var SpudLevelMap = (function () {
     ticket(l).then(function (b) {
       busy = false; if (b && !b.ok && b.error) SpudApp.toast(b.error);
       if (!root || (b && !b.ok && b.error)) { shut(); return; }
-      shut(); var o = { kind: 'level', id: l.id, base: l.base, title: l.name, hint: l.hint, tip: l.tip, army: SpudStore.state.army, onDone: function (result, replay) { return done(l, result, replay).then(function (r) { return ticket(l).then(function (b) { if (b && b.seed !== undefined) o.seed = b.seed; return r; }); }); } };
+      shut(); var o = { kind: 'level', endless: l.endless, id: l.id, base: l.base, title: l.name, hint: l.hint, tip: l.tip, army: SpudStore.state.army, onDone: function (result, replay) { return done(l, result, replay).then(function (r) { if (l.endless && result.win) return r; return ticket(l).then(function (b) { if (b && b.seed !== undefined) o.seed = b.seed; return r; }); }); } };
       if (b && b.seed !== undefined) o.seed = b.seed;                                // and a fresh one after each fight, for "Again"
       SpudFight.start(o);
     });
@@ -6329,6 +6413,12 @@ var SpudLevelMap = (function () {
     var was = stars(l.id), before = SpudStore.state;
     return SpudStore.act({ do: 'level', id: l.id, replay: replay }).then(function (r) {
       if (!r.ok) { return r; }
+      if (l.endless) {
+        if (result.stars > 1 && !r.kept && SpudLevels.open(SpudStore.state, l.id + 1)) {
+          r.next = { text: 'Level ' + (l.id + 1), go: function () { if (root) sheet(l.id + 1); } };
+        } else if (!r.kept && result.stars < 2) r.words = 'Break the Cellar to earn the chips. This base stays put.';
+        return r;
+      }
       var now = stars(l.id), first = was < 2 && now > 1;
       party = first ? { id: l.id, got: r.got, stars: now } : party;
       if (!first && r.got && result.stars < 2) r.words = '+' + money(r.got) + ' chips for trying';
@@ -6355,7 +6445,8 @@ var SpudLevelMap = (function () {
     var cash = make('div', 'cash', null, words); cash.appendChild(coin(38)); var n = make('b', '', '+0', cash); count(n, w.got);
     var can = SpudModel.wants(s).filter(function (q) { return q.can && (q.do === 'cellar' || q.do === 'raise' || SpudModel.ITEMS[q.k].kind === 'gun'); }).pop(), row = make('div', 'go', null, p), on = make('button', 'main', 'Onwards', row), shop; on.type = 'button';
     if (can) { shop = make('button', 'side', 'Spend it', null); shop.type = 'button'; row.insertBefore(shop, on); shop.onclick = function () { shut(); SpudApp.go('shop', { k: can.k }); }; } else row.classList.add('one');
-    on.onclick = function () { shut(); march(from, to, function () { centre(to); see(); if (el.stones[to - 1]) el.stones[to - 1].focus({ preventScroll: true }); }); };
+    if (w.id === 24) on.textContent = 'Play endless';
+    on.onclick = function () { shut(); if (w.id === 24) return sheet(25 + (s.endless || 0)); march(from, to, function () { centre(to); see(); if (el.stones[to - 1]) el.stones[to - 1].focus({ preventScroll: true }); }); };
     show(p); sound('win'); on.focus({ preventScroll: true });
   }
   function count(e, to) {
@@ -6381,13 +6472,23 @@ var SpudLevelMap = (function () {
   function open(into, params) {
     root = into || document.getElementById('s-levels'); root.textContent = '';
     el = { top: SpudApp.bar(root, 'Levels'), stones: [] };
+    if (SpudLevels.beaten(SpudStore.state, 24)) {
+      var stage = 25 + (SpudStore.state.endless || 0);
+      var roadButton = el.endless = make('button', '', null, root);
+      roadButton.dataset.id = stage; roadButton.id = 'endless-road'; roadButton.type = 'button';
+      make('b', '', 'Endless · ' + stage, roadButton);
+      var price = make('span', '', null, roadButton);
+      price.appendChild(coin(26));
+      make('b', '', money(SpudModel.levelPays(SpudStore.state, stage, 2)) + ' chips ›', price);
+      roadButton.onclick = function () { sheet(25 + (SpudStore.state.endless || 0)); };
+    }
     road = make('div', 'road', null, root); road.tabIndex = -1; el.over = make('div', 'over', null, root); el.over.hidden = true;
     road.onscroll = see; el.over.onclick = function (e) { if (e.target === el.over && el.over.classList.contains('card')) shut(); };
     lay(); centre(party ? party.id : next() || 24); see();
     document.addEventListener('keydown', keys, true); addEventListener('resize', turned);
-    if (party) celebrate(); else if (params && params.id && SpudLevels.open(SpudStore.state, params.id)) { centre(params.id); see(); sheet(params.id); }
+    if (party) celebrate(); else if (params && params.id && SpudLevels.open(SpudStore.state, params.id)) { centre(Math.min(24, params.id)); see(); sheet(params.id); }
   }
-  function turned() { clearTimeout(wait); wait = setTimeout(function () { if (!root || !road.clientWidth || road.clientWidth + 'x' + road.clientHeight === last) return; var id = el.over.classList.contains('card') && !el.over.hidden && backTo ? +backTo.dataset.id : 0; if (id) shut(); lay(); centre(id || next() || 24); see(); if (id) sheet(id); }, 120); }
+  function turned() { clearTimeout(wait); wait = setTimeout(function () { if (!root || !road.clientWidth || road.clientWidth + 'x' + road.clientHeight === last) return; var id = el.over.classList.contains('card') && !el.over.hidden && backTo ? +backTo.dataset.id : 0; if (id) shut(); lay(); centre(Math.min(24, id || next() || 24)); see(); if (id) sheet(id); }, 120); }
   function close() { cancelAnimationFrame(walk); clearTimeout(wait); document.removeEventListener('keydown', keys, true); removeEventListener('resize', turned); if (root) root.textContent = ''; root = null; el = {}; bands = []; }
 
   if (typeof SpudApp !== 'undefined') SpudApp.screen('levels', { open: open, close: close, leave: function () { if (!el.over || el.over.hidden) return true; shut(); return false; } });
@@ -6406,7 +6507,7 @@ var SpudLevelMap = (function () {
    ========================================================================== */
 var SpudBuild = (function () {
   'use strict';
-  var M = SpudModel, S = SpudSim, PX0 = 3, PY0 = 5, PX1 = 14, PY1 = 22, SIZE = { cellar: 3, mill: 2, lobber: 2, burrow: 2 }, DRAFT = 'spud-siege-draft';
+  var M = SpudModel, S = SpudSim, PX0 = S.PLOT.x0, PY0 = S.PLOT.y0, PX1 = S.PLOT.x1 + 1, PY1 = S.PLOT.y1 + 1, SIZE = { cellar: 3, mill: 2, lobber: 2, burrow: 2 }, DRAFT = 'spud-siege-draft';
   // What things are called in your own base, for this screen and the shop.
   var THINGS = {
     crate:   { name: 'Crate', many: 'Crates', tier: ['Wood', 'Brick', 'Cast iron'], say: 'They have to chew through it or walk round it.', top: 'Knocks the first attacker back' },
@@ -6468,6 +6569,10 @@ var SpudBuild = (function () {
   }
   function after(words) { pick = -1; run++; ways = ways ? findWays() : null; draw(); tray(); tools(); if (words) tell(words); keep(); if (ways && !g) wayWords(); }
   function step(from, to) { if (!from.length || g || held) return; noise('pop'); to.push(copy(items)); items = from.pop(); hide(); after('Changed back'); }
+  function savedLabel() {
+    var free = (PX1 - PX0) * (PY1 - PY0) - items.reduce(function (n, q) { var w = size(q[0]); return n + w * w; }, 0);
+    return 'Saved · ' + free + ' free tiles';
+  }
   function keep(name) {
     if (JSON.stringify(items) === kept && name === undefined) { if (!busy) draft(false); return Promise.resolve(true); }
     draft(true);
@@ -6476,11 +6581,11 @@ var SpudBuild = (function () {
     el.saved.textContent = 'Keeping it';
     busy = Promise.resolve().then(function () { return SpudStore.act(act); }).then(function (r) {
       busy = false;
-      if (r && r.ok) { kept = sent; el.saved.textContent = 'All kept'; if (waiting) { waiting = false; return keep(); } draft(false); return true; }
+      if (r && r.ok) { kept = sent; el.saved.textContent = savedLabel(); if (waiting) { waiting = false; return keep(); } draft(false); return true; }
       if (waiting) { waiting = false; return keep(); }                      // something newer is there already, ask about that
       items = JSON.parse(kept); while (past.length && JSON.stringify(past[past.length - 1]) === kept) past.pop();
       next = []; pick = -1; if (g) stop(); if (ways) ways = findWays(); draft(false); draw(); tray(); tools();
-      el.saved.textContent = 'All kept'; say((r && r.error ? r.error + '. ' : 'That did not work. ') + 'Put back as it was.'); return false;
+      el.saved.textContent = savedLabel(); say((r && r.error ? r.error + '. ' : 'That did not work. ') + 'Put back as it was.'); return false;
     }, function () { busy = waiting = false; el.saved.textContent = 'Not kept yet'; say('No line to the shed. Your base is safe on this device, the next change tries again.'); return false; });
     return busy;
   }
@@ -6589,10 +6694,10 @@ var SpudBuild = (function () {
     var w = root.clientWidth, h = root.clientHeight; if (!w || !h) return;
     land = w > h; dpr = Math.min(2, window.devicePixelRatio || 1);
     // Tools down the side on short phones, in a row underneath on long ones: whichever gives bigger tiles.
-    var a = Math.min((w - 58) / 11.5, (h - 48 - 127) / 17.75), b = Math.min((w - 2) / 11.5, (h - 50 - 127 - 58) / 17.75); side = land || a > b + 0.4;
+    var a = Math.min((w - 58) / 13.5, (h - 48 - 127) / 21.75), b = Math.min((w - 2) / 13.5, (h - 50 - 127 - 58) / 21.75); side = land || a > b + 0.4;
     root.classList.toggle('land', land); root.classList.toggle('flank', side && !land); root.classList.toggle('long', !side); root.classList.toggle('big', land && w >= 1000 && h >= 600);
     var r = el.stage.getBoundingClientRect(); box = { l: r.left, t: r.top, w: r.width, h: r.height };
-    var fw = land ? 17.45 : 11.5, fh = land ? 11.95 : 17.75;
+    var fw = land ? 21.45 : 13.5, fh = land ? 13.95 : 21.75;
     tile = Math.max(12, Math.min(box.w / fw, box.h / fh)); tile = Math.floor(tile * dpr) / dpr;
     // Fill the whole window with garden, the plot in the middle (a little lower: things stand taller than their tiles).
     var cw = box.w / tile, ch = box.h / tile, FW = land ? 27 : 17, FH = land ? 17 : 27, mx = land ? 13.5 : 8.5, my = (land ? 8.5 : 13.5) - 0.24;
@@ -6688,6 +6793,7 @@ var SpudBuild = (function () {
   }
   function opensAt(k) { var s = state(); for (var c = s.cellar + 1; c <= M.MAX_CELLAR; c++) if (M.limit(k, c) > s.own[k]) return c; return 0; }
   function tray() {
+    if (!busy && JSON.stringify(items) === kept) el.saved.textContent = savedLabel();
     var s = state(), up = M.cellarPrice(s); el.cellar.classList.toggle('can', !!up && s.chips >= up);
     KINDS.forEach(function (k) {
       var b = el.cards[k], n = left(k), w = why(k), t = THINGS[k], small = b.querySelector('em'), num = b.querySelector('.n');
@@ -6854,7 +6960,7 @@ var SpudBuild = (function () {
     var v = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], k = held ? held.kind : brush, n = k ? size(k) : 1, i;
     if (v) {
       e.preventDefault(); if (!cur) cur = [8, 13]; else { if (land) v = [v[1], v[0]]; i = k ? -1 : at(cur[0], cur[1]); var x = cur[0] + v[0], y = cur[1] + v[1]; while (i >= 0 && inside(x, y) && at(x, y) === i) { x += v[0]; y += v[1]; } cur = [clamp(x, PX0, PX1 - n), clamp(y, PY0, PY1 - n)]; }
-      cur = [clamp(cur[0], PX0, PX1 - n), clamp(cur[1], PY0, PY1 - n)]; i = at(cur[0], cur[1]); tell('Column ' + (cur[0] - 2) + ', row ' + (cur[1] - 4) + (i >= 0 ? ', ' + THINGS[items[i][0]].name : ', free')); needOver = true; ask(); return;
+      cur = [clamp(cur[0], PX0, PX1 - n), clamp(cur[1], PY0, PY1 - n)]; i = at(cur[0], cur[1]); tell('Column ' + (cur[0] - PX0 + 1) + ', row ' + (cur[1] - PY0 + 1) + (i >= 0 ? ', ' + THINGS[items[i][0]].name : ', free')); needOver = true; ask(); return;
     }
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault(); if (!cur) { cur = [8, 13]; needOver = true; ask(); return; }

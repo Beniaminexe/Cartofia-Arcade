@@ -1,7 +1,7 @@
 // The page before the game: how far you are, the lists, the trophies. The game is one big file, so it is fetched only when somebody starts it.
 (function () {
   'use strict';
-  var FILE = '/arcade/spud-siege/game.html?v=3', STATS = '/api/arcade/games/spud-siege', $ = function (id) { return document.getElementById(id); };
+  var FILE = '/arcade/spud-siege/game.html?v=4', STATS = '/api/arcade/games/spud-siege', $ = function (id) { return document.getElementById(id); };
   var TROPHIES = [
     ['first_cellar', 'Knock Knock', 'Smash your first Cellar'], ['stars_9', 'Mash Hit', 'Collect 9 stars'],
     ['allotment', 'Cabbage Patched', 'Beat The Big Cabbage'], ['no_losses', 'Not a Scratch', 'Win level 5 or later and lose nobody'],
@@ -22,7 +22,7 @@
       $('preGameStart').textContent = 'Carry on'; return;
     }
     if (!stars) return;
-    $('sgYou').textContent = (beaten >= 24 ? 'All 24 beaten' : 'Level ' + (beaten + 1) + ' is next') + ', ' + stars + ' of 72 stars' + (typeof s.chips === 'number' ? ', ' + s.chips.toLocaleString('en-GB') + ' chips' : '');
+    $('sgYou').textContent = (beaten >= 24 ? 'Endless level ' + (25 + (s.endless || 0)) + ' is next' : 'Level ' + (beaten + 1) + ' is next') + ', ' + stars + ' of 72 stars' + (typeof s.chips === 'number' ? ', ' + s.chips.toLocaleString('en-GB') + ' chips' : '');
     $('preGameStart').textContent = 'Carry on';
   }
 
