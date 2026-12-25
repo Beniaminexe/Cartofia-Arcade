@@ -5,11 +5,11 @@
   Every part draws itself from S (see core.js) and says so plainly when its call failed.
   Windows and edit mode are fetched the first time they are needed.
 */
-import {$, $$, S, root, page, esc, num, plural, moving, call, at, IC, G, known, gameOf, gameName, gameImg, pic, hue, skyArt, face, door, media, when, dayName, month, ago, partOf, hours, level, say, SKY} from '/assets/profile/core.js?v=6';
-import * as T from '/assets/profile/trophies.js?v=6';
+import {$, $$, S, root, page, esc, num, plural, moving, call, at, IC, G, known, gameOf, gameName, gameImg, pic, hue, skyArt, face, door, media, when, dayName, month, ago, partOf, hours, level, say, SKY} from '/assets/profile/core.js?v=7';
+import * as T from '/assets/profile/trophies.js?v=7';
 
-const windows = () => import('/assets/profile/windows.js?v=6');
-const editor = () => import('/assets/profile/edit.js?v=6');
+const windows = () => import('/assets/profile/windows.js?v=7');
+const editor = () => import('/assets/profile/edit.js?v=7');
 const slug = (() => { try { return decodeURIComponent(location.pathname.split('/')[2] || '').toLowerCase(); } catch { return ''; } })();
 const reach = f => f().catch(() => say('That part of the page didn’t load. Check your connection and try again.'));
 

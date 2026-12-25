@@ -78,7 +78,7 @@ export const G = {ludo: 'Ludo', cartopoly: 'Cartopoly', rummy: 'Spud Rummy', mah
 export const known = slug => Object.hasOwn(G, slug);
 export const gameOf = slug => { const s = String(slug || '').toLowerCase(); return s === 'zuma-temple' ? 'zuma' : s; };
 export const gameName = slug => known(slug) ? G[slug] : slug ? String(slug).replace(/-/g, ' ').slice(0, 40) : 'a game';
-export const pic = (slug, small) => known(slug) ? `/assets/profile/g-${slug}${small ? '-s' : ''}.webp?v=1` : '';
+export const pic = (slug, small) => known(slug) ? `/assets/profile/g-${slug}${small ? '-s' : ''}.webp?v=2` : '';
 export const gameImg = (slug, small, lazy = 1) => known(slug) ? `<img src="${pic(slug, small)}" alt="" width="${small ? 208 : 360}" height="${small ? 130 : 225}"${lazy ? ' loading="lazy"' : ''} decoding="async">` : `<span class="q">${IC.star}</span>`;
 
 /* ---------------- colours, skies, the picture in the door ---------------- */

@@ -6,11 +6,11 @@
   - ?user=<name> shows somebody else's. #<trophy>, #<game> and #game-<game> go to that place, as they always did.
   - Trophies, windows and colours are the profile page's own (assets/profile/). Keep their numbers the same as in u/index.html.
 */
-import {$, $$, S, page, esc, num, call, IC, G, known, gameOf, gameImg, short, say} from '/assets/profile/core.js?v=6';
-import * as T from '/assets/profile/trophies.js?v=6';
+import {$, $$, S, page, esc, num, call, IC, G, known, gameOf, gameImg, short, say} from '/assets/profile/core.js?v=7';
+import * as T from '/assets/profile/trophies.js?v=7';
 import LIST from '/assets/achievements/list.js?v=2';
 
-const windows = () => import('/assets/profile/windows.js?v=6');
+const windows = () => import('/assets/profile/windows.js?v=7');
 const wanted = (new URLSearchParams(location.search).get('user') || '').trim().toLowerCase();
 const hint = () => (window.cartofiaSite?.ownPage?.() || '').toLowerCase();
 const url = who => who ? '/api/achievements/catalog?user=' + encodeURIComponent(who) : '/api/achievements/catalog';
