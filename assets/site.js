@@ -840,7 +840,7 @@
 
 // Site notices are informational. A failed refresh must never interfere with play.
 (() => {
-  let version, pending;
+  let version, shown, pending;
   const muted = new Set();
   function notice(kind, message, revision) {
     const key = 'cartofia-notice-' + kind + '-' + revision;
@@ -873,7 +873,9 @@
       const response = await fetch('/api/site/display', {cache:'no-store'});
       if (!response.ok) return;
       const data = await response.json();
-      if (version === data.revision) return;
+      const stand = data.revision + '/' + (data.poll || 0);
+      if (shown === stand) return;
+      shown = stand;
       version = data.revision;
       document.getElementById('cartofia-notices')?.remove();
       const notices = document.createElement('aside');
@@ -884,11 +886,15 @@
       const info = notice('announcement',data.announcement,version);
       if (warning) notices.append(warning);
       if (info) notices.append(info);
+      // A question for everybody (asked in the staff pages). Never on top of a game that is being played.
+      const playing = /^\/arcade\/[^/]+\//.test(location.pathname);
+      const question = data.poll && !playing && await import('/assets/ask.js?v=1').then(m => m.ask(data.poll, () => { if (!notices.childElementCount) notices.remove(); })).catch(() => null);
+      if (question) notices.append(question);
       if (notices.childElementCount) {
         // Place notices in the document flow on standard pages. Fullscreen
         // games use a dismissible overlay to preserve the playfield dimensions.
         const main = document.querySelector('main');
-        if (main && !/^\/arcade\/[^/]+\//.test(location.pathname)) {
+        if (main && !playing) {
           notices.style.cssText = 'position:relative;z-index:2;width:min(700px,94vw);margin:8px auto 0;display:grid;gap:6px';
           main.prepend(notices);
         } else document.body.append(notices);

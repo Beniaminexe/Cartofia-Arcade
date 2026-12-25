@@ -682,8 +682,46 @@
       panel('Site notices',div('stack',label('Announcement',announcement),small('Clear the announcement to remove it.'),
         el('label','actions',enabled,'Show maintenance warning'),label('Warning text',warning),
         small('Everyone can keep using the site and playing games.'))),
+      pollPanel(),
       panel('Featured games',div('tiles',...slots.map((s,i)=>label('Position '+(i+1),s))))),
       div('stack',panel('Preview',preview),div('actions',save,btn('Reset edits',()=>settings(data))))));
+  }
+  // Questions in the announcement bar: everybody answers once, then it is gone for them.
+  function pollPanel() {
+    const question=input('Which game would you want next?'), guests=el('input'), rows=div('stack'), past=div('stack'), left=small('');
+    question.maxLength=140;
+    guests.type='checkbox'; guests.checked=true;
+    const fields=[];
+    function field(value='') {
+      const box=input('Answer '+(fields.length+1));
+      box.maxLength=60; box.value=value; box.setAttribute('aria-label','Answer '+(fields.length+1));
+      fields.push(box); rows.append(box); more.disabled=fields.length>=6;
+      return box;
+    }
+    const more=btn('Add an answer',()=>field().focus());
+    field(); field();
+    const yesno=btn('Yes / No',()=>{fields.forEach((f,i)=>{f.value=['Yes','No'][i]||'';});});
+    const send=btn('Ask everybody',()=>{
+      const body={question:question.value.trim(),options:fields.map(f=>f.value.trim()).filter(Boolean),guests:guests.checked};
+      if (!body.question) throw Error('Write a question.');
+      if (body.options.length<2) throw Error('Give at least two answers.');
+      confirmAction('Ask everybody','Show "'+body.question+'" on every page? The question before it closes.',async()=>{
+        show((await api('polls','POST',body)).items);
+        question.value=''; fields.forEach(f=>{f.value='';});
+        return 'Asked. It appears on open pages within a minute.';
+      });
+    },'primary');
+    function show(items) {
+      past.replaceChildren(...items.map(p=>div('stack',
+        el('h3','',p.question), small((p.closed_at?'Closed':'Open now')+' · '+p.votes+(p.votes===1?' answer':' answers')+(p.guests?'':' · members only')),
+        el('ul','',...p.answers.map(a=>el('li','',a.text+': '+(a.members+a.guests)+(p.votes?' ('+Math.round((a.members+a.guests)*100/p.votes)+'%)':'')+(a.guests?', '+a.guests+' of them guests':'')))),
+        ...(p.closed_at?[]:[btn('Close this question',()=>confirmAction('Close this question','Nobody will see it any more. The answers stay here.',async()=>{show((await api('polls/'+p.id+'/close','POST',{})).items); return 'Closed.';}))]))));
+      left.textContent=items.length?'':'No questions yet.';
+    }
+    const v=epoch;
+    api('polls').then(d=>{if (v===epoch) show(d.items);}).catch(e=>{left.textContent=e.message;});
+    return panel('Ask a question',div('stack',small('It stands where announcements stand. Everybody answers once, sees the result for a moment, and then it is gone.'),
+      label('Question',question),rows,div('actions',more,yesno),el('label','actions',guests,'People without an account may answer too'),div('actions',send),left,past));
   }
   const consoleHistory={main:[],public:[]};
   function mainAccess() {

@@ -67,8 +67,8 @@ fixture(async (ctx, state) => {
   await page.waitForSelector('#forum');
   await page.close();
 
-  // Privacy and terms: the legal words are the ones of October 2026, with admin@cartofia.com since 24 December and forum pictures and votes since that evening. Change these only together with the text itself.
-  const LEGAL = {privacy: '616968b79aaa628a', terms: '60c0849f1811dcbd'};
+  // Privacy and terms: the legal words are the ones of October 2026, with admin@cartofia.com since 24 December and forum pictures and votes since that evening, questions in the bar since 25 December. Change these only together with the text itself.
+  const LEGAL = {privacy: 'f039634d2e47a79c', terms: '60c0849f1811dcbd'};
   for (const [name, sum] of Object.entries(LEGAL)) {
     const html = readFileSync(resolve(root, name, 'index.html'), 'utf8');
     const words = html.match(/<article[\s\S]*?<\/article>/)[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
