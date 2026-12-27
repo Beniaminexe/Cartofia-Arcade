@@ -331,9 +331,7 @@ h1, h2, .main, .chips, .kit .count, .kit .name, .kit .purse b, #toast, #s-fight 
 /* The level screen. Every rule lives inside #s-levels. */
 #s-levels { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0; background: var(--night); color: var(--cream); }
 #s-levels > header { flex: none; position: relative; z-index: 3; margin: 0; padding: max(7px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 7px max(12px, env(safe-area-inset-left)); background: var(--plum); border-bottom: 4px solid var(--ink); box-shadow: 0 4px 0 rgba(5, 3, 13, .45); }
-#endless-road { display:flex; align-items:center; justify-content:space-between; flex:none; gap:8px; min-height:54px; margin:5px 10px; padding:6px 14px; color:#fff6d6; background:linear-gradient(110deg,#503276,#2d2454); border:2px solid #ffc955; border-radius:16px; box-shadow:0 3px 0 #140e28; font-size:17px; text-align:left; }
-#endless-road span { display:flex; align-items:center; gap:6px; color:#ffda68; white-space:nowrap; }
-#endless-road:focus-visible { outline:3px solid white; }
+#s-levels .stone .cleared { background: #416d35; border: 3px solid var(--ink); color: #fff6bd; border-radius: 50%; padding: 1px 5px; font: bold 18px/1.1 sans-serif; }
 #s-levels .road { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; outline: 0; scrollbar-width: none; }
 #s-levels .road::-webkit-scrollbar { display: none; }
 #s-levels .inner { position: relative; overflow: hidden; }
@@ -6110,7 +6108,7 @@ var SpudFight = (function () {
    ========================================================================== */
 var SpudLevelMap = (function () {
   'use strict';
-  var INK = '#22101d', TAU = Math.PI * 2, root = null, road = null, el = {}, spots = [], bands = [], wide = false, last = null, busy = false, party = null, backTo = null, wait = 0, walk = 0;
+  var INK = '#22101d', TAU = Math.PI * 2, root = null, road = null, el = {}, height, bandCount, offset, span = 8000, bands = [], wide = false, last = null, busy = false, party = null, backTo = null, wait = 0, walk = 0;
   var calm = function () { return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches; };
 
   /* What a win unlocks, in words. */
@@ -6153,7 +6151,7 @@ var SpudLevelMap = (function () {
   function coin(css) { return SpudApp.pic('coin', 1, css); }
   function sound(n) { if (SpudApp.sound) SpudApp.sound(n); }
   function stars(id) { var l = SpudStore.state.levels[id]; return l ? l.stars : 0; }
-  function next() { for (var i = 1; i <= SpudLevels.LIST.length; i++) if (!SpudLevels.beaten(SpudStore.state, i)) return i; return 0; }
+  function next() { for (var i = 1; i <= SpudLevels.LIST.length; i++) if (!SpudLevels.beaten(SpudStore.state, i)) return i; return 25 + (SpudStore.state.endless || 0); }
   function money(n) { return Number(n).toLocaleString('en-GB'); }
   function rnd(s) { return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
 
@@ -6253,8 +6251,8 @@ var SpudLevelMap = (function () {
 
   // Where the path runs: a smooth line through all stones.
   function along(from, to) {
-    var pts = [], i, k, n = spots.length;
-    function p(j) { return spots[Math.max(0, Math.min(n - 1, j))]; }
+    var pts = [], i, k, n = bandCount * 6;
+    function p(j) { return spot(Math.max(0, Math.min(n - 1, j))); }
     for (i = from; i < to; i++) for (k = 0; k < 14; k++) {
       var t = k / 14, a = p(i - 1), b = p(i), d = p(i + 1), e = p(i + 2), t2 = t * t, t3 = t2 * t;
       pts.push([0.5 * (2 * b.x + (d.x - a.x) * t + (2 * a.x - 5 * b.x + 4 * d.x - e.x) * t2 + (3 * b.x - a.x - 3 * d.x + e.x) * t3), 0.5 * (2 * b.y + (d.y - a.y) * t + (2 * a.y - 5 * b.y + 4 * d.y - e.y) * t2 + (3 * b.y - a.y - 3 * d.y + e.y) * t3)]);
@@ -6263,12 +6261,12 @@ var SpudLevelMap = (function () {
   }
 
   function paintBand(b) {
-    var d = dpr(), w = b.w, h = b.h, k = b.canvas, c = k.getContext('2d'), r = rnd(b.area * 977 + 5), a = b.area, first = (a - 1) * 6, i, col = PATH[a];
+    var d = dpr(), w = b.w, h = b.h, k = b.canvas, c = k.getContext('2d'), r = rnd(b.area * 977 + 5), a = (b.area - 1) % 4 + 1, first = (b.area - 1) * 6, i, col = PATH[a];
     k.width = Math.round(w * d); k.height = Math.round(h * d); c.setTransform(d, 0, 0, d, 0, 0); c.lineJoin = c.lineCap = 'round';
     ground(c, a, w, h, r);
     c.save(); c.translate(0, -b.top);
-    var way = along(Math.max(0, first - 1), Math.min(23, first + 6));
-    if (a === 1) { var in0 = way[0]; for (i = 1; i < 12; i++) way.unshift([in0[0] * (1 - 0.055 * i), in0[1] - (in0[1] + 24) * i / 11]); }
+    var way = along(Math.max(0, first - 1), Math.min(bandCount * 6 - 1, first + 6));
+    if (b.area === 1) { var in0 = way[0]; for (i = 1; i < 12; i++) way.unshift([in0[0] * (1 - 0.055 * i), in0[1] - (in0[1] + 24) * i / 11]); }
     line(c, way, 47); line(c, way, 40, col[0]); line(c, way, 34, col[1]);
     c.setLineDash([2, 26]); line(c, way.map(function (p) { return [p[0] - 8, p[1] - 4]; }), 7, col[2]); c.lineDashOffset = 13; line(c, way.map(function (p) { return [p[0] + 9, p[1] + 5]; }), 5, col[0]); c.setLineDash([]); c.lineDashOffset = 0;
     c.restore();
@@ -6292,11 +6290,11 @@ var SpudLevelMap = (function () {
   }
   // The dark: over everything, with a hole of light round each stone the player has reached.
   function dark(c, b, w, h, d) {
-    var to = next() || 24, first = (b.area - 1) * 6 + 1; if (to > first + 5 || !next()) return;
+    var to = next(), first = (b.area - 1) * 6 + 1; if (to > first + 5) return;
     var k = document.createElement('canvas'), q = k.getContext('2d'), i; k.width = Math.ceil(w / 4); k.height = Math.ceil(h / 4); q.scale(0.25, 0.25);
     q.fillStyle = 'rgba(13,8,34,' + (to >= first ? 0.56 : 0.76) + ')'; q.fillRect(0, 0, w, h); q.globalCompositeOperation = 'destination-out';
     for (i = Math.max(1, first - 1); i <= to; i++) {
-      var s = spots[i - 1], y = s.y - b.top, R = (i === to ? 150 : 190) * (wide ? 1.25 : 1), g = q.createRadialGradient(s.x, y, R * 0.35, s.x, y, R);
+      var s = spot(i - 1), y = s.y - b.top, R = (i === to ? 150 : 190) * (wide ? 1.25 : 1), g = q.createRadialGradient(s.x, y, R * 0.35, s.x, y, R);
       g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)'); q.fillStyle = g; q.fillRect(s.x - R, y - R, R * 2, R * 2);
       if (i < to) { g = q.createLinearGradient(0, y - 20, 0, y + 90); g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)'); if (!wide) { q.fillStyle = g; q.fillRect(0, 0, w, y + 90); } }
     }
@@ -6317,49 +6315,82 @@ var SpudLevelMap = (function () {
   }
 
   /* ---------- the whole road ---------- */
-  function lay() {
-    var w = road.clientWidth, view = road.clientHeight, top = 0, i, a; if (!w || !view) return;
-    wide = w >= 700; last = w + 'x' + view; spots = []; bands = []; road.textContent = ''; el.stones = [];
-    var inner = make('div', 'inner', null, road);
-    for (a = 1; a <= 4; a++) {
-      var h = wide ? Math.max(330, Math.min(520, view - 10)) : 128 + 6 * 112, b = { area: a, top: top, w: w, h: h };
-      for (i = 0; i < 6; i++) {
-        var id = (a - 1) * 6 + i, x, y;
-        if (wide) { var m = Math.max(84, w * 0.09), t = i / 5; x = m + (w - 2 * m) * (a % 2 ? t : 1 - t); y = top + 116 + (h - 200) * (i === 0 ? 0.35 : i === 5 ? 0.8 : i % 2 ? 0.92 : 0.18); }
-        else { x = w / 2 + Math.min(w * 0.29, 150) * Math.sin(id * 1.02 + 0.6); y = top + 172 + i * 112; }
-        spots.push({ x: x, y: y });
-      }
-      bands.push(b); top += h;
+  // Compute coordinates without allocating a stone for every past win.
+  function spot(id) {
+    var w = road.clientWidth, band = Math.floor(id / 6), i = id % 6, top = (band - offset) * height;
+    if (wide) {
+      var m = Math.max(84, w * 0.09), t = i / 5;
+      return { x: m + (w - 2 * m) * (band % 2 ? 1 - t : t),
+        y: top + 116 + (height - 200) * (i === 0 ? 0.35 : i === 5 ? 0.8 : i % 2 ? 0.92 : 0.18) };
     }
-    inner.style.height = top + 'px';
-    bands.forEach(function (b) { b.canvas = make('canvas', 'land', null, inner); b.canvas.style.cssText = 'top:' + b.top + 'px;width:' + b.w + 'px;height:' + (b.h + 0.5) + 'px'; b.canvas.setAttribute('aria-hidden', 'true'); b.done = false; });
-    bands.forEach(function (b) {
-      var A = SpudLevels.AREAS[b.area - 1], got = 0, sign = make('div', 'sign', null, inner); for (var i = b.area * 6 - 5; i <= b.area * 6; i++) got += stars(i);
-      var shut = !SpudLevels.open(SpudStore.state, b.area * 6 - 5); if (shut) sign.classList.add('shut');
-      sign.style.top = b.top + (wide ? 22 : 30) + 'px'; make('h3', '', A.name, sign); var p = make('p', '', shut ? 'Something is moving down there.' : A.line, sign);
-      if (!shut) { p = make('span', 'tally', null, sign); p.appendChild(icon('star', 18)); make('b', '', got + ' of 18', p); }
-      for (i = b.area * 6 - 5; i <= b.area * 6; i++) button(i, inner);
-    });
-    mark(inner); see();
+    return { x: w / 2 + Math.min(w * 0.29, 150) * Math.sin(id * 1.02 + 0.6), y: top + 172 + i * 112 };
+  }
+  function lay() {
+    var w = road.clientWidth, view = road.clientHeight; if (!w || !view) return;
+    wide = w >= 700; last = w + 'x' + view; road.textContent = '';
+    height = wide ? Math.max(330, Math.min(520, view - 10)) : 128 + 6 * 112;
+    bandCount = next() <= 24 ? 4 : Math.ceil(next() / 6) + 1;
+    el.inner = make('div', 'inner', null, road);
+    // Browsers cap scroll heights. Slide the window for exceptionally long runs.
+    el.inner.style.height = Math.min(span, bandCount) * height + 'px';
+    setWindow(Math.max(0, bandCount - span));
+  }
+  function setWindow(start) {
+    offset = start;
+    bands = []; el.stones = {}; el.inner.textContent = '';
+    if (!offset) {
+      for (var a = 1; a <= 4; a++) addBand(a);
+    }
+    mark(el.inner);
+  }
+  function addBand(a) {
+    var inner = make('div', '', null, el.inner), first = a * 6 - 5, end = a * 6;
+    var b = { area: a, top: (a - 1 - offset) * height, w: road.clientWidth, h: height, node: inner };
+    bands.push(b);
+    b.canvas = make('canvas', 'land', null, inner);
+    b.canvas.style.cssText = 'top:' + b.top + 'px;width:' + b.w + 'px;height:' + (height + 0.5) + 'px';
+    b.canvas.setAttribute('aria-hidden', 'true');
+    var sign = make('div', 'sign', null, inner), shut = first > next(), i;
+    sign.style.top = b.top + (wide ? 22 : 30) + 'px';
+    if (shut) sign.classList.add('shut');
+    if (a > 4) {
+      make('h3', '', 'The Long Road', sign);
+      make('p', '', 'Levels ' + first + '–' + end + ' · ' + Math.max(0, Math.min(6, next() - first)) + ' of 6 cleared', sign);
+    } else {
+      var A = SpudLevels.AREAS[a - 1], got = 0;
+      make('h3', '', A.name, sign);
+      make('p', '', shut ? 'Something is moving down there.' : A.line, sign);
+      if (!shut) {
+        for (i = first; i <= end; i++) got += stars(i);
+        var tally = make('span', 'tally', null, sign);
+        tally.appendChild(icon('star', 18)); make('b', '', got + ' of 18', tally);
+      }
+    }
+    for (i = first; i <= end; i++) button(i, inner);
   }
   function button(id, into) {
-    var l = SpudLevels.get(id), n = next(), s = stars(id), state = SpudLevels.beaten(SpudStore.state, id) ? 'done' : id === n ? 'next' : 'locked', size = l.boss ? 86 : 68, b = make('button', 'stone ' + state + (l.boss ? ' boss' : ''), null, into), at = spots[id - 1];
+    var l = SpudLevels.get(id), n = next(), s = stars(id), state = (l.endless ? id < n : SpudLevels.beaten(SpudStore.state, id)) ? 'done' : id === n ? 'next' : 'locked', size = l.boss ? 86 : 68, b = make('button', 'stone ' + state + (l.boss ? ' boss' : ''), null, into), at = spot(id - 1);
     b.type = 'button'; b.dataset.id = id; b.style.left = at.x + 'px'; b.style.top = at.y + 'px'; b.style.width = b.style.height = size * 1.16 + 'px';
     if (state === 'next') make('i', 'glow', null, b);
-    b.appendChild(stone(id, size, state)); make('b', '', id, b);
+    b.appendChild(stone(id, size, state)); var num = make('b', '', id, b);
+    if (id >= 100) num.style.fontSize = Math.min(29, 89 / String(id).length) + 'px';
     if (l.boss) { var boss = figure('landlord', id > 18 ? 5 : id > 12 ? 3 : 1, 'beetles', 66); if (state === 'locked') { var q = boss.getContext('2d'); q.globalCompositeOperation = 'source-atop'; q.fillStyle = '#5b4c88'; q.fillRect(0, 0, boss.width, boss.height); } boss.classList.add('lord'); b.appendChild(boss); }
     if (state === 'locked') { var lock = icon('lock', 26); lock.classList.add('lock'); b.appendChild(lock); }
+    else if (l.endless && state === 'done') {
+      make('span', 'got cleared', '✓', b);
+      b.setAttribute('aria-disabled', 'true');
+    }
     else { var row = make('span', 'got', null, b); if (state === 'done' || s) for (var i = 1; i <= 3; i++) row.appendChild(icon(i <= s ? 'star' : 'nostar', i === 2 ? 27 : 23)); }
-    b.setAttribute('aria-label', 'Level ' + id + (state === 'locked' ? ', locked' : ', ' + l.name + (state === 'next' ? ', next' : ', ' + s + ' of 3 stars')));
-    b.onclick = function () { sound(state === 'locked' ? 'no' : 'tap'); if (state === 'locked') { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); SpudApp.toast('Beat level ' + n + ' first'); } else sheet(id); };
-    el.stones.push(b);
+    b.setAttribute('aria-label', 'Level ' + id + (state === 'locked' ? ', locked' : ', ' + l.name + (state === 'next' ? ', next' : l.endless ? ', cleared' : ', ' + s + ' of 3 stars')));
+    b.onclick = function () { if (l.endless && state === 'done') return SpudApp.toast('Cleared! Next up: level ' + n); sound(state === 'locked' ? 'no' : 'tap'); if (state === 'locked') { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); SpudApp.toast('Beat level ' + n + ' first'); } else sheet(id); };
+    el.stones[id - 1] = b;
   }
   // The player: a Spud with a flag of his own, waiting beside the next stone.
   function mark(into) {
-    var n = next() || 24, m = el.me = make('div', 'me', null, into); el.meKind = [0, 0.25].map(function (q) { return figure('spud', SpudStore.state.tiers.spud, 'spuds', 48, { walk: q }); });
+    var n = next(), m = el.me = make('div', 'me', null, into); el.meKind = [0, 0.25].map(function (q) { return figure('spud', SpudStore.state.tiers.spud, 'spuds', 48, { walk: q }); });
     el.meKind.forEach(function (k) { m.appendChild(k); }); stand(n);
   }
-  function stand(n) { var p = spots[n - 1]; put(p.x + (p.x > road.clientWidth - 120 ? -46 : 46), p.y - 12); }
+  function stand(n) { var p = spot(n - 1); put(p.x + (p.x > road.clientWidth - 120 ? -46 : 46), p.y - 12); }
   function put(x, y) { el.me.style.transform = 'translate(' + (x - 25) + 'px,' + (y - 40) + 'px)'; }
   function march(from, to, then) {
     cancelAnimationFrame(walk); if (calm() || from >= to) { stand(to); then(); return; }
@@ -6370,14 +6401,39 @@ var SpudLevelMap = (function () {
       me.classList.remove('walking'); stand(to); then();
     });
   }
-  function centre(id) { var p = spots[id - 1]; if (p) road.scrollTop = wide ? bands[Math.ceil(id / 6) - 1].top : p.y - road.clientHeight * 0.5; }
-  function see() { bands.forEach(function (b) { if (!b.done && b.top < road.scrollTop + road.clientHeight * 1.6 && b.top + b.h > road.scrollTop - road.clientHeight * 0.6) { b.done = true; paintBand(b); } }); }
+  function centre(id) {
+    var band = Math.floor((id - 1) / 6);
+    if (band < offset || band >= offset + span) setWindow(Math.max(0, Math.min(bandCount - span, band - span / 2)));
+    road.scrollTop = wide ? (band - offset) * height : spot(id - 1).y - road.clientHeight * 0.5;
+  }
+  function see() {
+    if (!root || !height || !el.inner) return;
+    // Keep the campaign and only the nearby stretches of the endless path.
+    var y = road.scrollTop + offset * height, at = Math.floor(y / height);
+    if ((offset && at < offset + 4) || (offset + span < bandCount && at > offset + span - 6)) {
+      setWindow(Math.max(0, Math.min(bandCount - span, at - span / 2)));
+      road.scrollTop = y - offset * height;
+    }
+    var low = Math.max(5, at);
+    var high = Math.min(bandCount, Math.ceil((y + road.clientHeight) / height) + 1);
+    bands = bands.filter(function (b) {
+      if (b.area <= 4 || (b.area >= low && b.area <= high) || b.node.contains(document.activeElement)) return true;
+      for (var j = b.area * 6 - 6; j < b.area * 6; j++) delete el.stones[j];
+      b.node.remove(); return false;
+    });
+    for (var a = low; a <= high; a++) if (!el.stones[a * 6 - 6]) addBand(a);
+    bands.forEach(function (b) {
+      if (!b.done && b.top < road.scrollTop + road.clientHeight * 1.6 && b.top + height > road.scrollTop - road.clientHeight * 0.6) {
+        b.done = true; paintBand(b);
+      }
+    });
+  }
 
   /* ---------- the sheet of one level ---------- */
   function hush(on) { [el.top, road].forEach(function (e) { e.inert = on; }); }
   function sheet(id) {
     var l = SpudLevels.get(id), s = SpudStore.state, st = stars(id), won = st > 1, p = panel('card'), A = l.endless ? { name: 'The Long Road' } : SpudLevels.AREAS[l.area - 1];
-    backTo = l.endless ? el.endless : el.stones[id - 1];
+    backTo = el.stones[id - 1];
     var art = make('div', 'art', null, p), k = make('canvas', '', null, art), crop = [2.3, 4, 14.7, 22.6], land = innerWidth > innerHeight; k.setAttribute('role', 'img'); k.setAttribute('aria-label', 'A picture of the base');
     var words = make('div', 'words', null, p); make('small', '', A.name + (l.boss ? ', the big one' : ''), words); make('h2', '', id + '. ' + l.name, words); make('p', 'hint', l.hint, words);
     if (st) { var row = make('div', 'best', null, words); for (var i = 1; i <= 3; i++) row.appendChild(icon(i <= st ? 'star' : 'nostar', 28)); row.setAttribute('role', 'img'); row.setAttribute('aria-label', st + ' of 3 stars'); }
@@ -6415,6 +6471,7 @@ var SpudLevelMap = (function () {
       if (!r.ok) { return r; }
       if (l.endless) {
         if (result.stars > 1 && !r.kept && SpudLevels.open(SpudStore.state, l.id + 1)) {
+          if (root) { lay(); centre(l.id + 1); see(); }
           r.next = { text: 'Level ' + (l.id + 1), go: function () { if (root) sheet(l.id + 1); } };
         } else if (!r.kept && result.stars < 2) r.words = 'Break the Cellar to earn the chips. This base stays put.';
         return r;
@@ -6433,7 +6490,7 @@ var SpudLevelMap = (function () {
   /* ---------- after a first win: what is new, once ---------- */
   function celebrate() {
     var w = party, l = SpudLevels.get(w.id), gifts = SpudModel.gives(w.id), more = SpudLevels.get(w.id + 1), s = SpudStore.state, p; party = null; backTo = null;
-    var from = Math.max(1, w.id), to = next() || 24; stand(from); centre(from); see();
+    var from = Math.max(1, w.id), to = next(); stand(from); centre(from); see();
     p = panel('win' + (l.boss ? ' big' : ''));
     var top = make('div', 'burst', null, p); make('i', 'rays', null, top);
     if (!calm()) for (var i = 0; i < 16; i++) { var f = make('i', 'bit b' + i % 4, null, top); f.style.cssText = '--x:' + Math.round(Math.cos(i * 0.393) * (90 + i % 3 * 40)) + 'px;--y:' + Math.round(Math.sin(i * 0.393) * (70 + i % 3 * 30) - 20) + 'px;--d:' + i % 5 * 40 + 'ms'; }
@@ -6446,7 +6503,7 @@ var SpudLevelMap = (function () {
     var can = SpudModel.wants(s).filter(function (q) { return q.can && (q.do === 'cellar' || q.do === 'raise' || SpudModel.ITEMS[q.k].kind === 'gun'); }).pop(), row = make('div', 'go', null, p), on = make('button', 'main', 'Onwards', row), shop; on.type = 'button';
     if (can) { shop = make('button', 'side', 'Spend it', null); shop.type = 'button'; row.insertBefore(shop, on); shop.onclick = function () { shut(); SpudApp.go('shop', { k: can.k }); }; } else row.classList.add('one');
     if (w.id === 24) on.textContent = 'Play endless';
-    on.onclick = function () { shut(); if (w.id === 24) return sheet(25 + (s.endless || 0)); march(from, to, function () { centre(to); see(); if (el.stones[to - 1]) el.stones[to - 1].focus({ preventScroll: true }); }); };
+    on.onclick = function () { shut(); march(from, to, function () { centre(to); see(); if (el.stones[to - 1]) el.stones[to - 1].focus({ preventScroll: true }); }); };
     show(p); sound('win'); on.focus({ preventScroll: true });
   }
   function count(e, to) {
@@ -6462,33 +6519,27 @@ var SpudLevelMap = (function () {
       if (e.key === 'Tab') { var all = el.over.querySelectorAll('button:not([disabled])'), i = [].indexOf.call(all, document.activeElement); e.preventDefault(); if (all.length) all[(i + (e.shiftKey ? all.length - 1 : 1)) % all.length].focus(); }
       return;
     }
-    var at = el.stones.indexOf(document.activeElement), step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    var at = document.activeElement.matches('#s-levels .stone') ? +document.activeElement.dataset.id - 1 : -1, step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step || !root.contains(document.activeElement) && document.activeElement !== document.body) return;
-    e.preventDefault(); if (at < 0) at = (next() || 24) - 1 - step; at = Math.max(0, Math.min(23, at + step)); el.stones[at].focus({ preventScroll: true });
-    var p = spots[at], to = p.y - road.clientHeight * 0.5; road.scrollTo({ top: to, behavior: calm() ? 'auto' : 'smooth' });
+    e.preventDefault();
+    if (at < 0) at = next() - 1 - step;
+    at = Math.max(0, Math.min(bandCount * 6 - 1, at + step));
+    if (!el.stones[at]) { centre(at + 1); see(); }
+    el.stones[at].focus({ preventScroll: true });
+    var p = spot(at), to = p.y - road.clientHeight * 0.5; road.scrollTo({ top: to, behavior: calm() ? 'auto' : 'smooth' });
   }
 
   /* ---------- the screen ---------- */
   function open(into, params) {
     root = into || document.getElementById('s-levels'); root.textContent = '';
-    el = { top: SpudApp.bar(root, 'Levels'), stones: [] };
-    if (SpudLevels.beaten(SpudStore.state, 24)) {
-      var stage = 25 + (SpudStore.state.endless || 0);
-      var roadButton = el.endless = make('button', '', null, root);
-      roadButton.dataset.id = stage; roadButton.id = 'endless-road'; roadButton.type = 'button';
-      make('b', '', 'Endless · ' + stage, roadButton);
-      var price = make('span', '', null, roadButton);
-      price.appendChild(coin(26));
-      make('b', '', money(SpudModel.levelPays(SpudStore.state, stage, 2)) + ' chips ›', price);
-      roadButton.onclick = function () { sheet(25 + (SpudStore.state.endless || 0)); };
-    }
+    el = { top: SpudApp.bar(root, 'Levels') };
     road = make('div', 'road', null, root); road.tabIndex = -1; el.over = make('div', 'over', null, root); el.over.hidden = true;
     road.onscroll = see; el.over.onclick = function (e) { if (e.target === el.over && el.over.classList.contains('card')) shut(); };
-    lay(); centre(party ? party.id : next() || 24); see();
+    lay(); centre(party ? party.id : next()); see();
     document.addEventListener('keydown', keys, true); addEventListener('resize', turned);
-    if (party) celebrate(); else if (params && params.id && SpudLevels.open(SpudStore.state, params.id)) { centre(Math.min(24, params.id)); see(); sheet(params.id); }
+    if (party) celebrate(); else if (params && params.id && SpudLevels.open(SpudStore.state, params.id)) { centre(params.id); see(); sheet(params.id); }
   }
-  function turned() { clearTimeout(wait); wait = setTimeout(function () { if (!root || !road.clientWidth || road.clientWidth + 'x' + road.clientHeight === last) return; var id = el.over.classList.contains('card') && !el.over.hidden && backTo ? +backTo.dataset.id : 0; if (id) shut(); lay(); centre(Math.min(24, id || next() || 24)); see(); if (id) sheet(id); }, 120); }
+  function turned() { clearTimeout(wait); wait = setTimeout(function () { if (!root || !road.clientWidth || road.clientWidth + 'x' + road.clientHeight === last) return; var id = el.over.classList.contains('card') && !el.over.hidden && backTo ? +backTo.dataset.id : 0; if (id) shut(); lay(); centre(id || next()); see(); if (id) sheet(id); }, 120); }
   function close() { cancelAnimationFrame(walk); clearTimeout(wait); document.removeEventListener('keydown', keys, true); removeEventListener('resize', turned); if (root) root.textContent = ''; root = null; el = {}; bands = []; }
 
   if (typeof SpudApp !== 'undefined') SpudApp.screen('levels', { open: open, close: close, leave: function () { if (!el.over || el.over.hidden) return true; shut(); return false; } });

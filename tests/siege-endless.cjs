@@ -30,7 +30,7 @@ async function checkViewport(browser, width, height) {
     }, saveKey);
 
     const levels = page.locator('#s-levels');
-    const road = levels.locator('#endless-road');
+    const road = levels.locator('.road .stone.next');
     const originalBoss = levels.getByRole('button', { name: /^Level 24, .*, 2 of 3 stars$/ });
     const openLevels = async () => {
       await page.reload();
@@ -40,6 +40,10 @@ async function checkViewport(browser, width, height) {
     };
 
     await openLevels();
+    await levels.locator('.stone.next[data-id="25"]').waitFor();
+    await levels.locator('.stone.boss.locked[data-id="30"]').waitFor();
+    await levels.locator('.stone.locked[data-id="26"]').click();
+    assert.equal(await levels.getByRole('dialog').count(), 0);
     const stage25 = await page.evaluate(() => SpudLevels.get(25).name);
     await page.evaluate(() => { const begin = SpudStore.begin; SpudStore.begin = async q => ({...await begin(q), seed:1}); });
     await road.click();
@@ -68,6 +72,8 @@ async function checkViewport(browser, width, height) {
     }
     await openLevels();
     assert.deepEqual(await page.evaluate(() => SpudStore.state.levels), originalLevels);
+    await levels.locator('.stone.done[data-id="25"] .cleared').waitFor();
+    await levels.locator('.stone.next[data-id="26"]').waitFor();
     const stage26 = await page.evaluate(() => SpudLevels.get(26).name);
     await road.click();
     await levels.getByRole('dialog').getByRole('heading', { name: `26. ${stage26}`, exact: true }).waitFor();
