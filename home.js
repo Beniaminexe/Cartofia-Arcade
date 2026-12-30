@@ -4,9 +4,9 @@ import {player, sleepers, moving, json, el, ago, every, minecraft} from '/assets
 const $ = (selector, from = document) => from.querySelector(selector);
 const $$ = (selector, from = document) => [...from.querySelectorAll(selector)];
 const NAMES = {cartopoly:'Cartopoly', ludo:'Ludo', rummy:'Spud Rummy', blackjack:'Blackjack Rooms', chess:'Chess', 'bomber-raid':'Bomber Raid',
-  'pip-dash':'Pip Dash', 'spud-siege':'Spud Siege', snake:'Snake Classic', 'brick-blitz':'Brick Blitz', 'maze-chase':'Maze Chase', cartofia:'Cartofia',
+  'pip-dash':'Pip Dash', 'spud-siege':'Spud Siege', spudlands:'Spudlands', snake:'Snake Classic', 'brick-blitz':'Brick Blitz', 'maze-chase':'Maze Chase', cartofia:'Cartofia',
   mahjong:'Mahjong Solitaire', zuma:'Zuma Temple', minesweeper:'Minesweeper Classic', 'word-puzzle':'Word Puzzle'};
-const cover = slug => '/assets/games/' + slug + (slug === 'cartopoly' ? '.webp' : '.svg');
+const cover = slug => '/assets/games/' + slug + (slug === 'cartopoly' || slug === 'spudlands' ? '.webp' : '.svg');
 const figure = name => {
   const img = el('img');
   img.src = '/arcade/rummy/art/avatars/' + name + '.svg';

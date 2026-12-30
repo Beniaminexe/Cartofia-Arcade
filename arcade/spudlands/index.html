@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <script src="/assets/site.js?v=22"></script>
+  <title>Spudlands — Cartofia Arcade</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="Spudlands: build a potato village, raise an army, take the valley patch by patch and win the Garden Show. Free, on phone or desktop." />
+  <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48" />
+  <link rel="apple-touch-icon" href="/assets/icons/icon-192-2919c5c0.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/assets/site.css?v=9" />
+  <link rel="stylesheet" href="/assets/notifications.css?v=7">
+  <link rel="stylesheet" href="/arcade/spudlands/game.css?v=1" />
+  <link rel="stylesheet" href="/assets/game-stats.css?v=2" />
+  <meta name="theme-color" content="#2c1a10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Cartofia">
+<!-- shell:head -->
+<link rel="preload" href="/assets/fonts/outfit-latin-6c18d579.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/shell.css?v=4">
+<script src="/assets/shell.js?v=7"></script>
+<!-- /shell:head -->
+</head>
+<body class="sl">
+
+  <!-- NAV -->
+  <!-- shell:top -->
+<a class="shell-skip" href="#main">Skip to content</a>
+<header class="nav" id="nav" data-shell="game">
+  <a class="nav-brand" href="/" aria-label="Cartofia, home"><span class="shell-logo"><img src="/assets/logo/word-6dd3a422.svg" alt="" width="128" height="46"><i></i></span></a>
+  <nav class="nav-links" aria-label="Primary">
+    <a href="/">Home</a>
+    <a href="/arcade/" class="active" aria-current="location">Arcade</a>
+    <a href="/minecraft/">Minecraft</a>
+    <a href="/forum/">Forum</a>
+  </nav>
+  <div class="nav-right">
+    <div class="account-menu" data-account-menu>
+      <a class="nav-signin" href="/account/#login">Sign in</a>
+      <button class="nav-avatar" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Account" data-account-toggle>CA</button>
+      <div class="account-dropdown hidden" data-account-dropdown role="menu">
+        <a class="account-item" href="/account/" role="menuitem">Open Account</a>
+      </div>
+    </div>
+  </div>
+</header>
+<!-- /shell:top -->
+
+  <main class="slp" id="main">
+    <section class="sl-hero" aria-labelledby="slTitle">
+      <picture class="sl-pic"><source media="(max-width:900px)" srcset="/assets/spudlands/village-small.webp?v=1" /><img src="/assets/spudlands/village.webp?v=1" alt="A walled potato village with a purple-roofed farmhouse, a market, a giant pocket watch and an army in the yard" width="2400" height="1180" /></picture>
+      <a class="sl-back" href="/arcade/">Arcade</a>
+      <div class="sl-sign">
+        <h1 id="slTitle">Spudlands</h1>
+        <p class="sl-line">Your own potato village. Build it up, send your army out, and own the whole valley one patch at a time.</p>
+        <button class="sl-play" id="preGameStart" type="button">Play</button>
+        <p class="sl-you" id="slYou" role="status">Free, on phone or desktop. Your village goes on while you are away.</p>
+      </div>
+    </section>
+
+    <section class="sl-cards" aria-label="What you do">
+      <article><img src="/assets/spudlands/card-village.webp?v=1" alt="" width="600" height="430" loading="lazy" /><h2>Build a village</h2><p>From one straw roof to a castle, through four ages. Walls, mills, a school and a market.</p></article>
+      <article><img src="/assets/spudlands/card-fight.webp?v=1" alt="" width="600" height="430" loading="lazy" /><h2>Lead the army</h2><p>24 levels, four stories and six heroes. Give orders, or press Auto and watch.</p></article>
+      <article><img src="/assets/spudlands/card-map.webp?v=1" alt="" width="600" height="430" loading="lazy" /><h2>Take the valley</h2><p>Send scouts into the fog, claim 12 patches and keep the beetles off them.</p></article>
+      <article><img src="/assets/spudlands/card-show.webp?v=1" alt="" width="600" height="430" loading="lazy" /><h2>Win the Garden Show</h2><p>A new theme every week. Put out ornaments, grow one enormous vegetable, take the ribbon.</p></article>
+    </section>
+
+    <section class="sl-more">
+      <div class="sl-box"><h2>Best villages</h2><div class="sl-tabs" role="group" aria-label="Which list"><button type="button" data-l="stars" aria-pressed="true">Stars</button><button type="button" data-l="rank" aria-pressed="false">Raids</button></div><ol id="slList"><li class="sl-none">Counting the stars.</li></ol></div>
+      <div class="sl-box"><h2>Trophies <small id="slWon"></small></h2><div class="sl-tro" id="slTro"></div><a class="sl-all" href="/achievements/">The whole trophy hall</a></div>
+    </section>
+    <p id="wait" class="sl-wait" role="status" hidden>Opening the gate...</p>
+  </main>
+
+  <script src="/assets/theme.js?v=4"></script>
+  <script src="/assets/notifications.js?v=6" defer></script>
+  <script src="/assets/game-stats.js?v=6" defer></script>
+  <script src="/arcade/spudlands/game.js?v=1"></script>
+</body>
+</html>

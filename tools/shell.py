@@ -33,7 +33,7 @@ HEADER_ID = {'arcade/cartopoly/index.html': 'site-bar', 'arcade/rummy/index.html
 def files():
     out = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard', '-z', '*.html'], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     for name in sorted(filter(None, out.split('\0'))):
-        if name.startswith('templates/') or '/dev/' in name or name.endswith('spud-siege/game.html'):
+        if name.startswith('templates/') or '/dev/' in name or name.endswith(('spud-siege/game.html', 'spudlands/game.html')):
             continue
         yield name
 

@@ -95,7 +95,7 @@
   function gameName(slug) {
     const img = el('img','art');
     img.alt = '';
-    img.src = '/assets/games/'+slug+(slug==='cartopoly'?'.webp':'.svg');
+    img.src = '/assets/games/'+slug+(slug==='cartopoly'||slug==='spudlands'?'.webp':'.svg');
     return div('person',img,auth.catalog[slug]||nice(slug));
   }
   function feedback(text='',error=false) {

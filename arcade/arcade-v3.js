@@ -139,7 +139,7 @@ async function back() {
   $('[data-recent-list]').replaceChildren(...list.slice(0, 4).map(game => {
     const row = el('li'), link = el('a'), img = el('img'), text = el('span');
     link.href = '/arcade/' + game.slug + '/';
-    img.src = '/assets/games/' + game.slug + (game.slug === 'cartopoly' ? '.webp' : '.svg');
+    img.src = '/assets/games/' + game.slug + (game.slug === 'cartopoly' || game.slug === 'spudlands' ? '.webp' : '.svg');
     img.alt = ''; img.width = 72; img.height = 45;
     text.append(el('b', '', name(tiles.get(game.slug))), el('small', '', ago(game.time) || game.plays + ' plays'));
     link.append(img, text);

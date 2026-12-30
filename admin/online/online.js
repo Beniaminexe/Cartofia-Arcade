@@ -6,7 +6,7 @@
   const titles = { rummy: 'Spud Rummy', cartopoly: 'Cartopoly', ludo: 'Ludo', blackjack: 'Blackjack' };
   const pages = { '': 'Home', 'admin/online': 'Who’s online', 'u': 'Profile',
     'account/profile': 'Edit profile', 'forum/thread': 'Forum thread', 'minecraft/console': 'Minecraft console',
-    'arcade/rummy': 'Spud Rummy', 'arcade/zuma': 'Zuma Temple', 'arcade/mahjong': 'Mahjong Solitaire', 'arcade/pip-dash': 'Pip Dash', 'arcade/spud-siege': 'Spud Siege' };
+    'arcade/rummy': 'Spud Rummy', 'arcade/zuma': 'Zuma Temple', 'arcade/mahjong': 'Mahjong Solitaire', 'arcade/pip-dash': 'Pip Dash', 'arcade/spud-siege': 'Spud Siege', 'arcade/spudlands': 'Spudlands' };
 
   function node(tag, text, className) {
     const el = document.createElement(tag);
@@ -70,7 +70,7 @@
     const head = node('h3');
     const art = node('img');
     art.alt = '';
-    art.src = '/assets/games/' + slug + (slug === 'cartopoly' ? '.webp' : '.svg');
+    art.src = '/assets/games/' + slug + (slug === 'cartopoly' || slug === 'spudlands' ? '.webp' : '.svg');
     head.append(art, titles[slug], node('span', rooms.length
       ? rooms.length + (rooms.length === 1 ? ' room' : ' rooms') : 'No rooms'));
     panel.append(head, ...rooms.map(roomCard));
