@@ -1,7 +1,7 @@
 // The page before the game: how far you are, the lists, the trophies. The game is one big file, so it is fetched only when somebody starts it.
 (function () {
   'use strict';
-  var FILE = '/arcade/spudlands/game.html?v=1', STATS = '/api/arcade/games/spudlands', $ = function (id) { return document.getElementById(id); };
+  var FILE = '/arcade/spudlands/game.html?v=2', STATS = '/api/arcade/games/spudlands', $ = function (id) { return document.getElementById(id); };
   var TROPHIES = [['first_win', 'Muddy Boots', 'Win your first fight'],
     ['farmhouse_3', 'Room for One More', 'Win with a level 3 Farmhouse'],
     ['water_25', 'Good Neighbour', 'Water 25 gardens'],

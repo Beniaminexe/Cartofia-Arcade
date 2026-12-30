@@ -331,6 +331,8 @@ body:has(#toast.on):has(.sheet:not([hidden]), #ask:not([hidden])) #toast { top: 
 .cw-part.done { background: #2d5a2a; } .cw-part.later { opacity: .72; } .cw-part em { display: flex; align-items: center; gap: 6px; font: 400 16px Lilita, sans-serif; } .cw-part em .ui { width: 24px; height: 24px; }
 #cw-build .cost { display: flex; justify-content: center; margin-top: 3px; }
 @media (max-height: 480px) { #castle { display: grid; grid-template-columns: 170px 1fr; gap: 0 14px; } #castle h2, #castle > p, #castle > .cw-part { grid-column: 2; text-align: left; } #castle .cw-pic { grid-column: 1; grid-row: 1 / span 5; width: 170px; height: 137px; position: sticky; top: 8px; } #castle > p { margin: 2px 0 0; } }
+/* the helpers to choose from: low and small enough to see the fight behind them */
+@media (max-height: 480px) { #w-offer { bottom: calc(92px + var(--sb)); gap: 8px; } #w-offer button { width: auto; min-width: 108px; min-height: 46px; flex-direction: row; gap: 4px; padding: 2px 10px 5px; } #w-offer canvas { width: 43px; height: 36px; } #w-offer b { font-size: 15px; white-space: nowrap; } }
 </style>
 </head>
 <body>
@@ -7520,7 +7522,7 @@ var SpudFight = (function () {
   }
   function finale(why) {
     if (why !== 'cellar' && f.result && !f.result.win) sound('lose'); if (f.own && f.result && f.result.win) { v.burst('star', 14, f.cart ? f.cart.x : f.cellar.cx, f.cart ? f.cart.y : f.cellar.cy, 2, { out: 4, up: 6, life: 1.2 }); sound('win'); }
-    ended = 0.01; hold = null; var c = f.cellar;
+    ended = 0.01; hold = null; hud(); var c = f.cellar;
     if (why === 'cellar') { v.shake(0.4); v.burst('stone', 20, c.cx, c.cy, 1, { out: 5, up: 6, life: 1.2, wide: 3 }); v.burst('smoke', 14, c.cx, c.cy, 0.6, { out: 2.5, up: 1.4, g: -0.3, life: 1.3, size: 2.4, grow: 1, wide: 3 }); v.burst('star', 14, c.cx, c.cy, 2, { out: 4, up: 6, life: 1.2 }); v.look(c.cx, c.cy, v.cam.T, 500); sound('win'); }
   }
   var shoutT = 0; function shout(t) { var e = $('w-shout'); if (!t) return; e.textContent = t; e.className = 'on'; clearTimeout(shoutT); shoutT = setTimeout(function () { e.className = ''; }, 2300); }
@@ -7576,12 +7578,12 @@ var SpudFight = (function () {
     groups(); if (typeof SpudCampaignScreen !== 'undefined') SpudCampaignScreen.hud(f);
     var a = $('w-auto'); key = f.auto ? 'on' : ''; if (a.className !== key) a.className = key;
     a.setAttribute('aria-pressed', !!f.auto);
-    key = f.offers.length ? f.offers[0].join() + f.offers.length : ''; if (key !== uiKey) {
+    key = f.offers.length && !f.over ? f.offers[0].join() + f.offers.length : ''; if (key !== uiKey) {
       uiKey = key; var q = $('w-offer'); q.hidden = !key; q.innerHTML = ''; if (key) f.offers[0].forEach(function (u, i) { var b = document.createElement('button'), n = Sim.stat('helpers', 1)[u]; b.type = 'button'; b.appendChild(face(u, 72, 60)); b.insertAdjacentHTML('beforeend', '<b>+' + n + ' ' + NAME[u] + '</b>'); b.onclick = function () { queue.push({ k: 'pick', v: i }); }; q.appendChild(b); });
     }
   }
   function buttons() {
-    var l = $('w-units'); l.innerHTML = ''; uiKey = '';
+    var l = $('w-units'); l.innerHTML = ''; uiKey = ''; $('w-offer').hidden = true; $('w-offer').innerHTML = '';       // the helpers of the last fight went home
     f.order.concat(['horn', 'butter', 'bomb'].filter(function (p) { return f.powers[p]; })).forEach(function (u) {
       var b = document.createElement('button'), pow = f.order.indexOf(u) < 0; b.type = 'button'; b.id = 'w-' + u; b.setAttribute('aria-label', NAME[u]); b.dataset.tip = NAME[u] + '|' + ({ horn: 'Everybody runs where you tap, faster and harder to stop. Costs gravy', butter: 'Guards slip over in it and guns jam. Costs gravy', bomb: 'Flattens crates and floors guards. Costs gravy' }[u] || 'Tap the grass to send one, hold to send many'); b.appendChild(face(u, 84, 66)); b.insertAdjacentHTML('beforeend', '<b>' + (pow ? Sim.stat(u, f.powers[u]).cost : '') + '</b>');
       b.onclick = function () { pick = u; group = ''; hud(); if (pow) shout(f.gravy < Sim.powerCost(f, u) ? 'Not enough gravy yet' : u === 'horn' ? 'Tap where everybody shall run' : 'Tap where it shall land'); }; l.appendChild(b);
@@ -7681,7 +7683,7 @@ var SpudFight = (function () {
     if (wait) { ['w-home', 'w-next'].forEach(function (b) { if ($(b)) $(b).disabled = true; }); wait.then(function (html) { if (!$('w-got')) return; $('w-got').innerHTML = html || ''; ['w-home', 'w-next'].forEach(function (b) { if ($(b)) $(b).disabled = false; }); if ($('w-next') && !o.next()) $('w-next').remove(); }); }
   }
   function leave(on) {
-    var r = f.result, d = done, q = rec; SpudSound.music('village'); $('war').hidden = true; $('w-end').hidden = true; v.stop(); v.forget(); faces = {}; Iso.sheets.drop(BUGS.concat(['baker/1', 'masher/1', 'hot/1', 'nurse/1'])); f = null; done = null; if (d) d(r, q, on);
+    var r = f.result, d = done, q = rec; SpudSound.music('village'); $('war').hidden = true; $('w-end').hidden = $('w-offer').hidden = true; $('w-shout').className = ''; v.stop(); v.forget(); faces = {}; Iso.sheets.drop(BUGS.concat(['baker/1', 'masher/1', 'hot/1', 'nurse/1'])); f = null; done = null; if (d) d(r, q, on);
   }
 
   function cast(opt) { var l = opt.order.map(function (k) { return k + '/1'; }); return l.concat(opt.base.skin !== 'beetles' && !(opt.base.rule && opt.base.rule.k === 'hold') ? ['biter/1', 'spitter/1'] : BUGS); }
@@ -11193,6 +11195,8 @@ var SpudAimsScreen = (function () {
   function prepare(l, fresh) {
     open = ''; trainingFor = null; var s = Y.at(), room = l.room || SpudSim.BUDGET; if (fresh || !band) { band = bring(); if (l.fit) l.fit(band, weightOf); originalBand = null; } var used = weightOf(band), box = $('prepbox'), hero = M.heroOf(s), troops = (hero ? [hero.k] : []).concat(M.TROOPS.filter(function (k) { return M.unlocked(s, k); })), all = 0; band.order.forEach(function (k) { all += band.units[k]; });
     if (l.id === 1 && l.base && !l.q && !l.patch && l.base.skin === 'beetles') sheets.prefetch(['biter.beetles/1', 'nipper.beetles/1']);
+    if (fresh) Y.flush();                         // what was built just now is on its way before anybody taps Fight
+    warm(band.order.filter(function (k) { return band.units[k]; }), band.tiers, l.base);
     var scroll = fresh ? 0 : box.scrollTop;
     box.dataset.lesson = l.id && !l.q && !l.patch ? 'level' : '';
     var line = Y.view().beds.line.reduce(function (n, q) { return n + q.n; }, 0);
@@ -11230,15 +11234,21 @@ var SpudAimsScreen = (function () {
   function tiersOf(o) { var t = {}, s = Y.state; o.forEach(function (k) { var top = M.isHero(k) ? (M.heroOf(s) || { tier: 1 }).tier : s.tiers[k]; t[k] = Math.min(top, band.tiers[k] || top); }); return t; }
   function weightOf(b) { return b.order.length ? SpudSim.armyCost(b.units, tiersOf(b.order)) : 0; }
   function loot(g) { var l = GOODS.filter(function (k) { return g && g[k]; }); return l.length ? '<p class="loot">' + l.map(function (k) { return '<span><img src="' + icon[k] + '" alt="' + k + '"> +' + num(g[k]) + '</span>'; }).join('') + '</p>' : ''; }
-  function startBattle(opt, done) {
-    var tiers = opt.tiers || {}, items = opt.base.items || [];
-    var cast = opt.order.map(function (k) { return sheets.keyFor(k, tiers[k]); });
-    var bugs = opt.base.skin === 'beetles';
+  /* Who is on the grass when the fight opens. */
+  function opening(order, tiers, base) {
+    var items = base && base.items || [], bugs = base && base.skin === 'beetles', cast = order.map(function (k) { return sheets.keyFor(k, tiers[k]); });
     ['biter', 'spitter'].forEach(function (k) {
       if (items.some(function (q) { return q[0] === k; })) {
-        cast.push(sheets.keyFor(bugs ? k + '.beetles' : k, opt.base.tiers && opt.base.tiers[k]));
+        cast.push(sheets.keyFor(bugs ? k + '.beetles' : k, base.tiers && base.tiers[k]));
       }
     });
+    return cast.filter(Boolean);
+  }
+  function warm(order, tiers, base) { opening(order, tiers || {}, base).forEach(function (k) { sheets.entry(k); }); }      // their pictures come while the army is being chosen
+  /* The fight is on the screen at the first tap, and says so, however long the server thinks. */
+  function curtain(on) { $('war').hidden = !on; $('w-wait').hidden = !on; if (on) { $('prep').hidden = true; $('w-end').hidden = true; } }
+  function startBattle(opt, done) {
+    var cast = opening(opt.order, opt.tiers || {}, opt.base);
     sheets.opening(cast, function () { SpudFight.start(opt, done); }, opt.first ? 900 : undefined);
   }
   sheets.on(function () {
@@ -11269,30 +11279,31 @@ var SpudAimsScreen = (function () {
     if (l.army) a.order = a.order.filter(function (k) { return a.units[k]; });
     else {
       if (!recheck()) return;
-      var savedArmy = l.room ? { ok: true } : Y.act({ do: 'army', army: a });      // a handful for one night is not the standing army
-      if (!savedArmy.ok) { prepare(l); toast(savedArmy.error); return; }
+      var cannot = l.room ? '' : Y.can({ do: 'army', army: a });      // a handful for one night is not the standing army
+      if (cannot) { prepare(l); toast(cannot); return; }
     }
     function failed(message) {
-      asked = false;
+      asked = false; curtain(false);
       toast(message || 'That did not work. Try again');
       if (l.skirmish) return skirmishBack(l.world);
       if (l.world) return lands();
       if (l.q) return l.q.kind === 'nest' ? allotment() : atlas();
       prepare(l);
     }
-    asked = true; Y.begin(q).then(function (t) {
+    asked = true; curtain(true); Y.begin(q).then(function (t) {
       asked = false; if (!t.ok) return failed(t.error);
       if (l.skirmish && !SpudSkirmishScreen.matches(l, t)) return failed('The garden has changed. Have another look.');
       // A signed-in flush may have brought back changes from another tab.
-      if (!recheck()) return;
+      if (!recheck()) return curtain(false), undefined;
       if (l.world && q.kind === 'house' && t.base && (l.base.cellar !== t.base.cellar ||
           JSON.stringify(l.base.items) !== JSON.stringify(t.base.items) ||
           Object.keys(t.base.tiers).some(function (k) { return t.base.tiers[k] !== l.base.tiers[k]; }))) {
         l.base = t.base;
         l.hint = 'This computer village has changed. Check your army before you fight.';
         l.prize = 'Farmhouse ' + t.base.cellar + '. Up to ' + goods(SpudHouses.loot({ base: t.base }, t.paid ? 1 : 0.5)) + (t.paid ? ', plus chips' : '. Half the goods, no chips');
-        return prepare(l);
+        curtain(false); return prepare(l);
       }
+      if (!l.army && !l.room) Y.act({ do: 'army', army: a });      // remembered for next time, nobody has to wait for it
       if (t.even) { a.order.forEach(function (k) { a.tiers[k] = Math.min(a.tiers[k], t.tiers[k] || 1); }); M.POWERS.forEach(function (k) { p[k] = Math.min(p[k], t.powers[k] || 0); }); }
       if (l.skirmish && t.ticket) M.POWERS.forEach(function (k) { p[k] = Math.min(p[k], t.powers && t.powers[k] || 0); });
       close(); shutTray(); v.stop(); v.forget();
